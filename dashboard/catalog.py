@@ -9,7 +9,12 @@ WHEELS = ("FL", "FR", "RL", "RR")
 MAX_GAP = 0.15  # s, never bridge missing telemetry when measuring events
 SECTION = 100  # m along the fixed reference per timing interval
 ROOT = Path(__file__).resolve().parents[1]
-ARCHIVE = ("laps/lap_*.json", "human_runs/human_*.json", "ai_runs/ai_*/lap_*.json")
+ARCHIVE = (
+    "laps/lap_*.json",
+    "human_runs/human_*.json",
+    "ai_runs/ai_*/lap_*.json",
+    "ai_runs/experiments/*/ai_*/lap_*.json",
+)
 
 
 def candidates(root):
