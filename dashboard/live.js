@@ -27,6 +27,7 @@ function switchTab(live) {
   $("recordingsTab").setAttribute("aria-pressed",!live);
   $("liveTab").setAttribute("aria-pressed",live);
   for (const id of ["archive","refresh","local"]) $(id).hidden=live;
+  showLeaderboard($("libraryView").hidden);
   for (const id of ["session","liveHeader","follow","gearBox"]) $(id).hidden=!live;
   $("targetName").textContent=live ? "AI target" : "AI target A";
   message();
@@ -103,7 +104,7 @@ function historyList() {
     row.append(line,element("span","muted",startLabel(item.start)));
     if (item.file) {
       const open=element("button","","Open in Recordings →");
-      open.onclick=()=>{switchTab(false); refresh(item.file);};
+      open.onclick=()=>{showLeaderboard(false); switchTab(false); refresh(item.file);};
       row.append(document.createElement("br"),open);
     }
     list.append(row);

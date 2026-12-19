@@ -1,6 +1,8 @@
 """Exercise the file and HTTP boundary without a running game or installed mod."""
 import json
 import math
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -15,7 +17,7 @@ import ai_lap
 import record_telemetry
 import telemetry
 from dashboard.__main__ import handler
-from dashboard.catalog import WHEELS, ROOT, analyse, find_events, read_lap, section_times
+from dashboard.catalog import WHEELS, ROOT, analyse, find_events, read_lap, section_times, summary
 from dashboard.track import Track, load_track
 
 
@@ -184,6 +186,21 @@ class AnalysisTests(unittest.TestCase):
         self.assertAlmostEqual(sum(e["duration"] for e in events), .2)
 
 
+class LeaderboardTests(unittest.TestCase):
+    def test_driver_names_are_optional_and_explicit(self):
+        lap = simulated()
+        lap["label"] = "Practice"
+        item = summary(lap, "test.json")
+        self.assertIsNone(item.get("driver_name"))
+        self.assertIsNone(item.get("driver"))
+        for field in ("driver_name", "driver"):
+            self.assertEqual(summary({**lap, field: "Sam"}, "test.json")[field], "Sam")
+
+    @unittest.skipUnless(shutil.which("node"), "Provide Node.js for the dashboard ranking tests")
+    def test_ranking_and_filters(self):
+        subprocess.run(["node", "tests/leaderboard.js"], cwd=ROOT, check=True)
+
+
 class HttpTests(unittest.TestCase):
     def test_archive_round_trip_and_bad_data(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -204,6 +221,8 @@ class HttpTests(unittest.TestCase):
                     with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}" + url) as r:
                         return r.read()
                 try:
+                    self.assertIn(b'/leaderboard.js', get("/"))
+                    self.assertTrue(get("/leaderboard.js"))
                     listing = json.loads(get("/api/laps"))
                     self.assertEqual(len(listing["laps"]), 1)
                     self.assertEqual(listing["skipped"], ["human_runs/human_bad.json"])

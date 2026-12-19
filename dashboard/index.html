@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rubinho · Lap telemetry</title>
   <link rel="stylesheet" href="/style.css">
+  <script defer src="/leaderboard.js"></script>
   <script defer src="/app.js"></script>
   <script defer src="/live.js"></script>
 </head>
@@ -31,10 +32,49 @@
   <main>
     <aside class="library card" id="archive">
       <div class="heading"><h2>Recordings</h2><span id="count"></span></div>
-      <div id="list"></div>
-      <p class="hint">Select a lap to inspect it. Use <b>+ Compare</b> to overlay a second lap.</p>
+      <nav aria-label="Recording views">
+        <button id="libraryTab" aria-pressed="true" aria-controls="libraryView">Library</button>
+        <button id="leaderboardTab" aria-pressed="false" aria-controls="filters leaderboard">Leaderboard</button>
+      </nav>
+      <div id="libraryView">
+        <div id="list"></div>
+        <p class="hint" id="libraryHint">Select a lap to inspect it. Use <b>+ Compare</b> to overlay a second lap.</p>
+      </div>
+      <form id="filters" aria-label="Leaderboard filters" hidden>
+        <label>Car<select name="vehicle"><option value="">All cars</option></select></label>
+        <label>Source<select name="source"><option value="">All sources</option></select></label>
+        <label hidden>Driver<select name="driver"><option value="">All drivers</option></select></label>
+        <label>Start type<select name="start"><option value="">All starts</option></select></label>
+        <label>Clock<select name="clock"><option value="">All clocks</option></select></label>
+        <button type="button" id="clearFilters">Clear filters</button>
+      </form>
       <p class="hint" id="skipped"></p>
     </aside>
+    <section class="card" id="leaderboard" aria-labelledby="boardTitle" hidden>
+      <div class="heading">
+        <h1 id="boardTitle">Leaderboard</h1>
+        <span id="resultCount" role="status"></span>
+      </div>
+      <p class="hint" id="clockNote" hidden>Wall time and simulation time are not directly comparable. Select one clock to compare laps.</p>
+      <div class="standings">
+        <table aria-labelledby="boardTitle">
+          <thead>
+            <tr>
+              <th scope="col">Rank</th>
+              <th scope="col" aria-sort="ascending">Lap time ↑</th>
+              <th scope="col" data-field="vehicle">Car</th>
+              <th scope="col" data-field="source">Source</th>
+              <th scope="col" data-field="driver" id="driverColumn" hidden>Driver</th>
+              <th scope="col" data-field="start">Start type</th>
+              <th scope="col" data-field="clock">Clock</th>
+              <th scope="col">Recording</th>
+            </tr>
+          </thead>
+          <tbody id="results"></tbody>
+        </table>
+        <p id="noResults" hidden></p>
+      </div>
+    </section>
     <aside class="library card" id="session" hidden>
       <div class="heading"><h2>Session</h2><span id="badge">LIVE</span></div>
       <div class="timing">

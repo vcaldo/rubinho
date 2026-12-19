@@ -14,7 +14,8 @@ from .track import DEFAULT_MOD, load_track
 
 PORT = 8765  # local HTTP port
 STATIC = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
-          "/app.js": ("app.js", "text/javascript"), "/live.js": ("live.js", "text/javascript")}
+          "/app.js": ("app.js", "text/javascript"), "/live.js": ("live.js", "text/javascript"),
+          "/leaderboard.js": ("leaderboard.js", "text/javascript")}
 
 
 def handler(track, root=ROOT, demo_path=None):

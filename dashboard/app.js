@@ -30,10 +30,17 @@ async function request(path) {
   if (!res.ok) throw Error("Could not read telemetry. Refresh the archive.");
   return res.json();
 }
+function recordingStamp(lap) {
+  const id = lap.run_id || lap.id;
+  const date = id.match(/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/);
+  return date ? date[3]+"/"+date[2]+" · "+date.slice(4,7).join(":") : id;
+}
 function library() {
   const list = $("list");
   list.replaceChildren();
   $("count").textContent = archive.length;
+  $("libraryHint").hidden = !archive.length;
+  if (!archive.length) list.append(element("p","hint","No recordings found. Record a lap and refresh."));
   for (const source of ["ai","human"]) {
     const group = archive.filter(lap => lap.source === source);
     if (!group.length) continue;
@@ -44,11 +51,9 @@ function library() {
       const button = element("button","pick");
       const heading = element("span","lapTitle",title(lap) + (lap.source === "ai" ? " · " + lap.start : ""));
       if (i >= 0) heading.append(tag(i));
-      const date = lap.run_id.match(/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/);
-      const stamp = date ? date[3]+"/"+date[2]+" · "+date.slice(4,7).join(":") : lap.run_id;
       button.append(heading, element("strong","",clock(lap.time_s)),
         element("span","muted",Math.round(lap.distance_m)+" m  ·  "+lap.top_speed_kmh.toFixed(1)+" km/h"),
-        element("span","muted",stamp+" · "+lap.clock+" time"));
+        element("span","muted",recordingStamp(lap)+" · "+lap.clock+" time"));
       if (lap.label) button.append(element("span","muted",lap.label));
       button.title = lap.id;
       button.onclick = () => select([lap.id]);
@@ -73,12 +78,14 @@ async function refresh(openId) {
     cache.clear();
     const data = await request("/api/laps");
     archive = data.laps;
+    loadLeaderboard(archive);
     $("skipped").textContent = data.skipped.length ? "Skipped invalid files · " + data.skipped.join(", ") : "";
     if (!archive.length) {
+      selection = [];
       recordingView = null;
-      if (!liveMode) laps = [];
+      if (!liveMode) showRecording();
       library();
-      return message("No recordings found. Record a lap and refresh.");
+      return message();
     }
     if (openId && !archive.some(lap => lap.id === openId)) return message("Recording unavailable.");
     const ids = openId ? [openId] : selection.filter(id => archive.some(lap => lap.id === id));
@@ -457,7 +464,7 @@ function highlight() {
   sample(p);
 }
 function redraw() {
-  if (!laps.length) return;
+  if (!laps.length || !$("leaderboard").hidden) return;
   drawMap(); drawChart(); highlight();
 }
 
@@ -518,5 +525,12 @@ $("out").onclick=()=>zoom(1/1.5);
 $("threshold").onchange=()=>{if (!liveMode) select(selection);};
 for (const id of ["lines","paving","target"]) $(id).onchange=redraw;
 $("refresh").onclick=()=>refresh();
+$("libraryTab").onclick=()=>showLeaderboard(false);
+$("leaderboardTab").onclick=()=>showLeaderboard(true);
+$("filters").onchange=renderLeaderboard;
+$("clearFilters").onclick=()=>{
+  $("filters").reset();
+  renderLeaderboard();
+};
 new ResizeObserver(redraw).observe($("plot"));
 new ResizeObserver(redraw).observe($("chart"));

@@ -52,7 +52,7 @@ def read_lap(path):
 
 def summary(data, key):
     fields = ("source", "level", "vehicle", "lap", "run_id", "clock", "start", "reference",
-              "configuration", "transmission")
+              "configuration", "transmission", "driver_name", "driver")
     return {**{k: data.get(k) for k in fields}, "id": key, **data["info"],
             "wheels": any(p.get("wheels") for p in data["path"])}
 

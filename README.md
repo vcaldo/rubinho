@@ -26,6 +26,8 @@ For a demo without the game, run `python -B -m dashboard --demo` and select **Li
 
 ### Inspect saved laps
 
+- In **Recordings**, switch from **Library** to **Leaderboard** to rank every valid lap by its recorded time. The table shows milliseconds, but sorting uses the full stored precision. Filters for car, source, start type and clock work together. **Driver** appears only when a recording supplies a name. **Clear filters** restores the full ranking. Return to **Library** to inspect laps or resume a comparison.
+- Match clocks and start types before comparing times. MotionSim uses wall time and does not identify a standing or rolling start. Older recordings without car details appear under **Unknown**.
 - Select a recording, then hover over the map or the speed plot. Scroll to zoom, drag to pan, and use **Fit** to return to the whole circuit. **JSON** downloads the original lap. Refresh the archive after recording.
 - Select an event to zoom to the first sample. Contact comes from the game. Limits are estimates against painted lines. Set **Exit** to the minimum number of tyres fully outside, default four. Human MotionSim laps have no wheel measurements.
 - Use **+ Compare** for a second lap. A is solid and B dashed. Both use the same speed scale. **AI target A** adds the geometry sent to the AI. With calibration, the plot uses common circuit distance and shows the time difference for the selected 100 m section when clocks match. The sample readout always shows that car's own distance and time.

@@ -112,6 +112,31 @@ select { padding:4px; color:white; margin-left:4px }
 nav { display:flex; background:#0d1014; padding:3px; border:1px solid var(--line); border-radius:9px; gap:3px }
 nav button { font-size:13px; font-weight:600; color:var(--muted); background:none; border-color:transparent; padding:5px 13px }
 nav [aria-pressed=true] { color:white; background:#28303a; border-color:#373e47 }
+#archive nav { margin:0 10px 15px }
+#archive nav button { flex:auto; padding:6px 4px }
+.ranking main { grid-template-rows:minmax(0,1fr) }
+.ranking .library { grid-row:auto }
+.ranking .track,.ranking .detail,.ranking .speed { display:none }
+#filters { display:grid; gap:15px; padding:3px 16px 16px }
+#filters label { display:grid; gap:5px; min-width:0; color:var(--muted); font-size:12px }
+#filters select { margin:0; width:100%; padding:7px; font-size:14px }
+#filters button { color:var(--blue); font-size:13px; padding:8px; background:none }
+#filters button:hover { background:#20262e }
+#leaderboard { grid-column:2/-1; display:flex; flex-direction:column }
+#leaderboard .heading { padding:18px 22px }
+#resultCount { color:var(--muted); font-size:13px }
+#clockNote { padding:0 22px 16px; margin-top:-6px }
+.standings { overflow:auto }
+.standings table { width:100%; table-layout:auto; margin:0; font-size:14px }
+.standings th,.standings td { padding:14px 12px; overflow-wrap:anywhere; min-width:85px }
+.standings th { position:sticky; top:0; background:#20262e; padding-block:10px; white-space:nowrap; font-size:12px; font-weight:600 }
+.standings th:first-child,.standings td:first-child { width:70px; min-width:70px; text-align:center }
+.standings th:last-child,.standings td:last-child { width:22%; min-width:135px }
+.standings td:nth-child(2) { white-space:nowrap; font-size:17px; font-weight:600 }
+.standings tbody tr:first-child { background:#292221; box-shadow:inset 3px 0 var(--orange) }
+.standings tbody tr:first-child td:nth-child(-n+2) { color:var(--orange) }
+.standings tbody tr:hover { background-color:#20262e }
+#noResults { padding:50px 16px; text-align:center; color:var(--muted) }
 #liveHeader,#badge { font-weight:700; color:var(--mint); letter-spacing:1px }
 #headline { font-weight:400; letter-spacing:0; color:#d5dde5; padding-left:5px }
 #badge { font-size:10px; padding:3px 7px; background:#18332e; border-radius:5px }
@@ -151,6 +176,13 @@ nav [aria-pressed=true] { color:white; background:#28303a; border-color:#373e47 
 }
 @media (max-width:950px) {
   .title,#headline { display:none }
+  #archive nav { max-width:225px; margin-bottom:10px }
+  .ranking main { grid-template-rows:auto auto }
+  #leaderboard { grid-column:1/-1 }
+  #filters { display:flex; gap:10px; align-items:end; flex-wrap:wrap }
+  #filters label { flex:1 1 112px }
+  #filters button { flex:1 0 100px }
+  .standings th,.standings td { padding-inline:8px }
   #session { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr auto }
   #session .timing { grid-column:1; grid-row:2 }
   #sessionNote { grid-column:1; grid-row:3 }
@@ -162,6 +194,22 @@ nav [aria-pressed=true] { color:white; background:#28303a; border-color:#373e47 
   .lap { flex:0 0 197px }
   .group,.library .hint:empty { display:none }
   .library .hint { padding-top:0 }
+}
+@media (max-width:740px) {
+  .standings table,.standings tbody { display:block }
+  .standings thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .standings tbody tr {
+    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); align-items:baseline; gap:9px 10px;
+    padding:13px 16px; border-top:1px solid var(--line);
+  }
+  #results td { width:auto; min-width:0; border:0; padding:0 }
+  .standings td:first-child { text-align:left }
+  .standings td:first-child::before { content:"#" }
+  .standings td:nth-child(2) { grid-column:2/4 }
+  .standings td:last-child { grid-area:1/4/2/-1; text-align:right; font-size:11px }
+  .standings td[data-label] { grid-column:span 3; font-size:13px }
+  .standings:has(#driverColumn:not([hidden])) td[data-label]:nth-child(-n+5) { grid-column:span 2 }
+  .standings td[data-label]::before { content:attr(data-label); display:block; font-size:11px; color:var(--muted) }
 }
 @media (max-width:680px) {
   header { gap:10px; padding:0 12px }
@@ -176,6 +224,9 @@ nav [aria-pressed=true] { color:white; background:#28303a; border-color:#373e47 
   .local { display:none }
   nav { margin-left:auto }
   nav button { padding:5px 8px }
+  #filters label,#filters button { flex-basis:40% }
+  #leaderboard .heading { padding:14px 16px }
+  #clockNote { padding:0 16px 14px }
   #session { display:block }
   .live #alignment { font-size:0 }
   .live #alignment::after { content:"Distance (m)"; font-size:11px }
