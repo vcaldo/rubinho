@@ -6,10 +6,12 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
 
 ## High priority
 
-- [x] **Run `ai_lap.py` in the real game** (measuring). The new baseline uses a Sunburst RS DCT in
-  verified realistic mode. Script placement could restore arcade, and the previous summary reported only
-  the requested mode. The manual rally car did not launch in realistic mode. Run times and measurement
-  changes are in [the telemetry notes](dashboard/README.md).
+- [x] **Run `ai_lap.py` in the real game** (measuring). The first verified Realistic baseline used the
+  Sunburst RS DCT. See [the telemetry notes](dashboard/README.md) for the original measurements.
+- [x] **Launch the rally manual in Realistic**. Placement reset the ignition and selected Arcade.
+  Hold throttle through reset, confirm engine and gear, then shift the manual with the clutch assistant.
+  [Launch checks](LAUNCH.md) include the simulation timestamps and results. The standing clock still
+  includes preparation.
 - [ ] **Complete a human wheel recording** in single player with `record_telemetry.py`. Arming and stopping
   worked in BeamNG. Compare wheel contacts on the rolling lap with the AI validation examples.
 - [ ] **Check the white line estimate** against visible tyre edges in more corners, including the pit

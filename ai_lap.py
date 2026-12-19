@@ -43,7 +43,7 @@ RUN_TIMEOUT = 900.0             # give up on a run after this long (s)
 REQUEST_TIMEOUT = 20.0          # longest wait for one answer from the game (s)
 POLL_SECONDS = 1.0              # original progress polling interval without preview (s)
 LIVE_POLL_SECONDS = 0.125       # delay between MCP trace checks (s)
-LAUNCH_TIMEOUT = 15.0           # simulation seconds to get moving after AI placement
+LAUNCH_TIMEOUT = 15.0           # simulation seconds to get moving from the start command
 LAUNCH_SPEED = 1.0              # m/s, ignore suspension settling
 SCRIPT_SPACING = 3.0            # distance between the recorded points sent to the AI (m)
 SEAM_LENGTH = 60.0              # approach to smooth before the finish line (m)
@@ -299,6 +299,13 @@ def format_time(seconds):
     return f"{int(seconds // 60)}:{seconds % 60:06.3f}"
 
 
+def car_state(state):
+    car = state.get("car") or {}
+    fields = ("ignition", "rpm", "engineRunning", "gear", "selector", "clutch", "throttle", "brake", "v")
+    return (f"phase={state.get('phase', 'placement')} t={state['t']:.3f}s gearbox={state.get('gearbox', '?')} "
+            + " ".join(f"{key}={car.get(key, '?')}" for key in fields))
+
+
 def wait_for_laps(client, laps, timeout, human=False, preview=None):
     """Poll the game until the run is finished and return its final state."""
     deadline = time.monotonic() + timeout
@@ -335,11 +342,13 @@ def wait_for_laps(client, laps, timeout, human=False, preview=None):
         if state["status"] == "finished":
             return state
         if state["status"] != "running":
-            raise McpError(f"the run ended early (status: {state['status']})")
+            detail = "" if human else " " + car_state(state)
+            raise McpError(f"the run ended early (status: {state['status']}){detail}")
         if not human and state["t"] >= LAUNCH_TIMEOUT and state["topSpeed"] < LAUNCH_SPEED:
-            raise McpError("no launch in realistic mode. Check ignition and gear, or use a Sunburst RS DCT")
+            raise McpError("no launch in realistic mode. " + car_state(state))
         if time.monotonic() > deadline:
-            raise McpError(f"timed out after {timeout:g} s with {shown} of {laps} laps done")
+            detail = "" if human else " " + car_state(state)
+            raise McpError(f"timed out after {timeout:g} s with {shown} of {laps} laps done{detail}")
         time.sleep(LIVE_POLL_SECONDS if preview else POLL_SECONDS)
 
 
@@ -403,10 +412,9 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview):
 
     start = START.format(laps=args.laps, aggression=args.aggression, label=lua_string(args.label),
                          racing="true" if args.racing else "false")
-    if (answer := client.lua(start)) != "ok":
-        raise McpError(f"could not start the AI: {answer}")
-
     try:
+        if (answer := client.lua(start)) != "ok":
+            raise McpError(f"could not start the AI: {answer}")
         state = wait_for_laps(client, args.laps, args.timeout, preview=preview)
     finally:
         # The AI is on one extra lap when the last timed lap ends (or the run failed): brake the car.
@@ -434,6 +442,8 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview):
         "top_speed_kmh": round(state["topSpeed"] * 3.6, 1),
         "damage": round(state["damage"], 1),
     }
+    if "released" in state:
+        result["launch"] = {key: state.get(key) for key in ("resetAt", "modeChange", "released")}
     if args.smooth_seam:
         result["settings"]["smooth_seam"] = True
     if scales:

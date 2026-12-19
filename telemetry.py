@@ -32,6 +32,9 @@ def sample(frame, start, first):
                 point[key] = frame[key]
     point["gear"] = frame.get("gear")
     point["gearbox"] = frame.get("gearbox")
+    for key in ("phase", "selector", "ignition", "rpm", "engineRunning", "clutch", "throttle", "brake"):
+        if key in frame:
+            point[key] = frame[key]
     point["wheels"] = {
         name: {k: round(v, 4) if isinstance(v, float) else v for k, v in wheel.items()}
         for name, wheel in (frame.get("wheels") or {}).items()

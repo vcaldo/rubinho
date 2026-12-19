@@ -1,0 +1,282 @@
+-- Run the real GE and vehicle chunks against a delayed, single-vehicle queue.
+local compile = loadstring or load
+local function vector(x, y, z)
+  if type(x) == 'table' then return vector(x.x, x.y, x.z) end
+  local a = {x=x, y=y, z=z}
+  function a:normalize() end
+  function a:distance() return 0 end
+  function a:z0() return self end
+  function a:length() return 0 end
+  function a:dot() return self.x end -- gate at the origin facing +x
+  return setmetatable(a, {__sub=function() return a end, __mul=function() return a end})
+end
+vec3, ColorF = vector, vector
+map = {objects={}}
+wheels = {wheels={}}
+particles = {getMaterialsParticlesTable=function() return {} end}
+playerInfo = {}
+local script, lastFrame
+function serialize(data)
+  if data.script then script = data; return 'routeArgs' end
+  lastFrame = data
+  return 'lastSample'
+end
+
+local queue, events, saved, box, e, m, assist, original
+local function log(event) events[#events + 1] = event end
+local function expect(expected)
+  assert(table.concat(events, ',') == expected, table.concat(events, ',') .. ' expected ' .. expected)
+end
+obj = {}
+function getPlayerVehicle() return obj end
+function getObjectByID() return obj end
+function obj:getID() return 1 end
+function obj:getPosition() return vector(0, 0, 0) end
+obj.getDirectionVector, obj.getDirectionVectorUp, obj.getVelocity = obj.getPosition, obj.getPosition, obj.getPosition
+function obj:queueLuaCommand(code) queue[#queue+1] = code end
+function obj:queueGameEngineLua(code)
+  lastSample = lastFrame
+  assert(compile(code))()
+end
+local function drain()
+  for _, code in ipairs(queue) do assert(compile(code))() end
+  queue = {}
+end
+
+settings = {getValue=function() return assist end}
+powertrain = {getDevice=function(name)
+  if name == 'gearbox' then return box end
+  return {maxRPM=7500}
+end}
+ai = {
+  saveGearboxMode=function() saved = m.gearboxBehavior; log('save') end,
+  setRacing=function() end,
+  driveUsingPath=function()
+    assert(saved and input.allowedInputSources.throttle.lapLab)
+    assert(script.noOfLaps == 3 and not script.script[1].v)
+    log('drive')
+  end,
+  setMode=function(mode)
+    assert(input.allowedInputSources.throttle == original)
+    log(mode)
+    m.gearboxBehavior = saved -- BeamNG restores this on disable or once stopped
+  end
+}
+
+local lab = dofile('lapLab.lua')
+local clock, writes = nil, 0
+be = {}
+function be:executeJS(js)
+  writes = writes + 1
+  clock = js:match("textContent='([%d:.]+)'")
+  assert(clock or js:find('remove()', 1, true))
+end
+extensions = {lapLab=lab}
+lab.setShowRoute(false)
+lab.setScript({{x=0,y=0,z=0,dir={x=1,y=0}}, {x=2,y=0,z=0}, {x=1,y=1,z=0}})
+local function sample(dt)
+  lab.onUpdate(dt or .02, dt or .02)
+  drain()
+  return lab.state()
+end
+local function start(mode, kind)
+  queue, events, saved, assist = {}, {}, nil, true
+  original = {ai=true}
+  input = {allowedInputSources={throttle=original}, event=function(name, value)
+    if name == 'parkingbrake' then
+      assert(events[#events] == 'disabled' and value == 1)
+      input.parked = true
+      return
+    end
+    assert(value == 0)
+    log('hold')
+  end}
+  box = {type=kind or 'manualGearbox', gearIndex=0, maxGearIndex=6, gearRatios={3,2}, gearRatio=2}
+  e = {gearIndex=0, clutch=1, ignitionLevel=2, rpm=1100, engineRunning=1, throttle=0}
+  electrics = {values=e, setIgnitionLevel=function(key) log('key' .. key); e.ignitionLevel=key end}
+  m = {gearboxBehavior=mode,
+    setGearboxMode=function(nextMode) log(nextMode); m.gearboxBehavior=nextMode end,
+    shiftToGearIndex=function(index) log('gear' .. index) end}
+  controller = {mainController=m}
+  assert(lab.start({laps=2}) == 'ok')
+  assert(clock == '0:00.00')
+  expect('')
+  assert(sample().phase == 'placement')
+  expect('save,hold,drive')
+end
+local function place(mode)
+  lab.onVehicleResetted(1)
+  m.gearboxBehavior = mode
+  assert(sample().phase == 'placement')
+  return sample()
+end
+local function stop(mode)
+  lab.stop('stop')
+  drain()
+  assert(m.gearboxBehavior == mode and not rubinhoLaunch)
+  if events[#events] == 'disabled' then assert(input.parked) end
+end
+
+start('realistic')
+assert(place('realistic').phase == 'engagement')
+e.gearIndex, box.gearIndex, e.clutch = 1, 1, 0
+assert(sample().phase == 'engagement')
+e.clutch = 1
+assert(sample().phase == 'driving')
+assert(input.allowedInputSources.throttle == original)
+e.clutch, e.rpm, e.throttle = 0, 7300, 1
+sample()
+e.gearIndex, box.gearIndex, e.rpm = 2, 2, 3000
+sample()
+m.gearboxBehavior = 'arcade'
+assert(sample().status == 'gearbox changed')
+expect('save,hold,drive,gear1,gear2,gear1')
+stop('realistic')
+
+start('arcade')
+e.ignitionLevel, e.engineRunning, e.rpm = 0, 0, 0
+assert(place('arcade').phase == 'mode')
+sample()
+e.ignitionLevel, e.rpm = 2, 800
+assert(sample().phase == 'ignition')
+expect('save,hold,drive,realistic,key3')
+e.engineRunning = 1
+sample()
+e.gearIndex, box.gearIndex = 1, 1
+assert(sample().phase == 'driving')
+sample()
+stop('arcade')
+expect('save,hold,drive,realistic,key3,gear1,stop')
+
+start('realistic')
+e.engineRunning, e.rpm = 0, 0
+place('arcade')
+sample()
+assert(sample(4.99).status == 'preparation timeout')
+stop('realistic')
+expect('save,hold,drive,realistic,key3,key2,disabled')
+
+start('arcade')
+place('arcade')
+sample()
+assert(sample(4.99).status == 'preparation timeout')
+assert(lab.state().phase == 'engagement')
+stop('arcade')
+
+start('realistic')
+place('realistic')
+e.engineRunning = 0
+assert(sample().status == 'engine stopped during engagement')
+stop('realistic')
+
+start('arcade')
+assist = false
+place('arcade')
+assert(sample().status == 'manual requires clutch assist')
+stop('arcade')
+
+start('realistic')
+stop('realistic')
+expect('save,hold,drive,disabled')
+
+start('arcade', 'dctGearbox')
+place('arcade')
+sample()
+e.gearIndex, e.gear = 1, 'N'
+assert(sample().phase == 'engagement')
+e.gear = 'D'
+assert(sample().phase == 'driving')
+stop('arcade')
+expect('save,hold,drive,realistic,gear2,stop')
+
+start('realistic')
+assert(sample(4.99).status == 'placement failed')
+stop('realistic')
+
+start('realistic')
+place('arcade')
+-- Two requests can already be in the queue when GE hears about the release.
+e.gearIndex, box.gearIndex = 1, 1
+lab.onUpdate(.02, .02)
+lab.onUpdate(.02, .02)
+drain()
+assert(lab.state().phase == 'driving')
+m.gearboxBehavior = 'arcade'
+assert(sample().status == 'gearbox changed')
+stop('realistic')
+expect('save,hold,drive,realistic,stop')
+
+start('arcade')
+place('arcade')
+sample()
+lab.onExtensionUnloaded()
+drain()
+assert(m.gearboxBehavior == 'arcade' and not rubinhoLaunch)
+expect('save,hold,drive,realistic,gear1,disabled')
+
+start('realistic')
+place('realistic')
+e.gearIndex, box.gearIndex = 1, 1
+assert(sample().phase == 'driving')
+e.engineRunning = 0
+assert(sample().status == 'engine stopped')
+stop('realistic')
+
+-- Supply the GE replies directly so simulation and wall time can diverge.
+local function tick(real, sim, x)
+  lab.onUpdate(real, sim)
+  queue = {}
+  lab.accept(1, lab.state().t, {x=x, y=0, z=0, v=5, gearbox='realistic', phase='driving'})
+end
+local function timedStart()
+  start('realistic')
+  place('realistic')
+  tick(.94, .94, -1)
+  assert(clock == '0:01.00')
+end
+
+timedStart()
+local before = writes
+tick(2, 0, -1)
+assert(writes == before)
+tick(2, .5, -1)
+assert(clock == '0:01.50')
+for i = 1, 14 do tick(4, 4, -1) end
+tick(2.499, 2.499, -1)
+assert(clock == '1:00.00')
+for i = 1, 16 do tick(4, 4, -1) end
+tick(3.896, 3.896, 1)
+assert(math.abs(lab.state().laps[1] - 127.895) < 1e-9 and clock == '2:07.90')
+tick(3, 3, -1)
+assert(clock == '2:07.90')
+tick(2, 2, -1)
+assert(clock == '0:05.00')
+tick(1, 1, 1)
+assert(lab.state().status == 'finished' and clock == '0:06.00')
+stop('realistic')
+lab.onUpdate(4.99, 0)
+assert(clock == '0:06.00')
+lab.onUpdate(.02, 0)
+assert(not clock)
+
+timedStart()
+tick(1, 1, 1)
+stop('realistic')
+assert(not clock)
+timedStart()
+lab.onVehicleResetted(1)
+lab.onUpdate(.01, 0)
+assert(not clock)
+stop('realistic')
+
+assert(lab.arm() == 'ok')
+tick(1, 1, -1)
+assert(not clock)
+tick(1, 1, 1)
+assert(clock == '0:00.00')
+tick(1, 1, -1)
+tick(1, 1, 1)
+lab.stop()
+assert(clock == '0:02.00')
+assert(lab.arm() == 'ok' and not clock)
+lab.stop()

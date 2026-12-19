@@ -142,7 +142,17 @@ In single player you can use the game's own recorder: **F11 → Window → Gamep
 
 The lap to drive is one you recorded with `record_lap.py`: by default the fastest one in `laps/`, or another one with `--lap`. The AI drives **the recorded line** and chooses its own speeds. The script sends only the lap's points (one every 3 m, as `x, y, z`, plus the car's direction at the first one) and the game's AI follows them with `ai.driveUsingPath{script = ...}`. The recorded speeds are **not** sent, because a speed on a point forces the AI to that speed there. This is what the experiment loop needs: change the points (a different line) and the AI drives that line as it would drive any road. Each point becomes a road node as wide as the car. The game puts the car on the lap's first point, standing still, and the finish line is across that point, so both use the same gate. MotionSim and simulation clocks differ.
 
-The car's gearbox is put in **`realistic`** for every run, whatever mode you had, so runs do not depend on your setting. The game restores your mode when the AI stops. Do not press **Q** during a run. For the tested setup choose **Sunburst RS DCT** (`sport_RS_DCT.pc`). After placement the recorder reasserts realistic mode, starts the DCT engine if off and selects Drive. Each sample checks the controller mode. Manual gearboxes have no automatic shift assistance here. The manual rally Sunburst stayed in neutral with ignition off during validation. An AI launch below 1 m/s for 15 simulation seconds stops with an error.
+For the **Sunburst rally manual** (`rally_am_asphalt.pc`), use the game's clutch assistant. Rubinho leaves your assist settings alone and reports an error if automatic clutch control is unavailable. Reproduce the launch on Gheo Interlagos with
+
+```powershell
+python -B ai_lap.py --lap laps/lap_20261219_143312.json --aggression 1
+```
+
+Rubinho saves your gearbox mode and holds the throttle at zero while the AI places the car. The placement reset can select Arcade and turn the engine off. Once the reset and position are confirmed, Rubinho requests **Realistic** only if necessary. It verifies engine operation, starts the engine if needed and waits for first gear and a disengaged clutch. The RS DCT uses Drive. Preparation has a five-second simulation limit. The existing 1 m/s launch check still runs at 15 simulation seconds from the start command.
+
+After release, the AI owns steering, throttle and braking. For a manual, Rubinho requests adjacent gears through the vehicle controller using engine RPM. The DCT shifts itself. Do not press **Q** during a run. A mode change aborts the attempt. The game restores your saved mode when the AI stops. Errors include the phase and the most recent vehicle readings, with `?` for missing signals.
+
+**Lap 1 includes all preparation time** from the start command, even when the first accepted sample is later. Use the rolling lap for comparisons. Keep vehicle, assists, settings and shift logic consistent. See the [launch investigation](LAUNCH.md) for the reset sequence and measurements.
 
 `ai.startFollowing` is not used, on purpose. With a file that has no speeds (like the F11 recorder's) it plays the recording back by time, like a ghost car. With speeds it forces the AI to them. `ai_lap.py` calls `ai.driveUsingPath{script = ...}` instead, which leaves the speeds to the AI.
 
@@ -154,6 +164,8 @@ The car's gearbox is put in **`realistic`** for every run, whatever mode you had
    ```
 
 3. The script starts the AI. Lap 1 starts from standstill. **Lap 2 is a rolling lap, and it is the result.** The AI is given one extra lap so that lap 2 ends at racing speed; afterwards the car is braked to a stop and the result is saved to `ai_runs/`. Ctrl+C stops the AI.
+
+The clock at the top of the screen shows simulation time in `M:SS.cc`. It pauses and slows down with the game. At each finish it shows the recorded time for five real seconds while the next lap runs in the background. After the last result it disappears. The clock leaves the saved Freeroam layout unchanged.
 
 The finish line is across the lap's first point, along its direction (35 m wide).
 
