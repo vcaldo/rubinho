@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gheo Interlagos · Rubinho driving reference</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#111719;--panel:#192124;--line:#354144;--muted:#a9b9ba;--text:#f2f6f5;--mint:#76f6c2;--orange:#ffac73;--blue:#8ebeff}
+body{background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",sans-serif;margin:0}
+button,input{font:inherit;accent-color:var(--mint)}
+button{background:#243033;color:var(--text);border:1px solid var(--line);border-radius:6px;cursor:pointer;padding:7px 12px}
+button:hover,button:focus-visible{border-color:var(--mint);outline:none}
+header,main,footer{max-width:1600px;margin:auto;padding:0 clamp(14px,3vw,54px)}
+header{display:flex;align-items:center;justify-content:space-between;gap:18px;padding-top:22px;padding-bottom:18px}
+h1,p,h2{margin:0}
+h1{font-size:clamp(24px,2.4vw,36px);letter-spacing:-.04em;font-weight:650}
+h2{font-size:18px;letter-spacing:-.02em}
+small,.muted,footer{color:var(--muted);font-size:13px}
+.kicker{text-transform:uppercase;letter-spacing:.13em;color:var(--mint);font-size:11px;font-weight:700}
+.mono,.num,.metric b,td{font-variant-numeric:tabular-nums}
+.bench,.bar,.legend,.metrics{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.bench{justify-content:flex-end}
+.bench div{border-left:1px solid var(--line);padding-left:18px}
+.bench b{display:block;font-size:23px;line-height:1.2}
+.green{color:var(--mint)}
+.shell{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:16px}
+.panel{border:1px solid var(--line);background:var(--panel);border-radius:12px;overflow:hidden}
+.bar{justify-content:space-between;gap:10px;padding:13px 16px}
+.map-wrap{position:relative;background:#121a1d}
+canvas{display:block;touch-action:none;width:100%;outline:none}
+#map{height:clamp(420px,53vh,730px);cursor:crosshair}
+#chart{height:158px;cursor:crosshair}
+canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--mint)}
+.legend{font-size:13px;gap:14px}
+.legend label{display:flex;align-items:center;gap:5px;cursor:pointer}
+.legend input{margin:0}
+.swatch{display:inline-block;width:17px;border-top:3px solid;margin-right:3px;vertical-align:middle}
+.controls{display:flex;align-items:center;gap:6px}
+.controls button{font-size:13px;font-weight:600;min-width:32px;padding:6px 9px}
+.controls button.active{background:var(--mint);color:var(--bg)}
+.caption{font-size:12px;color:var(--muted);padding:9px 16px;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.metrics{padding:14px 18px;display:grid;grid-template-columns:repeat(4,1fr) 1.5fr;gap:15px;border-top:1px solid var(--line)}
+.metric b{font-size:clamp(19px,1.8vw,28px);font-weight:600;display:block;line-height:1.2;white-space:nowrap}
+.meter{height:5px;background:#344348;border-radius:4px;margin:4px 0}
+.meter i{height:100%;display:block;background:var(--mint);border-radius:4px}
+.meter #brake{background:var(--orange)}
+.pedals small{display:flex;justify-content:space-between}
+.pedals b{font-size:12px;color:var(--text)}
+.chart-panel{margin-top:16px}
+.chart-panel .bar{padding-bottom:0}
+#seek{width:calc(100% - 64px);margin:0 20px 14px 44px}
+aside .bar{border-bottom:1px solid var(--line)}
+#turns{padding:5px 8px;display:grid;gap:2px}
+.turn{width:100%;padding:8px;display:grid;text-align:left;grid-template-columns:48px 1fr 52px;align-items:center;font-size:13px;background:transparent;border-color:transparent}
+.turn span{color:var(--muted);font-size:12px}
+.turn span:last-child{text-align:right}
+.turn.active{background:#233e37;color:var(--mint);border-color:#3b6253}
+.turn.active span{color:var(--mint)}
+#notes{padding:15px 17px;border-top:1px solid var(--line)}
+#notes h2{margin-bottom:8px}
+#notes p{font-size:13px;color:var(--muted);margin:7px 0}
+#notes strong{color:var(--text);font-weight:600}
+footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:anywhere}
+#print{display:none}
+@media(max-width:1050px){.shell{grid-template-columns:minmax(0,1fr) 288px}.metrics{grid-template-columns:repeat(4,1fr)}.pedals{grid-column:1/-1}.bench{gap:12px}.bench b{font-size:20px}.bench div{padding-left:10px}}
+@media(max-width:820px){header{align-items:flex-start;flex-direction:column;gap:12px}.bench{justify-content:flex-start}.bench div:first-child{padding:0;border:0}.shell{grid-template-columns:minmax(0,1fr)}#turns{grid-template-columns:repeat(2,1fr)}#map{height:48vh;min-height:320px}}
+@media(max-width:560px){#turns{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.legend{font-size:12px;gap:8px}.bench b{font-size:18px}.bench small{font-size:11px}.bar{padding:10px}.caption{font-size:11px}}
+@media print{body{background:white;color:black;font-size:10pt}header,main,footer{padding:5px}header{flex-direction:row}.shell{display:block}.chart-panel,aside,.controls,.metrics,.caption{display:none}#map{height:320px}.panel{border:none}.muted,small,footer,.green,.kicker{color:#243234}.bench b{font-size:16px}#print{display:table;border-collapse:collapse;width:100%;margin-top:10px}th,td{text-align:right;border-bottom:1px solid #ccc;padding:4px}th:first-child,td:first-child{text-align:left}footer{font-size:9pt}}
+</style>
+</head>
+<body>
+<header>
+  <div><p class="kicker">Rubinho &nbsp; / &nbsp; Driving reference</p><h1>Gheo Interlagos</h1><p class="muted" id="vehicle"></p></div>
+  <div class="bench mono"><div><small id="baseLabel">Base median</small><b id="base"></b></div><div><small>Line median</small><b id="best"></b></div><div><small>Validated gain</small><b class="green" id="gain"></b></div></div>
+</header>
+<main>
+  <div class="shell">
+    <div>
+      <section class="panel">
+        <div class="bar">
+          <div class="legend">
+            <label><input id="showDriven" type="checkbox" checked><i class="swatch" style="color:var(--mint)"></i>Actual AI</label>
+            <label><input id="showTarget" type="checkbox" checked><i class="swatch" style="color:var(--orange);border-top-style:dashed"></i>Target</label>
+            <label><input id="showHuman" type="checkbox"><i class="swatch" style="color:var(--blue)"></i>Human</label>
+          </div>
+          <div class="controls"><button id="fit">Whole lap</button><button id="focus">Corner</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></div>
+        </div>
+        <div class="map-wrap"><canvas id="map" tabindex="0" aria-label="Circuit map. Click to inspect the measured trajectory. Arrow keys step through the lap."></canvas></div>
+        <div class="caption"><span>Click to inspect · Drag to pan · Scroll to zoom</span><span>Dashed white edges mark uncertain pit sections</span></div>
+        <div class="metrics">
+          <div class="metric"><small>Reference m</small><b id="station"></b></div>
+          <div class="metric"><small>Speed km/h</small><b id="speed" class="green"></b></div>
+          <div class="metric"><small>Gear</small><b id="gear"></b></div>
+          <div class="metric"><small>From centre</small><b id="side"></b></div>
+          <div class="pedals"><small>Throttle <b id="gasPct"></b></small><div class="meter"><i id="gas"></i></div><small>Brake <b id="brakePct"></b></small><div class="meter"><i id="brake"></i></div></div>
+        </div>
+      </section>
+      <section class="panel chart-panel">
+        <div class="bar"><h2>Rolling speed <small>km/h</small></h2><div class="legend"><span><i class="swatch" style="color:var(--mint)"></i>Actual AI</span><span><i class="swatch" style="color:#9eacb2"></i>Base AI</span></div></div>
+        <canvas id="chart" tabindex="0" aria-label="Rolling speed against reference distance"></canvas>
+        <input id="seek" type="range" min="0" value="0" step="1" aria-label="Reference metres">
+      </section>
+    </div>
+    <aside class="panel">
+      <div class="bar"><h2>Corner guide</h2><small>Min km/h</small></div>
+      <nav id="turns" aria-label="Corner groups"></nav>
+      <div id="notes"></div>
+    </aside>
+  </div>
+  <table id="print"></table>
+</main>
+<footer>
+  <p id="provenance"></p>
+  <p>Distances follow the dashboard's painted-strip midpoint. The timing gate is marked on the map. Speeds, gears and pedals are observations from one simulation lap. The target contains geometry only.</p>
+  <p>Use the arrow keys to step 1 m or Shift + arrow to step 10 m. Print this page for a corner sheet.</p>
+</footer>
+<script id="data" type="application/json">__RUBINHO_DATA__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+const {samples, turns, sections, scale, comparison} = data;
+const N = samples.length;
+const time = t => Math.floor(t/60) + ":" + (t%60).toFixed(3).padStart(6,"0");
+const put = (id, value) => $(id).textContent = value;
+const distance = s => s == null ? "—" : s + " m";
+const mint = "#76f6c2", orange = "#ffac73", blue = "#8ebeff";
+put("base", time(comparison.base_s));
+if(comparison.base === "seam") put("baseLabel","Seam-only median");
+put("best", time(comparison.candidate_s));
+put("gain", comparison.gain_pct.toFixed(2) + "%");
+put("vehicle", data.vehicle.split("/").slice(1).join("  /  ") + "   ·   " + comparison.line);
+put("provenance", "Measured lap " + time(data.time) + "  ·  " + data.id + "  ·  " +
+    (comparison.base === "seam" ? "Seam-only control " : "Original-line control ") + data.base_id);
+$("seek").max = N - 1;
+const point = p => [p[0] / scale, p[1] / scale];
+const paths = ["source", "target", "driven"].map(k => data[k].map(point));
+const rails = [0,2].map(j => sections.map(r => [r[j],r[j+1]]));
+let station = turns[0].slow_m, turn = 0, mode = "fit", camera, dragging;
+let chartArea;
+
+function surface(id) {
+  const el = $(id), ratio = devicePixelRatio || 1, w = el.clientWidth, h = el.clientHeight;
+  const ctx = el.getContext("2d");
+  if (el.width !== Math.round(w*ratio) || el.height !== Math.round(h*ratio)) {
+    el.width = Math.round(w*ratio);
+    el.height = Math.round(h*ratio);
+  }
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.clearRect(0,0,w,h);
+  return {ctx,w,h};
+}
+
+function frame(list, w, h, padding) {
+  const x = list.map(p=>p[0]), y = list.map(p=>p[1]);
+  const l = Math.min(...x), r = Math.max(...x), b = Math.min(...y), t = Math.max(...y);
+  const z = Math.min((w-2*padding)/Math.max(1,r-l), (h-2*padding)/Math.max(1,t-b));
+  return {x:(l+r)/2,y:(b+t)/2,z};
+}
+
+function poly(ctx, path, close=false) {
+  ctx.moveTo(path[0][0],path[0][1]);
+  for(let i=1;i<path.length;i++) ctx.lineTo(path[i][0],path[i][1]);
+  if(close) ctx.closePath();
+}
+
+function stroke(ctx, path, color, width, dash=[], close=true) {
+  ctx.beginPath();
+  poly(ctx,path,close);
+  ctx.lineWidth=width;
+  ctx.strokeStyle=color;
+  ctx.setLineDash(dash);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function focusRange() {
+  const t = turns[turn];
+  return [Math.max(0,Math.min(t.slow_m - 90, t.brake_m ?? t.slow_m) - 25),
+          Math.min(N - 1, t.slow_m + 115)];
+}
+
+function drawMap() {
+  const {ctx,w,h} = surface("map");
+  if(mode === "fit") camera = frame(rails.flat(),w,h,35);
+  if(mode === "focus") {
+    const [a,b] = focusRange();
+    camera = frame(samples.slice(a,b+1).map(point),w,h,50);
+  }
+  const {x:cx,y:cy,z} = camera;
+  const screen = ([x,y])=>[w/2 + z*(x-cx),h/2 - z*(y-cy)];
+  ctx.save();
+  ctx.translate(w/2,h/2);
+  ctx.scale(z,-z);
+  ctx.translate(-cx,-cy);
+  ctx.lineJoin="round";
+  ctx.lineCap="round";
+  for(const [key,color] of [["paving","#253035"],["grass","#203d33"],["gravel","#655c4f"],["kerb","#975c4c"]]){
+    ctx.beginPath();
+    for (const loop of data.outlines[key] || []) poly(ctx,loop,true);
+    ctx.fillStyle=color;
+    ctx.fill("evenodd");
+  }
+  ctx.fillStyle="#394448";
+  ctx.beginPath();
+  for(const line of rails) poly(ctx,line,true);
+  ctx.fill("evenodd");
+  for(const line of rails) {
+    for(const valid of [0,1]) {
+      ctx.beginPath();
+      for(let i=0;i<sections.length;i++) {
+        const j=(i+1)%sections.length;
+        if((sections[i][4] && sections[j][4]) !== valid) continue;
+        ctx.moveTo(...line[i]);
+        ctx.lineTo(...line[j]);
+      }
+      ctx.setLineDash(valid ? [] : [2/z,3/z]);
+      ctx.strokeStyle=valid?"#c3cdce":"#a8b7b9";
+      ctx.lineWidth=Math.max(.15,1/z);
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  const gate=paths[1][0], next=paths[1][1];
+  const vx=next[0]-gate[0],vy=next[1]-gate[1],L=Math.hypot(vx,vy);
+  stroke(ctx,[-17.5,17.5].map(t=>[gate[0]-t*vy/L,gate[1]+t*vx/L]),"#f7f5de",2/z,[],false);
+  if($("showHuman").checked) stroke(ctx,paths[0],blue,1.8/z,[3/z,3/z]);
+  if($("showDriven").checked) stroke(ctx,paths[2],mint,2.4/z);
+  if($("showTarget").checked) stroke(ctx,paths[1],orange,1.7/z,[6/z,6/z]);
+  ctx.restore();
+  ctx.font="600 11px Segoe UI, sans-serif";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  const labels=[];
+  if(mode==="fit") turns.forEach((t,i)=>{
+    const [x,y]=screen(point(samples[t.slow_m]));
+    let best;
+    for(let k=0;k<16;k++){
+      const a=2*Math.PI*k/16;
+      const px=x+Math.cos(a)*25, py=y+Math.sin(a)*25;
+      if(px<19||py<14||px>w-19||py>h-14) continue;
+      let penalty=0;
+      for(const [u,v] of labels) if(Math.abs(px-u)<36 && Math.abs(py-v)<25) penalty+=100;
+      for(let j=0;j<N;j+=10){
+        const [u,v]=screen(point(samples[j]));
+        if(Math.hypot(px-u,py-v)<20) penalty++;
+      }
+      if(!best || penalty<best.penalty) best={px,py,penalty};
+    }
+    if(!best) return;
+    const {px,py}=best;
+    labels.push([px,py]);
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(px,py);
+    ctx.strokeStyle="#819194";ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle=turn===i?mint:"#263437";
+    ctx.beginPath();ctx.roundRect(px-16,py-10,32,20,5);ctx.fill();
+    ctx.fillStyle=turn===i?"#10211f":"#e6eeef";ctx.fillText(t.number,px,py);
+  });
+  const [x,y]=screen(point(samples[station]));
+  const [x1,y1]=screen(point(samples[(station+N-3)%N]));
+  const [x2,y2]=screen(point(samples[(station+3)%N]));
+  ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(y2-y1,x2-x1));
+  ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-8,-8);ctx.lineTo(-5,0);ctx.lineTo(-8,8);ctx.closePath();
+  ctx.lineWidth=3;ctx.strokeStyle="#121a1d";ctx.stroke();ctx.fillStyle="#fff";ctx.fill();ctx.restore();
+  const bar=[1,2,5,10,20,50,100,200,500].find(m=>m*z>=44) || 500;
+  ctx.fillStyle="#e1e9e9";ctx.fillRect(15,h-16,bar*z,2);ctx.textAlign="left";
+  ctx.fillText(bar+" m",15,h-26);
+  for (const id of ["fit","focus"]) $(id).classList.toggle("active",mode===id);
+}
+
+function drawChart() {
+  const {ctx,w,h} = surface("chart");
+  const x = s=>44 + (w-64)*s/(N-1);
+  const y = v=>h-26-(h-44)*(v-20)/180;
+  chartArea={x0:44,width:w-64};
+  ctx.font="11px Segoe UI, sans-serif";ctx.fillStyle="#a9b9ba";
+  ctx.textAlign="right";
+  for(let v=40;v<=200;v+=40) {
+    stroke(ctx,[[44,y(v)],[w-20,y(v)]],"#324044",1,[],false);
+    ctx.fillText(v,35,y(v)+4);
+  }
+  ctx.textAlign="center";
+  for(let s=0;s<N;s+=w<600?1000:500) ctx.fillText(s,x(s),h-7);
+  const {start,end}=turns[turn];
+  ctx.fillStyle="#76f6c215";ctx.fillRect(x(start),14,x(end)-x(start),h-40);
+  for(const [field,color] of [[3,"#9eacb2"],[2,mint]]){
+    stroke(ctx, samples.map((p,s)=>[x(s),y(p[field])]),color,field===2?2:1.6,[],false);
+    ctx.beginPath();ctx.arc(x(station),y(samples[station][field]),4,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+  }
+  stroke(ctx,[[x(station),14],[x(station),h-26]],"#efefef",1,[3,3],false);
+}
+
+const buttons=turns.map((t,i)=>{
+  const b=document.createElement("button");
+  b.className="turn";
+  b.innerHTML="<span>T"+t.number+"</span><strong>"+t.name+"</strong><span>"+t.speed_kmh.toFixed(1)+"</span>";
+  b.onclick=()=>{mode="focus";select(t.slow_m);};
+  $("turns").append(b);
+  return b;
+});
+
+function select(s) {
+  station=(Math.round(s)+N)%N;
+  turn=turns.findIndex(t=>station>=t.start && station<t.end);
+  if(turn<0) turn=turns.length-1;
+  const t=turns[turn], p=samples[station];
+  if(mode==="focus"){
+    const [a,b]=focusRange();
+    if(station<a || station>b) mode="fit";
+  }
+  $("seek").value=station;
+  buttons.forEach((b,i)=>{
+    b.classList.toggle("active",i===turn);
+    b.setAttribute("aria-pressed",i===turn);
+  });
+  put("station",station);
+  put("speed",p[2].toFixed(1));
+  put("gear",p[4]===0?"N":p[4]??"—");
+  put("side",Math.abs(p[7]).toFixed(1)+" m "+(p[7]>0?"L":"R"));
+  for(const [key,value] of [["brake",p[5]],["gas",p[6]]]){
+    $(key).style.width=value+"%";
+    put(key+"Pct",value+"%");
+  }
+  const lateral=samples[t.slow_m][7];
+  const position=Math.abs(lateral)<.5 ? "near the centre" :
+     Math.abs(lateral).toFixed(1)+" m "+(lateral>0?"left":"right")+" of centre";
+  $("notes").innerHTML="<p class='kicker'> "+t.start+" – "+t.end+" m</p><h2>T"+t.number+" · "+t.name+"</h2>"+
+    "<p>"+(t.brake_m===null?"Brake stayed below 10% in this section.":
+    "First brake reading ≥10% at <strong>"+distance(t.brake_m)+"</strong>.")+"</p>"+
+    "<p>Section low of <strong>"+t.speed_kmh.toFixed(1)+" km/h</strong> at <strong>"+distance(t.slow_m)+
+    "</strong>, "+position+".</p><p>"+(t.power_m===null?"Throttle stayed below 90% after the low.":
+    "Throttle at least 90% at <strong>"+distance(t.power_m)+"</strong> at or after the low.")+"</p>";
+  drawMap();drawChart();
+}
+
+function coords(e) {
+  const r=e.currentTarget.getBoundingClientRect();
+  return [e.clientX-r.left,e.clientY-r.top];
+}
+function zoom(factor, x=$("map").clientWidth/2, y=$("map").clientHeight/2) {
+  const scale=Math.max(.15,Math.min(40,camera.z*factor));
+  const delta=1/camera.z-1/scale;
+  camera.x+=(x-$("map").clientWidth/2)*delta;
+  camera.y-=(y-$("map").clientHeight/2)*delta;
+  camera.z=scale;mode="manual";drawMap();
+}
+$("map").onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),...coords(e));};
+$("map").onpointerdown=e=>{
+  const [x,y]=coords(e);
+  dragging={x,y,cx:camera.x,cy:camera.y};
+  $("map").setPointerCapture(e.pointerId);
+};
+$("map").onpointermove=e=>{
+  if(!dragging) return;
+  const [x,y]=coords(e);
+  if(Math.hypot(x-dragging.x,y-dragging.y)<4) return;
+  dragging.moved=true;
+  mode="manual";
+  camera.x=dragging.cx-(x-dragging.x)/camera.z;
+  camera.y=dragging.cy+(y-dragging.y)/camera.z;
+  drawMap();
+};
+$("map").onpointerup=e=>{
+  if(dragging && !dragging.moved){
+    const [x,y]=coords(e);
+    const wx=camera.x+(x-$("map").clientWidth/2)/camera.z, wy=camera.y-(y-$("map").clientHeight/2)/camera.z;
+    let best=Infinity, index=0;
+    samples.forEach((p,i)=>{
+      const d=(p[0]/scale-wx)**2+(p[1]/scale-wy)**2;
+      if(d<best){best=d;index=i;}
+    });
+    select(index);
+  }
+  dragging=null;
+};
+$("map").onpointercancel=()=>{dragging=null;};
+function chartPick(e){
+  const [x]=coords(e);
+  if(mode==="manual") mode="fit";
+  select(Math.max(0,Math.min(N-1,(x-chartArea.x0)/chartArea.width*(N-1))));
+}
+$("chart").onpointerdown=e=>{$("chart").setPointerCapture(e.pointerId);chartPick(e);};
+$("chart").onpointermove=e=>{if($("chart").hasPointerCapture(e.pointerId)) chartPick(e);};
+$("seek").oninput=e=>{if(mode==="manual") mode="fit";select(+e.target.value);};
+for(const id of ["showTarget","showDriven","showHuman"]) $(id).onchange=drawMap;
+$("plus").onclick=()=>zoom(1.5);
+$("minus").onclick=()=>zoom(1/1.5);
+$("fit").onclick=()=>{mode="fit";drawMap();};
+$("focus").onclick=()=>{mode="focus";select(turns[turn].slow_m);};
+document.addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft" || e.key==="ArrowRight"){
+    e.preventDefault();
+    select(station+(e.key==="ArrowLeft"?-1:1)*(e.shiftKey?10:1));
+  }
+});
+$("print").innerHTML="<tr><th>Section</th><th>Brake ≥10%</th><th>Min km/h</th><th>At</th><th>Gear</th><th>Throttle ≥90%</th></tr>"+
+  turns.map(t=>"<tr><td>T"+t.number+" · "+t.name+"</td><td>"+distance(t.brake_m)+"</td><td>"+
+    t.speed_kmh.toFixed(1)+"</td><td>"+distance(t.slow_m)+"</td><td>"+(t.gear||"N")+"</td><td>"+
+    distance(t.power_m)+"</td></tr>").join("");
+window.addEventListener("resize",()=>{drawMap();drawChart();});
+window.addEventListener("beforeprint",()=>{mode="fit";drawMap();});
+select(station);
+</script>
+</body>
+</html>

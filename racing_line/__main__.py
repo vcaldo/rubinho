@@ -1,4 +1,4 @@
-"""Reproduce a geometry experiment. Only reference, test and validate drive the car."""
+"""Reproduce a geometry experiment. Reference, seam-control, test and validate drive the car."""
 import argparse
 import re
 import sys
@@ -7,14 +7,14 @@ from pathlib import Path
 import ai_lap
 import telemetry
 from dashboard import track
-from . import bench, evidence, generate, pace, solver
+from . import archive, bench, control, evidence, export, generate, guide, pace, solver
 
 MAX_ATTEMPTS = 12  # starts per measurement series before requiring investigation
 
 
 def name(value):
-    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,60}", value) or value == "base":
-        raise argparse.ArgumentTypeError("Use a short lowercase name other than base")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,60}", value) or value in ("base", "seam"):
+        raise argparse.ArgumentTypeError("Use a short lowercase name other than base or seam")
     return value
 
 
@@ -24,7 +24,12 @@ def parser():
     p.add_argument("--lap", type=Path, help="original human JSON (required except for report)")
     p.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
     modes = p.add_subparsers(dest="action", required=True)
-    modes.add_parser("reference", help="measure the original line until three clean rolling laps")
+    baseline = modes.add_parser("reference", help="measure three clean rolling laps with --smooth-seam")
+    baseline.add_argument("--original", action="store_true", help="use the raw line for a separate seam comparison")
+    modes.add_parser("seam-control", help="repeat the original lap with only --smooth-seam enabled")
+    verify = modes.add_parser("verify", help="check script and target hashes against the original and generated lines")
+    verify.add_argument("--audit", action="store_true", help="recompute the archived tyre classifications")
+    modes.add_parser("pack", help="compress reference and validation raw evidence into portable ZIPs")
     build = modes.add_parser("generate", help="write one geometry-only target offline")
     build.add_argument("name", type=name)
     build.add_argument("--reserve", type=float, default=solver.Recipe.reserve, help="stripe reserve in m")
@@ -41,7 +46,11 @@ def parser():
     validate = modes.add_parser("validate", help="alternate independent base and candidate starts")
     validate.add_argument("name", type=name)
     validate.add_argument("--series", type=name, default="final", help="name for this comparison")
-    modes.add_parser("report", help="recompute the comparison from indexed attempts without BeamNG")
+    reference = modes.add_parser("guide", help="build the offline map from complete validation evidence")
+    reference.add_argument("name", type=name)
+    reference.add_argument("--series", type=name, default="final")
+    report = modes.add_parser("report", help="compare indexed attempts without BeamNG")
+    report.add_argument("--csv", action="store_true", help="also export attempts.csv and events.csv")
     return p
 
 
@@ -59,6 +68,22 @@ def freeze(directory, rows):
     return base
 
 
+def freeze_control(directory, rows):
+    selected = evidence.control(rows)
+    target = directory / "control.json"
+    if target.exists() and bench.read(target) != selected:
+        raise ValueError("Seam control runs changed")
+    if "adopted" in selected and not target.exists():
+        telemetry.write_json(target, selected)
+    return selected
+
+
+def save_seam_comparison(directory, source, course, rows):
+    print(freeze_control(directory, rows))
+    telemetry.write_json(directory / "seam_analysis.json", control.measurements(directory, source, rows))
+    control.chart(directory, source, rows, course)
+
+
 def verify_line(args, key, course, rows):
     path = line_path(args, key)
     line = bench.read(path)
@@ -72,9 +97,9 @@ def verify_line(args, key, course, rows):
 
 
 def measure(args, course, stage, key, rows):
-    path = None if key == "base" else verify_line(args, key, course, rows)
+    path = None if key in ("base", "seam") else verify_line(args, key, course, rows)
     try:
-        bench.run(args.work, args.lap, path, stage, args.port)
+        bench.run(args.work, args.lap, path, stage, args.port, smooth_seam=key == "seam")
     finally:
         if (args.work / "protocol.json").exists():
             rows[:] = evidence.index(args.work, course)
@@ -84,9 +109,14 @@ def show(rows):
     for row in rows:
         print(evidence.describe(row))
     base = evidence.reference(rows)
-    print(f"Reference: {base['median_s']:.3f} s from {base['clean_s']}")
+    print(f"Reference ({base['line']}): {base['median_s']:.3f} s from {base['clean_s']}")
+    selected = evidence.control(rows)
+    if "adopted" in selected:
+        print(f"Seam only: {selected['seam_median_s']:.3f} s from {selected['seam_clean_s']},"
+              f" gain {selected['seam_gain_pct']:.3f}%")
+        print(f"Selected control: {selected['line']}, screening threshold {selected['threshold_s']:.6f} s")
     for stage in sorted({r["stage"] for r in rows if r["stage"].startswith("validation-")}):
-        keys = [r["line"] for r in rows if r["stage"] == stage and r["line"] != "base"]
+        keys = [r["line"] for r in rows if r["stage"] == stage and r["line"] != selected["line"]]
         if not keys:
             print(f"{stage} incomplete")
             continue
@@ -100,10 +130,33 @@ def show(rows):
 
 def execute(args):
     if args.action == "report":
-        show(evidence.records(args.work))
+        rows = evidence.records(args.work)
+        show(rows)
+        if args.csv:
+            export.export(args.work, rows)
         return
     if not args.lap:
         raise ValueError("Specify --lap with the original human recording")
+    if args.action in ("verify", "pack", "guide"):
+        rows = evidence.records(args.work)
+        control.verify(args.work, args.lap, rows)
+        print(f"Verified the input geometry for {len(rows)} attempts")
+        if args.action == "guide":
+            guide.build(args.work, args.lap, archive.calibration(args.work),
+                        args.name, "validation-" + args.series)
+            return
+        if args.action == "pack" or args.audit:
+            course = archive.calibration(args.work)
+            for row in rows:
+                if row["stage"] == "search" and row["status"] == "finished":
+                    continue
+                if args.action == "pack":
+                    archive.pack(args.work, row)
+                with archive.attempt(args.work, row, packed=True) as path:
+                    if evidence.summarize(path, course) != row:
+                        raise ValueError(f"Evidence mismatch for {row['id']}")
+                print(f"Verified measurements {row['id']}")
+        return
     course = track.load_track()
     if not course.sections:
         raise ValueError(f"Missing or incompatible track mod at {track.DEFAULT_MOD}")
@@ -125,13 +178,31 @@ def execute(args):
         return
     rows = evidence.index(args.work, course) if existing else []
     if args.action == "reference":
-        while len(evidence.times([r for r in rows if r["stage"] == "reference"], "base")) < evidence.MIN_RUNS:
+        key = "base" if args.original else "seam"
+        if any(r["line"] != key for r in rows if r["stage"] == "reference"):
+            raise ValueError("Use a new work directory to change the reference geometry")
+        while len(evidence.times([r for r in rows if r["stage"] == "reference"], key)) < evidence.MIN_RUNS:
             if len(rows) >= MAX_ATTEMPTS or any(r["stage"] != "reference" for r in rows):
                 raise ValueError("Review failed or incomplete reference runs")
-            measure(args, course, "reference", "base", rows)
+            measure(args, course, "reference", key, rows)
         print(f"Reference median: {freeze(args.work, rows)['median_s']:.3f} s")
         return
-    freeze(args.work, rows)
+    baseline = freeze(args.work, rows)
+    control.verify(args.work, args.lap, rows)
+    if args.action == "seam-control":
+        if baseline["line"] == "seam":
+            raise ValueError("The reference already uses --smooth-seam")
+        while True:
+            series = [r for r in rows if r["stage"] == "seam-control"]
+            if len(evidence.times(series, "seam")) >= evidence.MIN_RUNS:
+                save_seam_comparison(args.work, args.lap, course, rows)
+                return
+            if any(r["stage"].startswith("validation-") for r in rows):
+                raise ValueError("Do not change the control after validation has started")
+            if len(series) >= MAX_ATTEMPTS:
+                raise ValueError("Review failed or incomplete seam control runs")
+            measure(args, course, "seam-control", "seam", rows)
+    selected = freeze_control(args.work, rows)
     if args.action == "test":
         for key in args.names:
             measure(args, course, "search", key, rows)
@@ -146,7 +217,7 @@ def execute(args):
             n = len(status["ids"])
             if n >= MAX_ATTEMPTS:
                 raise ValueError("Insufficient clean validation laps. Review the attempts")
-            measure(args, course, stage, args.name if n % 2 else "base", rows)
+            measure(args, course, stage, args.name if n % 2 else selected["line"], rows)
 
 
 if __name__ == "__main__":

@@ -24,7 +24,10 @@ def summarize(attempt, track):
     record = dict(meta)
     if "summary" in meta:
         original = bench.read(attempt / meta["summary"])
-        if original["label"] != meta["id"] or original["settings"] != bench.SETTINGS:
+        expected = dict(bench.SETTINGS)
+        if meta["line"] == "seam":
+            expected["smooth_seam"] = True
+        if original["label"] != meta["id"] or original["settings"] != expected:
             raise ValueError(f"Summary does not match attempt {attempt.name}")
         files = [attempt / f for f in original["telemetry"]]
         record.update({k: original[k] for k in (
@@ -37,7 +40,8 @@ def summarize(attempt, track):
         record.update(laps_s=times, rolling_lap_s=times[1] if len(times) > 1 else None,
                       top_speed_kmh=round(state["topSpeed"] * 3.6, 1) if "topSpeed" in state else None,
                       damage=state.get("damage"))
-        files = sorted(attempt.glob("lap_*.json"))
+        files = sorted((p for p in attempt.iterdir() if p.name.startswith("lap_") and p.name.endswith(".json")),
+                       key=lambda p: p.name)
     record["laps"] = []
     for path in files:
         lap = catalog.read_lap(path)
@@ -124,24 +128,49 @@ def check_series(rows):
 def reference(rows):
     check_series(rows)
     series = [r for r in rows if r["stage"] == "reference"]
-    values = times(series, "base")
+    line = series[0]["line"] if series else "seam"
+    values = times(series, line)
     if len(values) < MIN_RUNS:
         raise ValueError("Measure three clean independent base runs first")
-    if any(r["line"] != "base" for r in series) or rows[:len(series)] != series:
-        raise ValueError("The reference must precede all candidates")
-    return dict(ids=[r["id"] for r in series], clean_s=values, median_s=statistics.median(values))
+    if line not in ("base", "seam") or any(r["line"] != line for r in series) or rows[:len(series)] != series:
+        raise ValueError("A single reference geometry must precede all candidates")
+    return dict(line=line, ids=[r["id"] for r in series], clean_s=values, median_s=statistics.median(values))
+
+
+def control(rows):
+    """Keep the original reference immutable. Qualify seam-only runs separately."""
+    raw = reference(rows)
+    series = [r for r in rows if r["stage"] == "seam-control"]
+    if not series:
+        return dict(line=raw["line"], median_s=raw["median_s"], threshold_s=TARGET * raw["median_s"])
+    if raw["line"] != "base":
+        raise ValueError("A seam comparison needs an unmodified reference")
+    clean = times(series, "seam")
+    if len(clean) < MIN_RUNS or any(r["line"] != "seam" for r in series):
+        raise ValueError("Finish the seam-only control with three clean independent starts")
+    original = raw["clean_s"]
+    delta = raw["median_s"] - statistics.median(clean)
+    spread = max(max(group) - min(group) for group in (original, clean))
+    # Practical repeatability criterion fixed before observing the seam-only times.
+    adopt = max(clean) < min(original) and delta > spread
+    median = statistics.median(clean) if adopt else raw["median_s"]
+    return dict(line="seam" if adopt else "base", median_s=median, threshold_s=TARGET * median,
+                original_median_s=raw["median_s"], seam_median_s=statistics.median(clean),
+                seam_clean_s=clean, seam_ids=[r["id"] for r in series],
+                seam_gain_s=round(delta, 6), seam_gain_pct=100 * delta / raw["median_s"],
+                largest_range_s=round(spread, 6), adopted=adopt)
 
 
 def validation(rows, line, stage):
     """Include all attempts in order. Never substitute search runs or the initial base."""
-    reference(rows)
+    base = control(rows)["line"]
     series = [r for r in rows if r["stage"] == stage]
-    if not stage.startswith("validation-") or line == "base":
+    if not stage.startswith("validation-") or line in ("base", "seam"):
         raise ValueError("Choose a validation series and a candidate")
-    if any(r["line"] != (line if i % 2 else "base") for i, r in enumerate(series)):
+    if any(r["line"] != (line if i % 2 else base) for i, r in enumerate(series)):
         raise ValueError("Validation must alternate base and candidate")
-    a, b = times(series, "base"), times(series, line)
-    result = dict(line=line, stage=stage, ids=[r["id"] for r in series], base_clean_s=a,
+    a, b = times(series, base), times(series, line)
+    result = dict(line=line, base=base, stage=stage, ids=[r["id"] for r in series], base_clean_s=a,
                   candidate_clean_s=b, confirmed=False)
     if min(len(a), len(b)) >= MIN_RUNS and len(series) % 2 == 0:
         result.update(confirmed=True, **compare(a, b))

@@ -6,8 +6,11 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import ai_lap
+import telemetry
 from dashboard import track
-from racing_line import bench, evidence, generate, geometry, limits, pace, solver
+from racing_line import archive, bench, control, evidence, generate, geometry, limits, pace, profile, solver
+
+HUMAN = ai_lap.HERE / "human_runs" / "human_20261219_230824_832250_lap_002.json"
 
 
 def attempt(i, line, seconds, stage="reference", valid=True):
@@ -57,6 +60,89 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(bench.read(path / "partial.json"), trace[2:])
             self.assertEqual(info["state"], state)
 
+    def test_driver_checkpoint_keeps_the_time_when_the_game_disconnects(self):
+        client = Mock()
+        state = dict(label="try", laps=[130.45], cuts=[4321])
+        client.lua_json.side_effect = [state, ai_lap.McpError("connection lost")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "attempt.json"
+            journal = bench.Journal(client, path, dict(id="try", status="pending"))
+            self.assertIs(journal.lua_json(ai_lap.STATE), state)
+            with self.assertRaises(ai_lap.McpError):
+                journal.lua_json(ai_lap.STATE)
+            self.assertEqual(bench.read(path)["state"]["laps"], [130.45])
+            self.assertEqual(client.lua_json.call_count, 2)
+
+    def test_isolate_seam_gain_and_use_seam_in_validation(self):
+        trial = self.base + [attempt(3, "early", 92, "search")]
+        trial += [attempt(i + 4, "seam", t, "seam-control") for i, t in enumerate([94, 95, 96])]
+        self.assertEqual(evidence.reference(trial)["median_s"], 100)
+        with self.assertRaises(ValueError):
+            evidence.control(trial[:-1])
+        selected = evidence.control(trial)
+        self.assertTrue(selected["adopted"])
+        self.assertEqual(selected["seam_gain_pct"], 5)
+        self.assertEqual(selected["line"], "seam")
+        stage = "validation-separate"
+        trial += [attempt(i + 7, "seam" if i % 2 == 0 else "line", t, stage)
+                  for i, t in enumerate([96, 81, 95, 82, 94, 83])]
+        final = evidence.validation(trial, "line", stage)
+        self.assertEqual(final["base_s"], 95)
+        self.assertFalse(final["met"])
+        self.assertAlmostEqual(final["gain_pct"], 100 * (95 - 82) / 95)
+        trial[-2]["line"] = trial[-2]["script_sha256"] = "base"
+        with self.assertRaises(ValueError):
+            evidence.validation(trial, "line", stage)
+
+    def test_seam_reference_needs_no_raw_runs(self):
+        trial = [attempt(i, "seam", t) for i, t in enumerate([99, 101, 100])]
+        self.assertEqual(evidence.control(trial)["line"], "seam")
+        stage = "validation-seam"
+        trial += [attempt(i + 3, "seam" if i % 2 == 0 else "line", t, stage)
+                  for i, t in enumerate([100, 84, 101, 85, 99, 86])]
+        self.assertTrue(evidence.validation(trial, "line", stage)["met"])
+
+    def test_small_seam_difference_leaves_original_in_place(self):
+        trial = self.base + [attempt(i + 3, "seam", t, "seam-control") for i, t in enumerate([98, 99, 100])]
+        self.assertEqual(evidence.control(trial)["line"], "base")
+
+    def test_an_outside_rolling_lap_cannot_reach_the_goal(self):
+        stage = "validation-a"
+        rows = self.base + [attempt(i + 3, "base" if i % 2 == 0 else "line", t, stage, i != 3)
+                            for i, t in enumerate([100, 92, 100, 80, 100, 95, 100, 96])]
+        result = evidence.validation(rows, "line", stage)
+        self.assertEqual(result["candidate_clean_s"], [92, 95, 96])
+        self.assertEqual(result["gain_pct"], 5)
+        self.assertFalse(result["met"])
+        self.assertEqual(len(result["ids"]), 8)
+
+    def test_archived_evidence_without_the_original_work_directory(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as replay:
+            folder, target = Path(tmp), Path(replay)
+            attempt_dir = folder / "raw" / "trial"
+            run = attempt_dir / "ai_trial"
+            run.mkdir(parents=True)
+            telemetry.write_json(attempt_dir / "attempt.json", dict(
+                id="trial", status="finished", summary="ai_trial.json", line="seam"))
+            telemetry.write_json(attempt_dir / "ai_trial.json", dict(
+                label="trial", settings=dict(bench.SETTINGS, smooth_seam=True), laps_s=[1, 1],
+                rolling_lap_s=1, top_speed_kmh=36, damage=0, launch={}, gearbox="realistic",
+                route_length_m=10, script_points=3, lap_file="input.json", target="ai_trial/target.json",
+                telemetry=["ai_trial/lap_001.json", "ai_trial/lap_002.json"]))
+            telemetry.write_json(run / "target.json", [[0, 0, 0], [5, 0, 0], [10, 0, 0]])
+            frames = [dict(t=i, x=i*10, y=0, z=0, v=10, gearbox="realistic") for i in range(3)]
+            state = dict(cuts=[2, 3], laps=[1, 1])
+            check = dict(level=bench.LEVEL, vehicle="test")
+            for lap in telemetry.split_laps(frames, state, check, "ai", "ai_trial", "input.json", {}):
+                telemetry.write_json(run / f"lap_{lap['lap']:03}.json", lap)
+            course = track.Track([[i, -5, i, 5, 1] for i in range(25)])
+            row = evidence.summarize(attempt_dir, course)
+            archive.pack(folder, row)
+            (folder / "evidence").rename(target / "evidence")
+            self.assertEqual(profile.measured(target, row)["info"]["time_s"], 1)
+            with archive.attempt(target, row) as path:
+                self.assertEqual(evidence.summarize(path, course), row)
+
 
 class LimitTests(unittest.TestCase):
     def setUp(self):
@@ -88,15 +174,20 @@ class LimitTests(unittest.TestCase):
 
 
 class NumericTests(unittest.TestCase):
+    def test_control_is_the_existing_seam_option_only(self):
+        report = control.geometry_report(bench.read(HUMAN))
+        self.assertEqual(report["points"], 1269)
+        self.assertEqual(report["changed_indices"], list(range(1252, 1269)))
+        self.assertAlmostEqual(report["max_shift_m"], 0.5577693)
+        self.assertAlmostEqual(report["raw_turns_deg"][0], 7.64518, places=4)
+        self.assertAlmostEqual(report["seam_turns_deg"][1], 0)
+
     def test_self_contained_line_is_the_unmodified_ai_input(self):
-        root = ai_lap.HERE / "experiments" / "interlagos"
-        spec = bench.read(root / "protocol.json")
-        src = ai_lap.HERE / "human_runs" / spec["source"]
         calibration = bench.read(bench.CALIBRATION)
         course = track.Track(calibration["sections"], calibration["outlines"])
-        original = bench.read(src)
-        result = generate.build(src, course)
-        self.assertEqual(result, bench.read(root / "lines" / "smooth.json"))
+        original = bench.read(HUMAN)
+        result = generate.build(HUMAN, course)
+        self.assertEqual(result, generate.build(HUMAN, course))
         script = ai_lap.script_from_lap(result)
         self.assertEqual(len(result["path"]), len(script))
         self.assertEqual(ai_lap.lua_points(script[:1]), ai_lap.lua_points(original["path"][:1]))

@@ -80,11 +80,31 @@ def settle(client):
         if movement["speed"] < SETTLE_SPEED:
             # A brief zero can be the start of rolling backwards on the finish straight.
             time.sleep(1)
-            if client.lua_json(MOVEMENT)["speed"] < SETTLE_SPEED:
+            again = client.lua_json(MOVEMENT)
+            if not again["paused"] and again["speed"] < SETTLE_SPEED:
                 return
         if time.monotonic() > deadline:
             raise ValueError("Wait for the car to stop before running")
         time.sleep(0.5)
+
+
+class Journal:
+    """Checkpoint completed cuts from the driver's existing polls, without extra game calls."""
+    def __init__(self, client, meta, record):
+        self.client, self.meta, self.record = client, meta, record
+        self.saved = 0
+
+    def lua(self, code):
+        return self.client.lua(code)
+
+    def lua_json(self, code):
+        result = self.client.lua_json(code)
+        if (code == ai_lap.STATE and isinstance(result, dict) and result.get("label") == self.record["id"]
+                and len(result.get("laps") or []) > self.saved):
+            self.saved = len(result["laps"])
+            self.record["state"] = result
+            telemetry.write_json(self.meta, self.record)
+        return result
 
 
 def recover(client, check, attempt, label, reference, gate, record):
@@ -105,11 +125,16 @@ def recover(client, check, attempt, label, reference, gate, record):
         telemetry.write_json(attempt / "partial.json", trace[max(end - 1, 0):])
 
 
-def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT):
+def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *, smooth_seam=False):
     """Use one separate directory per start so errors cannot overwrite prior evidence."""
     name, lap = ai_lap.load_lap(candidate or source)
     client, check = ai_lap.connect(port)
     points = ai_lap.prepare_lap(lap, check)
+    if smooth_seam:
+        if candidate is not None:
+            raise ValueError("The seam control must use the original recording")
+        # Exactly the same post-thinning operation as ai_lap.py --smooth-seam.
+        points = ai_lap.smooth_seam(points)
     course = track.load_track()
     if not course.sections:
         raise ValueError("Missing or incompatible Gheo Interlagos calibration")
@@ -125,19 +150,23 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT):
     label = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     attempt = directory / "raw" / label
     attempt.mkdir(parents=True)
-    record = dict(id=label, stage=stage, line=candidate.stem if candidate else "base",
+    record = dict(id=label, stage=stage, line=candidate.stem if candidate else ("seam" if smooth_seam else "base"),
                   script_sha256=digest(ai_lap.lua_points(points).encode()),
                   protocol_sha256=digest((directory / "protocol.json").read_bytes()),
                   vehicle_id=check["vehicle_id"], started=timestamp(), status="pending")
     meta = attempt / "attempt.json"
     telemetry.write_json(meta, record)
     print(f"{label} {stage} {name}", flush=True)
-    args = SimpleNamespace(**SETTINGS, dir=attempt, label=label, smooth_seam=False,
+    args = SimpleNamespace(**SETTINGS, dir=attempt, label=label, smooth_seam=smooth_seam,
                            timeout=ai_lap.RUN_TIMEOUT)
     try:
         route = ai_lap.install(client, points)
-        ai_lap.drive(args, client, check, points, route, None, lap, name, None)
+        ai_lap.drive(args, Journal(client, meta, record), check, points, route, None, lap, name, None)
         summary, = attempt.glob("ai_*.json")
+        end = client.lua_json(ai_lap.PREFLIGHT)
+        if end["vehicle_id"] != check["vehicle_id"] or protocol(client, end, source) != spec:
+            raise ValueError("Conditions changed during run")
+        record.pop("state", None)
         record.update(status="finished", summary=summary.name)
     except (Exception, KeyboardInterrupt) as error:
         record.update(status="failed", error=str(error) or type(error).__name__)
@@ -150,9 +179,4 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT):
     finally:
         record.update(ended=timestamp())
         telemetry.write_json(meta, record)
-    end = client.lua_json(ai_lap.PREFLIGHT)
-    if end["vehicle_id"] != check["vehicle_id"] or protocol(client, end, source) != spec:
-        record.update(status="invalid", error="Conditions changed during run")
-        telemetry.write_json(meta, record)
-        raise ValueError(record["error"])
     return attempt

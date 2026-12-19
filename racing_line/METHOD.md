@@ -1,0 +1,88 @@
+# How Rubinho searches for a faster line
+
+The unit of comparison is **one independent start, one timed standing lap and one timed rolling lap**. The first lap includes preparation. Every new start reinstalls the repository's `lapLab.lua`, places the same vehicle and leaves the AI an extra untimed lap for braking. Only the ordered coordinates after the initial placement can change. The purpose of the model is to choose which geometry to drive next. All reported improvements come from the game.
+
+## What goes into the search
+
+1. One human recording supplies the route, direction of travel, placement, elevation and an initial lateral reference. Its time stays attached to the input for identification. The default reference applies only `ai_lap.smooth_seam` to the usual `ai_lap.script_from_lap` output. No human lap time enters the improvement formula.
+2. The local Gheo Interlagos calibration supplies two painted edges, kerb, grass, gravel and paved outlines. The installed ZIP must match the [dashboard calibration](../dashboard/README.md#map-and-uncertainty). The road graph on this map faces the opposite direction. It plays no role in the calculation.
+3. Measured BeamNG laps supply actual positions, wheel contacts, damage, speed and time. A target close to a stripe can lead to wheels on either side of it. The limit test always follows the measured wheels.
+
+The initial recording and the map use the same metre-based, z-up coordinate system. Distances along the recording, the candidate and the dashboard reference have different origins and lengths. A station in this document is a location along a curve. A reported location in metres refers to the **dashboard's painted-strip midpoint reference**, approximately 4,310 m around. On this recording the timing gate projects near 10 m.
+
+## Isolating the join on the finish straight
+
+The original AI script is sampled from the recording in its original order, keeping a point after at least 3 m in XY and dropping a closing near-duplicate. Crossing the same line twice at different lateral positions can leave a sharp closing chord. To keep this recording artifact out of the optimization gain, the default control **seam** repeats the original loading and thinning, then calls the existing `ai_lap.smooth_seam` once. The optional **base** control retains the original script for a separate diagnostic. The search entry named `smooth` is a full-lap candidate, distinct from `seam`.
+
+The seam procedure projects the last 60 m onto the extension of the first segment. A cubic Hermite displacement matches the recorded lateral position and slope at the upstream end. It reaches zero lateral offset and slope at the last point so that the closing chord continues straight into the first segment. It preserves point count, heights, gate and placement, and refuses large shifts or a curved approach. On this recording, 17 of 1,269 points move by at most 0.558 m. The two signed heading changes go from +7.645° and −7.762° to −0.132° and effectively 0° before serialization. The comparison hashes the exact Lua point string and the separately archived target array.
+
+In an optional raw-versus-corrected diagnostic, the program selects the corrected control if **all its eligible laps beat all the original eligible laps** and the median time saved exceeds the greater of the two within-group ranges. This checks separation against observed repeatability in a small sample. The correction gain uses the original reference median as its denominator. The optimization gain uses a fresh alternating comparison against the selected control. The two percentages have different denominators and must not be added.
+
+To localize the effect, the report also measures speed at the two gate crossings and adds dashboard splits from 4,200 m through the reference origin to 200 m. These diagnostic splits interpolate between samples. The official lap clock and eligibility use the original Rubinho measurements.
+
+## From a measured lap to a strip of feasible positions
+
+`geometry.corridor` closes the human XY samples, accumulates horizontal chord lengths and interpolates at nearly 4 m intervals. One sample per frame would give slow corners more variables per metre than straights. Periodic Gaussian smoothing with a 12 m standard deviation defines an origin C at each station. Rotate the unit chord from the preceding to the following origin 90° counterclockwise to obtain a left-pointing unit normal N. Each candidate point has the form **P = C + u N**, where u is one real number in metres. The dot product of the original unsmoothed displacement with N gives the recorded lateral offset. The code uses complex numbers as pairs of XY coordinates.
+
+Intersect each normal with the two nearby stripe polylines. Each segment has endpoints A and B. Solving C + u N = A + t (B − A) gives u = cross(A − C, B − A) / cross(N, B − A). Keep intersections on the segment and choose the nearest on each rail. Right and left values set lower and upper bounds. The direction check rejects a reversed traversal. The recording must be one closed circuit without large jumps.
+
+For each edge, probe 0.25, 0.75, 1.5 and 2.5 m beyond the stripe. Odd parity of the horizontal ray crossings with a material's outline means the point lies inside it. The first recognized material adjusts the reserve. A kerb reduces it by 0.15 m, grass adds 0.35 m, gravel adds 0.50 m, external paving adds zero and an unknown material adds 0.20 m. The smaller reserve at a kerb still keeps the target on the track. Asphalt beyond the edge grants no extra width. At the ambiguous pit branches, each reserve is at least 1.65 m. These are engineering choices, separate from the wheel-based exit rule.
+
+The first point is copied exactly, including its direction and up vectors. Adjacent offsets on both sides are fixed so those points lie on the initial heading through the gate. This prevents a short lateral step at the timing seam from appearing as a sharp corner. Elevation follows the recording at the same stations with a 4 m Gaussian smoothing scale. This preserves the hills but only approximates differences across the camber.
+
+## A smooth feasible starting curve
+
+`solver.smooth` alternates between measuring segment lengths and solving for lateral offsets. Let d be the horizontal length of a segment, h the mean of its two adjacent lengths at a vertex and T the segment displacement divided by its previous measured length. With lengths frozen, minimize the sum of three quadratic costs.
+
+| Term | Effect on the curve |
+| --- | --- |
+| Σ ‖Tᵢ − Tᵢ₋₁‖² / hᵢ | Penalizes concentrated heading changes. For short segments this approximates integrated squared curvature. |
+| tension × Σ ‖Pᵢ₊₁ − Pᵢ‖² / dᵢ | Favors shorter routes when two lines turn by similar amounts. |
+| memory × Σ hᵢ (uᵢ − uʰᵢ)² | Breaks near ties toward the original human offset uʰ, especially on straight sections. |
+
+Each term involves at most three consecutive offsets. The fixed seam removes the wraparound coupling between free variables. A symmetric matrix with two off-diagonals on either side is sufficient. The solver eliminates fixed values, factors the remaining system as LDLᵀ and solves by substitution. For each run of bound violations, it fixes the worst offender. Once feasible it releases active constraints whose gradients point back into the allowed interval. If an active set repeats, it moves along feasible line segments until the next bound and releases one wrong-sign constraint at a time. Five updates of the segment lengths are used by default. This is a local smoothing procedure. No global optimum is assumed.
+
+## Trading distance against exit speed
+
+The optional second stage in `pace.Model` optimizes the curve together with a **private estimate** of the speed a car could carry. Squared speed makes longitudinal acceleration nearly linear. Store kinetic head e = v² / (2 a), in metres, with a = grip × g and g = 9.81 m/s². The reciprocal speed is 1 / √(2 a e). Estimate travel time by adding the mean adjacent chord length divided by speed at each vertex. A small additional bending cost, bending × Σ h κ², discourages abrupt turns that a time-only approximation can favor.
+
+| Calculation | Inputs, output and use |
+| --- | --- |
+| Signed curvature κ | Divide the signed angle between adjacent XY chords by h. The angle comes from atan2 of their cross and dot products. A wider turn costs less lateral acceleration at the same speed. |
+| Lateral demand | 2 e κ equals v² κ / a. This dimensionless ratio approaches one when the assumed cornering allowance is used up. |
+| Longitudinal demand | Compute [a (eᵢ₊₁ − eᵢ) + g (zᵢ₊₁ − zᵢ)] / dᵢ. Positive climb consumes acceleration. Divide by brake × g for a dimensionless ratio. |
+| Grip | Keep the sum of the squares of the two ratios below one. This approximation gives less room to brake during a turn. It can favor an earlier, straighter braking phase. |
+| Acceleration | Cap positive longitudinal demand at power × (85 / v − 0.8) m/s² before normalization. The inverse-speed form approximates constant wheel power with a loss term. It discourages sacrificing speed before long uphill straights. |
+| Top speed | Keep v below 50 m/s. The recorded Sunburst reached about 180 km/h in fifth on both the human and AI laps. |
+
+The acceleration expression is a rough envelope. On the first AI reference, full-throttle same-gear windows ten samples apart, corrected for height change, gave median accelerations of about 3.41, 2.30, 1.69 and 0.98 m/s² in the 20–24, 28–32, 36–40 and 44–48 m/s bins. There is no fitted gearbox simulation. The approximation omits clutch delay, gear selection, explicit aerodynamic loads, suspension motion, kerb impacts, transient slip and steering-controller delay. Model grip, power and braking assumptions only affect the geometry calculated offline. The game's actual parameters stay fixed.
+
+### Numerical method
+
+Start from the smooth curve slightly inside its bounds, at a uniform initial head of 3 m. For every inequality with positive slack b, add −μ log(b) to the objective. Reduce μ from 0.01 to 0.000006 s in six stages. Differentiate the local lengths, heading angles, energy and acceleration terms. For example, for a displacement vector D, a small change δD changes length by dot(D, δD) / ‖D‖ and angle by cross(D, δD) / ‖D‖². These derivatives give the effect of moving one station on its neighboring turns and times.
+
+The solver uses a positive approximation to the Hessian with local derivative outer products, positive length and speed terms and diagonal damping. It interleaves stations from the two ends of the loop to keep cyclic neighbors within a narrow band. A banded Cholesky solve gives a proposed direction. Backtracking halves the step until the iterate stays feasible and decreases the barrier objective sufficiently. At most 18 steps are taken per barrier weight. A proxy time describes one local solution under these assumptions. It is neither a measured time nor a physical lower bound.
+
+## From the solver to BeamNG
+
+`generate.resample` uses cubic Hermite interpolation in cumulative XY chord length. The normalized sum of incoming and outgoing unit directions gives each tangent. Sample equal intervals around the loop, interpolate the height, retain the first placement and round the rest to millimetres. Reject a result that Rubinho's usual 3 m thinning would change. Inspect every chord, including the closing chord, at intervals below 1 m for painted-edge crossings, direction and circuit coverage.
+
+The reusable JSON has a geometry-only `path`. Its `info` is the recorded source metadata expected by `ai_lap.py`. The separate candidate length and any proxy estimate describe the planned line. `ai_lap.lua_points` sends XYZ and the initial orientation. Rubinho's standard extra lap prevents planned end-of-route braking on the measured rolling lap. There are no custom radii, speed fields, replay timestamps or additional control commands.
+
+## Testing the driven lap
+
+The classifier runs **after** the timed attempt. An exit never interrupts the AI. `bench.run` calls the same `ai_lap.drive` for every line, with two timed laps, aggression 0.9 and racing on. It checks the level, game build, selected parts, tuning, environment, simulation speed, clutch setting, source file, calibration and Lua code against the initial protocol. The standing clock includes the reset and gearbox preparation. The forward crossing at the original 35 m gate, simulation time, maximum damage and peak speed keep their existing definitions. The run-wide peak can exceed a peak calculated from saved samples.
+
+For each retained frame, project the car onto the nearest segment of the dashboard reference. Find the closest nearby stripe segment on each side for each loaded wheel. The smaller of the two inward signed distances is the hub clearance c. Use the dashboard's convention for a fully outside tyre. With tyre width w, a tyre is outside when **c + w/2 < −0.35 m**. The first frame with four simultaneous outside tyres opens an estimated exit. Even a single such frame counts. The event ends at the next negative sample or the end of continuous coverage. Dirt, grass, gravel, kerbs and outside asphalt are logged separately. Four tyres on a paved escape road can all be outside.
+
+Eligibility adds a conservative check to that exit rule. Each frame needs evidence for at least one loaded tyre overlapping the nominal strip. On calibrated segments its support is c + w/2. A tyre on soft ground cannot provide that evidence. Where the stripe pairing is ambiguous near the pits, use the narrowest of the seven neighboring cross sections and the continuous right rail. Only measured asphalt can supply support there. Subtract the half-width and the full 0.35 m margin from the hub's smaller inward distance to this corridor. That requires an entire tyre clearly inside. Keep the strongest support at each frame and record the minimum over the lap. Unknown frames with no nonnegative support, missing circuit coverage or gaps longer than 0.15 s make the lap unverified. Unknown and four-wheel exit are separate outcomes. The same rules apply to both lines.
+
+This is a sampled, map-based classification. Wheel hubs approximate tyre footprints and the map edges have no surveyed error bound. A very short excursion between frames might go unseen. In particular, the pit check is a conservative proxy in regions the dashboard marks uncertain. It does not certify track limits to the precision of a race official.
+
+## Selecting a result
+
+The journal opens before installation and retains the line fingerprint, stage, run ID and protocol fingerprint. Successful runs retain both lap times and audits. When the game still has the trace after a failure, `bench.recover` saves each completed cut plus the partial trace. A reset, aborted launch, lost telemetry or change in conditions cannot enter the comparison as a valid rolling result.
+
+The initial reference and the validation series have separate roles. Freeze the median of at least three new eligible independent rolling laps on the seam-smoothed recording before testing candidates. Screen measured rolling laps against that median. During validation, start with the selected control and alternate, keeping every attempt in order. A failed or outside lap consumes its turn. Continue in pairs until each line has at least three eligible rolling laps. The standing lap is retained even if it has an exit. Only the rolling lap determines eligibility for the time comparison.
+
+Use the existing millisecond summary times. For validation medians B and C, the improvement is **100 × (B − C) / B**. Confirm the goal only if C ≤ 0.85 B, before rounding the displayed percentage. The comparison rejects duplicate start IDs, mixed protocols, changed geometry under one name and broken alternation. Search runs never enter the final medians.
