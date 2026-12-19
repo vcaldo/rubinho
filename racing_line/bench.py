@@ -1,0 +1,158 @@
+"""Independent runs through Rubinho's existing measurement and launch code."""
+import hashlib
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import ai_lap
+import telemetry
+from dashboard import track
+
+LEVEL = "gheo_interlagos"
+SETTLE_SPEED = 0.1  # m/s before the next placement
+SETTLE_TIMEOUT = 120  # real seconds for the game's stop mode on a slope
+CALIBRATION = Path(track.__file__).with_name("interlagos.json")
+SETTINGS = dict(laps=2, aggression=0.9, racing=True)
+
+CONDITIONS = """
+local cfg = core_vehicle_manager.getPlayerVehicleData().config
+local parts = {}
+local function collect(node)
+  if node.path then parts[node.path] = node.chosenPartName or '' end
+  for _, child in pairs(node.children or {}) do collect(child) end
+end
+collect(cfg.partsTree)
+local env = core_environment.getState()
+env.cloudWeatherOffsetKm = nil
+return jsonEncode({
+  parts = parts, tuning = cfg.vars, environment = env,
+  precipitation = core_environment.getPrecipitation() or false,
+  autoClutch = settings.getValue('autoClutch', true),
+  simulationSpeed = simTimeAuthority.getReal()
+})
+"""
+MOVEMENT = "return jsonEncode({paused=simTimeAuthority.getPause(), speed=getPlayerVehicle(0):getVelocity():length()})"
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def timestamp():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def protocol(client, check, source):
+    fixed = {k: check[k] for k in ("game", "vehicle", "configuration", "level")}
+    conditions = client.lua_json(CONDITIONS)
+    if fixed["level"].lower() != LEVEL or not conditions.get("parts"):
+        raise ValueError("Load a car on Gheo Interlagos in single player")
+    if conditions["environment"].get("play") or conditions["simulationSpeed"] != 1:
+        raise ValueError("Use static time of day and normal simulation speed")
+    return dict(**fixed, **conditions, settings=SETTINGS, source=source.name,
+                source_sha256=digest(source.read_bytes()), measurement=telemetry.SCHEMA,
+                lap_lab_sha256=digest(ai_lap.LAPLAB.read_bytes()),
+                calibration_sha256=digest(CALIBRATION.read_bytes()))
+
+
+def check_protocol(directory, spec):
+    path = directory / "protocol.json"
+    if not path.exists():
+        telemetry.write_json(path, spec)
+    original = read(path)
+    changes = [k for k in original.keys() | spec.keys() if original.get(k) != spec.get(k)]
+    if changes:
+        raise ValueError("Experiment conditions changed: " + ", ".join(sorted(changes)))
+
+
+def settle(client):
+    deadline = time.monotonic() + SETTLE_TIMEOUT
+    while True:
+        movement = client.lua_json(MOVEMENT)
+        if movement["paused"]:
+            raise ValueError("The simulation is paused")
+        if movement["speed"] < SETTLE_SPEED:
+            # A brief zero can be the start of rolling backwards on the finish straight.
+            time.sleep(1)
+            if client.lua_json(MOVEMENT)["speed"] < SETTLE_SPEED:
+                return
+        if time.monotonic() > deadline:
+            raise ValueError("Wait for the car to stop before running")
+        time.sleep(0.5)
+
+
+def recover(client, check, attempt, label, reference, gate, record):
+    """Keep completed cuts and the unfinished trace even when drive() failed."""
+    state = client.lua_json(ai_lap.STATE)
+    if not isinstance(state, dict) or state.get("label") != label:
+        return
+    record["state"] = state
+    if not state["samples"]:
+        return
+    trace = telemetry.read_trace(client, state)
+    cuts = state.get("cuts") or []
+    end = cuts[-1] if cuts else 0
+    if end:
+        for lap in telemetry.split_laps(trace[:end], state, check, "ai", label, reference, gate):
+            telemetry.write_json(attempt / f"lap_{lap['lap']:03}.json", lap)
+    if end < len(trace):
+        telemetry.write_json(attempt / "partial.json", trace[max(end - 1, 0):])
+
+
+def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT):
+    """Use one separate directory per start so errors cannot overwrite prior evidence."""
+    name, lap = ai_lap.load_lap(candidate or source)
+    client, check = ai_lap.connect(port)
+    points = ai_lap.prepare_lap(lap, check)
+    course = track.load_track()
+    if not course.sections:
+        raise ValueError("Missing or incompatible Gheo Interlagos calibration")
+    if not candidate:
+        from .geometry import check_lap
+        check_lap(lap, course)
+        if lap.get("vehicle") and lap["vehicle"] != check["vehicle"]:
+            raise ValueError("Load the recorded vehicle before measuring a reference")
+    directory.mkdir(parents=True, exist_ok=True)
+    settle(client)
+    spec = protocol(client, check, source)
+    check_protocol(directory, spec)
+    label = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+    attempt = directory / "raw" / label
+    attempt.mkdir(parents=True)
+    record = dict(id=label, stage=stage, line=candidate.stem if candidate else "base",
+                  script_sha256=digest(ai_lap.lua_points(points).encode()),
+                  protocol_sha256=digest((directory / "protocol.json").read_bytes()),
+                  vehicle_id=check["vehicle_id"], started=timestamp(), status="pending")
+    meta = attempt / "attempt.json"
+    telemetry.write_json(meta, record)
+    print(f"{label} {stage} {name}", flush=True)
+    args = SimpleNamespace(**SETTINGS, dir=attempt, label=label, smooth_seam=False,
+                           timeout=ai_lap.RUN_TIMEOUT)
+    try:
+        route = ai_lap.install(client, points)
+        ai_lap.drive(args, client, check, points, route, None, lap, name, None)
+        summary, = attempt.glob("ai_*.json")
+        record.update(status="finished", summary=summary.name)
+    except (Exception, KeyboardInterrupt) as error:
+        record.update(status="failed", error=str(error) or type(error).__name__)
+        telemetry.write_json(meta, record)
+        try:
+            recover(client, check, attempt, label, name, points[0], record)
+        except Exception as secondary:
+            record["recovery_error"] = str(secondary)
+        raise
+    finally:
+        record.update(ended=timestamp())
+        telemetry.write_json(meta, record)
+    end = client.lua_json(ai_lap.PREFLIGHT)
+    if end["vehicle_id"] != check["vehicle_id"] or protocol(client, end, source) != spec:
+        record.update(status="invalid", error="Conditions changed during run")
+        telemetry.write_json(meta, record)
+        raise ValueError(record["error"])
+    return attempt

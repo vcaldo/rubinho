@@ -1,0 +1,148 @@
+"""Rebuild per-attempt evidence from saved files and compare independent starts."""
+import math
+import statistics
+
+import telemetry
+from dashboard import catalog
+from . import bench, limits
+
+MIN_RUNS = 3  # independent starts per line
+TARGET = 0.85  # maximum candidate/base median ratio
+
+
+def partial_lap(path, number):
+    trace = bench.read(path)
+    points = [telemetry.sample(p, trace[0]["t"], i == 0) for i, p in enumerate(trace)]
+    return dict(level=bench.LEVEL, path=points, lap=number, start="rolling" if number > 1 else "standing",
+                info=dict(time_s=points[-1]["t"],
+                          distance_m=round(sum(map(telemetry.distance, points, points[1:])), 2)))
+
+
+def summarize(attempt, track):
+    """Keep exits on both laps, including any completed cut before an interruption."""
+    meta = bench.read(attempt / "attempt.json")
+    record = dict(meta)
+    if "summary" in meta:
+        original = bench.read(attempt / meta["summary"])
+        if original["label"] != meta["id"] or original["settings"] != bench.SETTINGS:
+            raise ValueError(f"Summary does not match attempt {attempt.name}")
+        files = [attempt / f for f in original["telemetry"]]
+        record.update({k: original[k] for k in (
+            "laps_s", "rolling_lap_s", "top_speed_kmh", "damage", "launch", "gearbox",
+            "route_length_m", "script_points", "lap_file")})
+        record["target_sha256"] = bench.digest((attempt / original["target"]).read_bytes())
+    else:
+        state = meta.get("state", {})
+        times = [round(t, 3) for t in (state.get("laps") or [])]
+        record.update(laps_s=times, rolling_lap_s=times[1] if len(times) > 1 else None,
+                      top_speed_kmh=round(state["topSpeed"] * 3.6, 1) if "topSpeed" in state else None,
+                      damage=state.get("damage"))
+        files = sorted(attempt.glob("lap_*.json"))
+    record["laps"] = []
+    for path in files:
+        lap = catalog.read_lap(path)
+        if lap["source"] != "ai" or lap["clock"] != "simulation":
+            raise ValueError("Measured AI simulation telemetry is required")
+        result = limits.audit(track, lap)
+        result["sha256"] = bench.digest(path.read_bytes())
+        record["laps"].append(result)
+    if (attempt / "partial.json").exists():
+        partial = partial_lap(attempt / "partial.json", len(files) + 1)
+        record["partial"] = limits.audit(track, partial, partial=True)
+    if record["status"] == "finished":
+        if ([lap["start"] for lap in record["laps"]] != ["standing", "rolling"]
+                or record["gearbox"] != "realistic" or len(record["laps_s"]) != 2
+                or record["rolling_lap_s"] != record["laps_s"][1]
+                or any(abs(lap["time_s"] - reported) > 0.000501
+                       for lap, reported in zip(record["laps"], record["laps_s"]))):
+            raise ValueError(f"Inconsistent measurements at {attempt.name}")
+    return record
+
+
+def index(directory, track):
+    """Reconcile the raw journal, including older attempts made before a process died."""
+    runs = directory / "runs"
+    runs.mkdir(exist_ok=True)
+    for path in sorted(directory.glob("raw/*/attempt.json")):
+        target = runs / (path.parent.name + ".json")
+        if not target.exists() or path.stat().st_mtime_ns > target.stat().st_mtime_ns:
+            record = summarize(path.parent, track)
+            telemetry.write_json(target, record)
+            print(describe(record), flush=True)
+    return records(directory)
+
+
+def records(directory):
+    protocol_hash = bench.digest((directory / "protocol.json").read_bytes())
+    rows = []
+    for path in sorted(directory.glob("runs/*.json")):
+        row = bench.read(path)
+        if row["protocol_sha256"] != protocol_hash or path.stem != row["id"]:
+            raise ValueError(f"Inconsistent journal at {path.name}")
+        rows.append(row)
+    return rows
+
+
+def eligible(row):
+    """One result per reset. A standing exit never erases a clean rolling lap."""
+    return (row["status"] == "finished" and len(row["laps"]) == 2
+            and row["laps"][1]["start"] == "rolling" and row["laps"][1]["valid"]
+            and row["rolling_lap_s"] is not None and math.isfinite(row["rolling_lap_s"])
+            and row["rolling_lap_s"] > 0)
+
+
+def describe(row):
+    text = f"{row['id']} {row['stage']} {row['line']} {row['laps_s']}"
+    if row["status"] != "finished":
+        return f"{text} {row['status']} {row.get('error', '')}"
+    rolling = row["laps"][1]
+    outcome = "clean" if eligible(row) else ", ".join(rolling["reasons"])
+    return (f"{text} {outcome}, min support {rolling['min_support_m']} m"
+            f" at {rolling['min_support_at_m']} m, damage {row['damage']}")
+
+
+def times(rows, line):
+    return [r["rolling_lap_s"] for r in rows if r["line"] == line and eligible(r)]
+
+
+def compare(base, candidate):
+    a, b = statistics.median(base), statistics.median(candidate)
+    return dict(base_s=a, candidate_s=b, gain_pct=100 * (a - b) / a,
+                threshold_s=TARGET * a, met=b <= TARGET * a)
+
+
+def check_series(rows):
+    if len({r["id"] for r in rows}) != len(rows):
+        raise ValueError("Each start must be independent")
+    if len({r["protocol_sha256"] for r in rows}) > 1:
+        raise ValueError("Mixed protocols")
+    for line in {r["line"] for r in rows}:
+        if len({r["script_sha256"] for r in rows if r["line"] == line}) > 1:
+            raise ValueError(f"Geometry changed for {line}")
+
+
+def reference(rows):
+    check_series(rows)
+    series = [r for r in rows if r["stage"] == "reference"]
+    values = times(series, "base")
+    if len(values) < MIN_RUNS:
+        raise ValueError("Measure three clean independent base runs first")
+    if any(r["line"] != "base" for r in series) or rows[:len(series)] != series:
+        raise ValueError("The reference must precede all candidates")
+    return dict(ids=[r["id"] for r in series], clean_s=values, median_s=statistics.median(values))
+
+
+def validation(rows, line, stage):
+    """Include all attempts in order. Never substitute search runs or the initial base."""
+    reference(rows)
+    series = [r for r in rows if r["stage"] == stage]
+    if not stage.startswith("validation-") or line == "base":
+        raise ValueError("Choose a validation series and a candidate")
+    if any(r["line"] != (line if i % 2 else "base") for i, r in enumerate(series)):
+        raise ValueError("Validation must alternate base and candidate")
+    a, b = times(series, "base"), times(series, line)
+    result = dict(line=line, stage=stage, ids=[r["id"] for r in series], base_clean_s=a,
+                  candidate_clean_s=b, confirmed=False)
+    if min(len(a), len(b)) >= MIN_RUNS and len(series) % 2 == 0:
+        result.update(confirmed=True, **compare(a, b))
+    return result

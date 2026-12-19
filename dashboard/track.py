@@ -69,11 +69,18 @@ class Track:
         return found
 
     def limit(self, wheel, index):
-        """Signed clearance of the projected hub to the nearest stripe on either side."""
+        """Classify a loaded tyre with the dashboard's uncertainty allowance."""
         width = wheel.get("width")
         if not width or width <= 0 or wheel.get("load", 0) <= 0:
             return "unknown"
-        x, y = wheel["x"], wheel["y"]
+        clearance = self.clearance(wheel["x"], wheel["y"], index)
+        if clearance is None:
+            return "unknown"
+        tolerance = width / 2 + MARGIN
+        return "outside" if clearance < -tolerance else "inside" if clearance > tolerance else "unknown"
+
+    def clearance(self, x, y, index):
+        """Signed XY metres to the nearer calibrated stripe, or None near uncertain edges."""
         clearance = math.inf
         # A wheel can be on a neighboring section, especially at a tight apex.
         rows = self.sections
@@ -93,7 +100,6 @@ class Track:
                     side = ((dx * wy - dy * wx) * (1 if edge == 0 else -1) / math.sqrt(length2)
                             if a[4] and b[4] and abs(j - index) < 4 else None)
             if side is None:
-                return "unknown"
+                return None
             clearance = min(clearance, side)
-        tolerance = width / 2 + MARGIN
-        return "outside" if clearance < -tolerance else "inside" if clearance > tolerance else "unknown"
+        return clearance
