@@ -1,6 +1,6 @@
 "use strict";
 
-let standings = [];
+let standings = [], totalRuns = 0;
 
 function recordedText(value) {
   const text = typeof value === "string" ? value.trim() : "";
@@ -20,14 +20,29 @@ function leaderboardRows(laps) {
   })).sort((a,b) => a.lap.time_s - b.lap.time_s);
 }
 
+function runKey({lap}) {
+  // Without an explicit run ID, each recording stands on its own.
+  const id = recordedText(lap.run_id);
+  return id === "Unknown" ? lap : id;
+}
+
 function rankLaps(rows, filters) {
   const active = Object.entries(filters).filter(([,value]) => value);
-  return rows.filter(row => active.every(([key,value]) => row[key] === value))
-    .map((row,i) => ({...row, rank:i + 1}));
+  const seen = new Set(), ranked = [];
+  // Rows are fastest first, so the first match wins even when filtering by start type.
+  for (const row of rows) {
+    if (!active.every(([key,value]) => row[key] === value)) continue;
+    const run = runKey(row);
+    if (seen.has(run)) continue;
+    seen.add(run);
+    ranked.push({...row, rank:ranked.length + 1});
+  }
+  return ranked;
 }
 
 function loadLeaderboard(laps) {
   standings = leaderboardRows(laps);
+  totalRuns = new Set(standings.map(runKey)).size;
   const named = standings.some(row => row.driver !== "Unknown");
   $("driverColumn").hidden = !named;
   for (const select of $("filters").querySelectorAll("select")) {
@@ -49,8 +64,8 @@ function renderLeaderboard() {
   const filters = Object.fromEntries(new FormData($("filters")));
   const rows = rankLaps(standings,filters);
   const count = rows.length;
-  const total = standings.length;
-  $("resultCount").textContent = (count === total ? "" : count + " of ") + total + (total === 1 ? " lap" : " laps");
+  $("resultCount").textContent = (count === totalRuns ? "" : count + " of ") +
+    totalRuns + (totalRuns === 1 ? " run" : " runs");
   $("clockNote").hidden = !(rows.some(row => row.clock === "Wall") && rows.some(row => row.clock === "Simulation"));
   $("noResults").hidden = count > 0;
   $("noResults").textContent = standings.length ? "No laps match these filters." : "No recordings found.";

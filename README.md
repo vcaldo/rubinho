@@ -26,7 +26,8 @@ For a demo without the game, run `python -B -m dashboard --demo` and select **Li
 
 ### Inspect saved laps
 
-- In **Recordings**, switch from **Library** to **Leaderboard** to rank every valid lap by its recorded time. The table shows milliseconds, but sorting uses the full stored precision. Filters for car, source, start type and clock work together. **Driver** appears only when a recording supplies a name. **Clear filters** restores the full ranking. Return to **Library** to inspect laps or resume a comparison.
+- In **Recordings**, **Leaderboard** shows the fastest matching lap from each run. Filters for car, source, start type, clock and driver apply before ranking. For example, selecting **Standing** shows a run's standing start even if a rolling lap was faster. **Driver** appears only when a recording supplies a name. **Clear filters** restores the full ranking.
+- The leaderboard groups laps by `run_id` and keeps recordings without a known run ID separate. It sorts by the full recorded time and displays milliseconds. **Library** keeps every lap available for inspection and A/B comparison.
 - Match clocks and start types before comparing times. MotionSim uses wall time and does not identify a standing or rolling start. Older recordings without car details appear under **Unknown**.
 - Select a recording, then hover over the map or the speed plot. Scroll to zoom, drag to pan, and use **Fit** to return to the whole circuit. **JSON** downloads the original lap. Refresh the archive after recording.
 - For a new `record_telemetry.py` lap, inspect **Pedals**, **Steering** and **G-forces** on the same distance axis as speed. Click a chart and use the arrow keys to step through a shift. **Sample** shows gear, rpm, yaw rate, assist activity and individual wheel speeds. Switch pedals from **Driver input** to **Applied** to see how clutch assist changes the command. See [signal definitions and checks](dashboard/README.md#driver-inputs-and-g-forces).
