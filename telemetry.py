@@ -12,12 +12,13 @@ def distance(a, b):
     return math.dist([a[k] for k in "xyz"], [b[k] for k in "xyz"])
 
 
-def read_trace(client, state):
-    count = state["samples"]
+def read_trace(client, state, first=1, last=None):
+    count = state["samples"] if last is None else last
     trace = []
-    for first in range(1, count + 1, CHUNK):
-        batch = client.lua_json(f"return jsonEncode(extensions.lapLab.readTrace({first}, {CHUNK}))")
-        if not isinstance(batch, list) or len(batch) != min(CHUNK, count - first + 1):
+    for first in range(first, count + 1, CHUNK):
+        size = min(CHUNK, count - first + 1)
+        batch = client.lua_json(f"return jsonEncode(extensions.lapLab.readTrace({first}, {size}))")
+        if not isinstance(batch, list) or len(batch) != size:
             raise ValueError(f"Incomplete telemetry at sample {first}")
         trace.extend(batch)
     return trace

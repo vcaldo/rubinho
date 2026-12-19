@@ -280,3 +280,18 @@ lab.stop()
 assert(clock == '0:02.00')
 assert(lab.arm() == 'ok' and not clock)
 lab.stop()
+
+assert(lab.arm(0) == 'ok')
+tick(1, 1, -1)
+tick(1, 1, 1)
+for i = 1, 2 do
+  tick(1, 1, -1)
+  tick(1, 1, 1)
+  local s = lab.state()
+  assert(s.status == 'running' and s.laps[i] == 2)
+  local cut = s.cuts[i + 1]
+  assert(cut == s.samples and cut == 2 * i + 1)
+  assert(lab.discardBefore(cut) == 'ok')
+  assert(lab.readTrace(cut, 1)[1].t == s.t)
+end
+lab.stop()

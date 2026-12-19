@@ -247,17 +247,17 @@ local function begin(veh, opts, human)
   run = {
     label = opts.label or '', opts = opts, vehId = veh:getID(), human = human,
     t = 0, lapDist = 0, laps = {}, maxDamage = 0, maxSpeed = 0,
-    trace = {}, cuts = {}, status = 'running', placing = not human and scriptPoints ~= nil,
+    trace = {}, offset = 0, cuts = {}, status = 'running', placing = not human and scriptPoints ~= nil,
   }
   if run.placing then run.lapStart = 0 end
   updateClock(0)
   return 'ok'
 end
 
-local function arm()
+local function arm(laps)
   local veh = getPlayerVehicle(0)
   if not veh or not gate then return 'no car or route' end
-  return begin(veh, {laps = 1}, true)
+  return begin(veh, {laps = laps or 1}, true)
 end
 
 ---------------------------------------------------------------- launch (vehicle VM)
@@ -532,12 +532,12 @@ local function accept(id, t, frame)
     run.nextSample = math.max(t, (run.nextSample or t) + TRACE_PERIOD)
   end
   if crossed then
-    run.cuts[#run.cuts + 1] = #run.trace
+    run.cuts[#run.cuts + 1] = run.offset + #run.trace
     if run.lapStart then
       run.laps[#run.laps + 1] = t - run.lapStart
       displayTime(run.laps[#run.laps])
       hold = RESULT_HOLD
-      if #run.laps >= (run.opts.laps or 2) then
+      if run.opts.laps ~= 0 and #run.laps >= (run.opts.laps or 2) then
         -- the last timed lap is done; the AI is still on its extra lap
         run.status = 'finished'
         results[#results + 1] = run
@@ -568,7 +568,7 @@ local function state()
   return {
     label = r.label, status = r.status, t = r.t, laps = r.laps, gearbox = r.gearbox,
     phase = r.phase, car = r.car, resetAt = r.resetAt, modeChange = r.modeChange, released = r.released,
-    cuts = r.cuts, samples = #r.trace, lastTime = r.lastTime,
+    cuts = r.cuts, samples = r.offset + #r.trace, lastTime = r.lastTime,
     speed = veh and veh:getVelocity():length() or 0, topSpeed = r.maxSpeed, damage = r.maxDamage,
   }
 end
@@ -589,8 +589,20 @@ end
 local function readTrace(first, count)
   local r = run or results[#results]
   local out = {}
+  first = first - r.offset
   for i = first, math.min(first + count - 1, #r.trace) do out[#out + 1] = r.trace[i] end
   return out
+end
+
+-- Keep absolute sample indices for polling and retain the shared crossing.
+local function discardBefore(first)
+  if not run or not run.human or first <= run.offset or first > (run.cuts[#run.cuts] or 0) then
+    return 'invalid cut'
+  end
+  local remaining = {}
+  for i = first - run.offset, #run.trace do remaining[#remaining + 1] = run.trace[i] end
+  run.trace, run.offset = remaining, first - 1
+  return 'ok'
 end
 
 local function onVehicleResetted(id)
@@ -610,6 +622,7 @@ end
 M.onUpdate = onUpdate
 M.onVehicleResetted = onVehicleResetted
 M.arm = arm
+M.discardBefore = discardBefore
 M.accept = accept
 M.readTrace = readTrace
 M.buildRoute = buildRoute

@@ -1,4 +1,4 @@
-"""Record one human lap between forward crossings of an existing lap's gate."""
+"""Record human laps between forward crossings of an existing lap's gate."""
 import argparse
 import sys
 from contextlib import nullcontext
@@ -20,7 +20,7 @@ def record(args):
     ai_lap.install(client, points)
     vehicle = save_vehicle_config(client, check)
     session = nullcontext() if getattr(args, "no_live", False) else Session(
-        "human", check=check, gate=ai_lap.script_gate(points), total=1)
+        "human", check=check, gate=ai_lap.script_gate(points), total=args.laps)
     with session as preview:
         capture(args, name, client, check, points, preview, vehicle)
 
@@ -29,31 +29,44 @@ def capture(args, name, client, check, points, preview, vehicle):
     answer = client.lua(f"""
 if be:getPlayerVehicleID(0) ~= {check['vehicle_id']:d} then return 'player vehicle changed' end
 extensions.lapLab.setShowRoute(true)
-return extensions.lapLab.arm()
+return extensions.lapLab.arm({args.laps or 0:d})
 """)
     if answer != "ok":
         raise ai_lap.McpError(f"could not arm recorder: {answer}")
-    print(f"Drive across the yellow line twice ({name}). Ctrl+C cancels.", flush=True)
+    saved = 0
+    run_id = datetime.now().strftime("human_%Y%m%d_%H%M%S_%f")
+
+    def save_completed(state):
+        nonlocal saved
+        for index in range(saved, len(state["laps"])):
+            first, last = state["cuts"][index:index + 2]
+            trace = telemetry.read_trace(client, state, first, last)
+            lap = dict(cuts=[1, len(trace)], laps=[state["laps"][index]])
+            data, = telemetry.split_laps(trace, lap, check, "human", run_id, name, points[0])
+            data.update(vehicle, lap=index + 1)
+            args.dir.mkdir(parents=True, exist_ok=True)
+            suffix = f"_lap_{index + 1:03d}" if index else ""
+            file = args.dir / (run_id + suffix + ".json")
+            telemetry.write_json(file, data)
+            saved += 1
+            print(f"Saved {file}", flush=True)
+            if preview:
+                preview.ingest(state, first, trace)
+                preview.saved(file, saved)
+            if state["status"] == "running":
+                client.lua(f"return extensions.lapLab.discardBefore({last})")
+
     try:
-        state = ai_lap.wait_for_laps(client, 1, args.timeout, human=True, preview=preview)
+        print(f"Cross the yellow line to start ({name}). Ctrl+C stops recording.", flush=True)
+        ai_lap.wait_for_laps(client, args.laps, args.timeout, human=True, preview=preview,
+                             on_laps=save_completed)
     finally:
         client.lua(ai_lap.STOP)
-    run_id = datetime.now().strftime("human_%Y%m%d_%H%M%S_%f")
-    trace = telemetry.read_trace(client, state)
-    if preview:
-        preview.ingest(state, 1, trace)
-    data, = telemetry.split_laps(trace, state, check, "human", run_id, name, points[0])
-    data.update(vehicle)
-    args.dir.mkdir(parents=True, exist_ok=True)
-    file = args.dir / (run_id + ".json")
-    telemetry.write_json(file, data)
-    if preview:
-        preview.saved(file, 1)
-    print(f"Saved {file}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--laps", type=int, help="stop after N laps (default: until Ctrl+C)")
     parser.add_argument("--no-live", action="store_true", help="disable the dashboard preview")
     parser.add_argument("--reference", type=Path, help="timing gate (default: fastest lap in laps/)")
     parser.add_argument("--dir", type=Path, default=ai_lap.HERE / "human_runs")
@@ -61,11 +74,14 @@ def main():
     parser.add_argument("--timeout", type=float, default=ai_lap.RUN_TIMEOUT)
     parser.add_argument("--request-timeout", type=float, default=ai_lap.REQUEST_TIMEOUT)
     try:
-        record(parser.parse_args())
+        args = parser.parse_args()
+        if args.laps is not None and args.laps < 1:
+            parser.error('--laps must be positive')
+        record(args)
     except (ai_lap.McpError, ValueError, OSError) as error:
         sys.exit(f"error: {error}")
     except KeyboardInterrupt:
-        sys.exit("\nCancelled.")
+        sys.exit("\nStopped. Saved laps kept.")
 
 
 if __name__ == "__main__":

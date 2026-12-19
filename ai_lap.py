@@ -306,7 +306,7 @@ def car_state(state):
             + " ".join(f"{key}={car.get(key, '?')}" for key in fields))
 
 
-def wait_for_laps(client, laps, timeout, human=False, preview=None):
+def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None):
     """Poll the game until the run is finished and return its final state."""
     deadline = time.monotonic() + timeout
     shown = 0
@@ -332,12 +332,16 @@ def wait_for_laps(client, laps, timeout, human=False, preview=None):
         done = state.get("laps") or []
         if armed and state.get("cuts"):
             armed = False
-            print("\nRecording. Cross the yellow line again to finish.", flush=True)
+            deadline = time.monotonic() + timeout
+            print("\nRecording. Each forward crossing completes a lap.", flush=True)
         if live:
             print(f"\r  {state['t']:6.1f} s   {state['speed'] * 3.6:4.0f} km/h", end="", flush=True)
         for number in range(shown, len(done)):
             kind = "standing start" if number == 0 and not human else "rolling"
             print(f"\rLap {number + 1}: {format_time(done[number])}  ({kind})        ")
+        if len(done) > shown and on_laps:
+            on_laps(state)
+            deadline = time.monotonic() + timeout
         shown = len(done)
         if state["status"] == "finished":
             return state
@@ -348,6 +352,8 @@ def wait_for_laps(client, laps, timeout, human=False, preview=None):
             raise McpError("no launch in realistic mode. " + car_state(state))
         if time.monotonic() > deadline:
             detail = "" if human else " " + car_state(state)
+            if human:
+                raise McpError(f"no crossing within {timeout:g} s ({shown} laps done)")
             raise McpError(f"timed out after {timeout:g} s with {shown} of {laps} laps done{detail}")
         time.sleep(LIVE_POLL_SECONDS if preview else POLL_SECONDS)
 

@@ -127,6 +127,15 @@ class LiveTests(unittest.TestCase):
                     self.assertFalse(replaced["points"] or replaced["history"])
         self.assertEqual(self.feed.read()["session"], new.state["session"])
 
+    def test_continuous_human_preview(self):
+        with Session("human") as run:
+            run.ingest(dict(cuts=[1, 3], laps=[2]), 1, [frame(1), frame(2), frame(3)])
+            run.ingest(dict(cuts=[1, 3, 5], laps=[2, 3]), 3, [frame(3), frame(4), frame(6), frame(7)])
+            current = self.snapshot(run)
+            self.assertEqual((current["lap"], current["status"]), (3, "recording"))
+            self.assertEqual([h["time"] for h in current["history"]], [2, 3])
+            self.assertEqual([p["t"] for p in current["points"]], [0, 1])
+
     def test_human_wait_pause_events_and_filter(self):
         with Session("human", total=1) as run:
             run.ingest(dict(lastTime=2, cuts=[]), 1, [])
@@ -370,7 +379,7 @@ class LiveTests(unittest.TestCase):
         module = ai_lap if ai else record_telemetry
         base = self.root if live else self.root / "baseline"
         folder = base / ("ai_runs" if ai else "human_runs")
-        argv = ["test", "--dir", str(folder)] + (["--smooth-seam"] if ai else [])
+        argv = ["test", "--dir", str(folder)] + (["--smooth-seam"] if ai else ["--laps", "1"])
         if not live:
             argv.append("--no-live")
         with patch.object(sys, "argv", argv), patch.object(module, "datetime") as clock, \

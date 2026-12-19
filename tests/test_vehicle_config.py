@@ -70,7 +70,7 @@ class VehicleConfigTests(unittest.TestCase):
             self.assertIn("FS:fileExists", code)
             self.assertIn("jsonReadFile", code)
             return self.reply
-        if "lapLab.arm()" in code:
+        if "lapLab.arm(0)" in code:
             self.events.append("arm")
             return "ok"
         if code == ai_lap.STATE:

@@ -228,7 +228,7 @@ class Session:
             self.publish()
             return  # retry from the missing index on the next poll
         for frame in batch[self.first - first:]:
-            if self.count >= self.total:
+            if self.total is not None and self.count >= self.total:
                 break
             if self.start is None and cuts[0] != self.first:
                 break
