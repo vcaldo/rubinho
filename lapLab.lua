@@ -12,6 +12,8 @@ local M = {}
 
 -- Full lap of Hirochi Raceway (quickrace/fullcircuit1.json)
 local WAYPOINTS = {'hr_start', 'quickrace_wp1', 'quickrace_wp2', 'quickrace_wp3', 'quickrace_wp4', 'hr_start'}
+local GATE_HALF_WIDTH = 17.5   -- m, half the finish line across a recorded lap (there is no road node to take it from)
+local MIN_LAP_FRACTION = 0.5   -- a crossing before this part of the lap is driven is the car leaving the line, not a lap
 
 local route = {}        -- route points (vec3)
 local routeLen = 0
@@ -93,6 +95,7 @@ local function pathNoUturn(from, to, prev, maxTurnDeg, minRadius)
 end
 
 local routeNodes = nil   -- names of the route nodes (for ai.driveUsingPath{path=...})
+local scriptPoints = nil -- recorded points the AI drives as given (for ai.driveUsingPath{script=...}); see setScript
 
 local function buildRouteNoUturn(wps, maxTurnDeg, minRadius)
   wps = wps or WAYPOINTS
@@ -110,7 +113,7 @@ local function buildRouteNoUturn(wps, maxTurnDeg, minRadius)
     end
     arrivePrev = prev
   end
-  routeNodes = full
+  routeNodes, scriptPoints = full, nil
   route, routeLen = {}, 0
   for i, n in ipairs(full) do route[i] = vec3(nodes[n].pos) end
   for i = 1, #route - 1 do routeLen = routeLen + route[i]:distance(route[i + 1]) end
@@ -120,19 +123,80 @@ local function buildRouteNoUturn(wps, maxTurnDeg, minRadius)
   return #route, routeLen
 end
 
+-- Route from an explicit list of node names, for tracks without known waypoints: ai_lap.py derives the list
+-- from a recorded lap. Must be a loop (first node == last node). The finish line sits on the first node.
+-- Returns the number of points and the length in m, or nil and the reason.
+local function setRoute(names)
+  local nodes = map.getMap().nodes
+  if type(names) ~= 'table' or #names < 3 or names[1] ~= names[#names] then
+    return nil, 'the route must be a loop: at least 3 nodes, first == last'
+  end
+  for _, name in ipairs(names) do
+    if not nodes[name] then return nil, 'unknown node ' .. tostring(name) end
+  end
+  routeNodes, scriptPoints = names, nil
+  route, routeLen = {}, 0
+  for i, name in ipairs(names) do route[i] = vec3(nodes[name].pos) end
+  for i = 1, #route - 1 do routeLen = routeLen + route[i]:distance(route[i + 1]) end
+  -- line across the road, halfway between the directions in and out, so a bend at the node does not skew it
+  local out = (route[2] - route[1]):z0(); out:normalize()
+  local into = (route[1] - route[#route - 1]):z0(); into:normalize()
+  local dir = out + into; dir:normalize()
+  gate = {pos = vec3(route[1]), normal = dir, halfWidth = math.max(nodes[names[1]].radius * 2.5, 8)}
+  return #route, routeLen
+end
+
+-- Route from recorded points, for the AI to drive as given: the recorded line only. The AI chooses its own speeds,
+-- so the points carry none (a v on a point would force the AI to that speed there). points = one lap, in driving
+-- order, as {x, y, z}; the first one may also carry dir and up (the car's forward and up directions), which the game
+-- uses to put the car on it. The finish line is across the first
+-- point, along its dir. Returns the number of points and the length of the lap in m, or nil and the reason.
+local function setScript(points)
+  if type(points) ~= 'table' or #points < 3 then return nil, 'a lap needs at least 3 points' end
+  scriptPoints, routeNodes = points, nil
+  route, routeLen = {}, 0
+  for i, p in ipairs(points) do route[i] = vec3(p.x, p.y, p.z) end
+  for i = 1, #route - 1 do routeLen = routeLen + route[i]:distance(route[i + 1]) end
+  routeLen = routeLen + route[#route]:distance(route[1])   -- the lap closes back on its first point
+  local dir
+  if points[1].dir then
+    dir = vec3(points[1].dir.x, points[1].dir.y, 0)
+  else
+    local k = 2
+    while k < #route and route[1]:distance(route[k]) < 10 do k = k + 1 end
+    dir = (route[k] - route[1]):z0()
+  end
+  dir:normalize()
+  gate = {pos = vec3(route[1]), normal = dir, halfWidth = GATE_HALF_WIDTH}
+  return #route, routeLen
+end
+
 ---------------------------------------------------------------- car
+-- backDist m before the finish line, measured along the route (a loop, so its end is the line): the car
+-- stands on the road and faces along it even where the road bends
 local function placeAtStart(backDist)
   local veh = getPlayerVehicle(0)
   if not veh or not gate then return 'no car or route' end
-  local pos = gate.pos - gate.normal * (backDist or 25)
+  local pos, dir, left = vec3(gate.pos), gate.normal, backDist or 25
+  for i = #route, 2, -1 do
+    local a, b = route[i - 1], route[i]
+    local len = a:distance(b)
+    dir = (b - a):z0(); dir:normalize()
+    if left <= len then pos = b - (b - a) * (left / len); break end
+    left = left - len
+    pos = vec3(a)
+  end
   local up = vec3(0, 0, 1)
-  local rot = quatFromDir(gate.normal:cross(up):cross(up), up)  -- same convention as ai.lua
+  local rot = quatFromDir(dir:cross(up):cross(up), up)  -- same convention as ai.lua
   veh:resetBrokenFlexMesh()
   vehicleSetPositionRotation(veh:getID(), pos.x, pos.y, pos.z + 0.5, rot.x, rot.y, rot.z, rot.w)
   return 'ok'
 end
 
--- opts: { laps=3, aggression=0.9, racing=true, label='...', params={turnForceCoef=4, ...} }
+-- opts: { laps=2, aggression=0.9, racing=true, label='...', params={turnForceCoef=4, ...} }
+-- laps = number of laps timed. The car starts behind the line, so lap 1 begins almost from standstill and
+-- every later lap is a rolling lap. The AI is given one lap more than that (see noOfLaps below); when the
+-- last timed lap ends the run is 'finished' but the AI is still driving: call stop('stop') to brake the car.
 local function start(opts)
   opts = opts or {}
   local veh = getPlayerVehicle(0)
@@ -140,30 +204,47 @@ local function start(opts)
   if #route == 0 then buildRouteNoUturn() end
 
   local args = {
-    noOfLaps = opts.laps or 3,
+    -- one lap more than timed: the AI brakes to a stop at the end of its route, and the last timed lap
+    -- has to end at racing speed
+    noOfLaps = (opts.laps or 2) + 1,
     aggression = opts.aggression or 0.3,
     avoidCars = 'off',
   }
+  if scriptPoints then
+    -- the AI loops a script whose last point is its first one. The game puts the car on the first point itself,
+    -- standing still, so lap 1 is a standing start
+    local script = {}
+    for i, point in ipairs(scriptPoints) do script[i] = point end
+    local first = scriptPoints[1]
+    script[#script + 1] = {x = first.x, y = first.y, z = first.z}
+    args.script = script
   -- explicit node-by-node route (no U-turns) or, if requested, only the checkpoints (the game's default behavior)
-  if routeNodes and not opts.useCheckpoints then args.path = routeNodes else args.wpTargetList = WAYPOINTS end
+  elseif routeNodes and not opts.useCheckpoints then args.path = routeNodes else args.wpTargetList = WAYPOINTS end
   for k, v in pairs(opts.params or {}) do args[k] = v end
 
   veh:queueLuaCommand('ai.setRacing(' .. tostring(opts.racing == true) .. ')')
   if opts.params then veh:queueLuaCommand('ai.setParameters(' .. serialize(opts.params) .. ')') end
   veh:queueLuaCommand('ai.driveUsingPath(' .. serialize(args) .. ')')
+  if args.script then
+    -- driveUsingPath{script=...} sets the AI mode without going through the game's setMode, which is what puts the
+    -- gearbox in 'arcade' (automatic shifting) for every other route. Without this a manual car stays in the gear it
+    -- started in. The game restores the saved mode itself when the AI stops.
+    veh:queueLuaCommand("if controller.mainController then ai.saveGearboxMode(); controller.mainController.setGearboxMode('arcade') end")
+  end
 
   run = {
     label = opts.label or '', opts = opts, vehId = veh:getID(),
-    t = 0, lapStart = nil, lastSide = nil, laps = {}, maxDamage = 0, maxSpeed = 0,
+    t = 0, lapStart = scriptPoints and 0 or nil, lapDist = 0, lastSide = nil, laps = {}, maxDamage = 0, maxSpeed = 0,
     trace = {}, traceTimer = 0, status = 'running',
   }
   return 'ok'
 end
 
-local function stop()
+-- mode: 'disabled' (default) hands the car back at once; 'stop' makes the AI brake to a standstill first
+local function stop(mode)
   local veh = getPlayerVehicle(0)
-  if veh then veh:queueLuaCommand('ai.setMode("disabled")') end
-  if run then run.status = 'stopped'; results[#results + 1] = run end
+  if veh then veh:queueLuaCommand('ai.setMode("' .. (mode or 'disabled') .. '")') end
+  if run and run.status == 'running' then run.status = 'stopped'; results[#results + 1] = run end
   run = nil
   return 'ok'
 end
@@ -188,6 +269,7 @@ local function onUpdate(dtReal, dtSim)
   local pos = veh:getPosition()
   local vel = veh:getVelocity():length()
   run.maxSpeed = math.max(run.maxSpeed, vel)
+  run.lapDist = run.lapDist + vel * dtSim   -- from speed, not position, so a teleport does not count
   local o = map.objects[run.vehId]
   if o and o.damage then run.maxDamage = math.max(run.maxDamage, o.damage) end
 
@@ -206,17 +288,18 @@ local function onUpdate(dtReal, dtSim)
   local rel = pos - gate.pos
   local side = rel:dot(gate.normal)
   local lateral = (rel - gate.normal * side):z0():length()
-  if run.lastSide and run.lastSide < 0 and side >= 0 and lateral < gate.halfWidth then
+  if run.lastSide and run.lastSide < 0 and side >= 0 and lateral < gate.halfWidth
+      and (not run.lapStart or run.lapDist >= MIN_LAP_FRACTION * routeLen) then
     if run.lapStart then
       run.laps[#run.laps + 1] = run.t - run.lapStart
       guihooks.trigger('Message', {ttl = 6, msg = string.format('Lap %d: %.2f s', #run.laps, run.laps[#run.laps]), category = 'lapLab', icon = 'timer'})
-      if #run.laps >= (run.opts.laps or 3) - 1 then
-        -- the last lap ends at the line; the first one (standing start) is not timed
+      if #run.laps >= (run.opts.laps or 2) then
+        -- the last timed lap is done; the AI is still on its extra lap
         run.status = 'finished'
         results[#results + 1] = run
       end
     end
-    run.lapStart = run.t
+    run.lapStart, run.lapDist = run.t, 0
   end
   run.lastSide = side
 end
@@ -229,6 +312,17 @@ local function summary(r)
   for i, l in ipairs(r.laps) do laps[i] = string.format('%.2f', l) end
   return string.format('[%s] %s | t=%.1fs | laps: %s | top speed=%.0f km/h | damage=%.0f',
     r.label, r.status, r.t, table.concat(laps, ', '), r.maxSpeed * 3.6, r.maxDamage)
+end
+
+-- machine-readable snapshot of the current (or last) run, for external drivers such as ai_lap.py
+local function state()
+  local r = run or results[#results]
+  if not r then return nil end
+  local veh = getObjectByID(r.vehId)
+  return {
+    label = r.label, status = r.status, t = r.t, laps = r.laps,
+    speed = veh and veh:getVelocity():length() or 0, topSpeed = r.maxSpeed, damage = r.maxDamage,
+  }
 end
 
 local function history()
@@ -247,12 +341,15 @@ end
 M.onUpdate = onUpdate
 M.buildRoute = buildRoute
 M.buildRouteNoUturn = buildRouteNoUturn
+M.setRoute = setRoute
+M.setScript = setScript
 M.getRouteNodes = function() return routeNodes end
 M.placeAtStart = placeAtStart
 M.start = start
 M.stop = stop
 M.summary = summary
 M.history = history
+M.state = state
 M.saveTrace = saveTrace
 M.setShowRoute = function(v) showRoute = v end
 M.getRoute = function() return route, routeLen end

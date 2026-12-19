@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-19T15:14:19",
+  "label": "first live run, Interlagos",
+  "level": "gheo_interlagos",
+  "vehicle": "sunburst2",
+  "lap_file": "lap_20261219_143312.json",
+  "settings": {
+    "laps": 2,
+    "aggression": 0.9,
+    "racing": true
+  },
+  "laps_s": [
+    141.372,
+    136.767
+  ],
+  "rolling_lap_s": 136.767,
+  "route_nodes": 184,
+  "route_length_m": 4325.8,
+  "top_speed_kmh": 180.3,
+  "damage": 0
+}
