@@ -2,6 +2,46 @@
 
 Use [the quick start](../README.md#local-telemetry-dashboard) for recording and viewing. The browser only reads local files through the dashboard server. It never talks to the game.
 
+## Live telemetry
+
+Start `python -B -m dashboard` in the same checkout as the recorder. Open [the dashboard](http://127.0.0.1:8765/) and select **Live**. Use one recorder at a time. The server binds to IPv4 loopback. A different HTTP port, such as `--port 8766`, needs no recorder configuration.
+
+### Reproduce the demo
+
+1. Run `python -B -m dashboard --demo --port 8766` and open [the demo](http://127.0.0.1:8766/). In **Recordings**, compare the two AI rolling laps, zoom in and set **Exit** to three wheels.
+2. Select **Live**. The demo replays the bundled runoff example `ai_20261219_183913_142034` at 4× speed through a separate temporary cache. It needs no game and writes no recordings. It repeats after a ten-second hold. Stop the demo with Ctrl+C.
+3. Check that the speed trace ends at the car's driven distance. Click a covered section of the chart to hold the map marker, sample and chart cursor. The session timer and line keep advancing. Select **Follow live**, toggle **AI target**, then zoom or pan. The camera stays put across updates. **Fit** restores the circuit.
+4. The standing lap ends at **02:19.475**. The rolling lap starts at the same sample with distance and time zero. With the calibrated mod and the four-wheel threshold, inspect **Exit est. · 189 m** on lap 2. At **02:14.769** the display stops on the last timed lap and both **Open in Recordings** links appear. Opening a file explicitly selects it as A. Switching tabs normally restores the previous comparison and controls.
+
+### Signal and storage
+
+The recorder assigns a new session ID. An asynchronous writer publishes the current lap to `rubinho-live-<checkout key>.sqlite3` in Python's temporary directory. SQLite is part of the Python standard library. The single pending update references the accumulated samples up to a fixed index. Slow writes can coalesce updates without dropping intermediate samples. The cache holds at most 100,000 samples in the current preview and the latest 200 lap times. At the sample cap the trace stops growing and the UI reports the limit. These caps do not apply to the saved files. The latest session stays available after exit until replaced or the temporary cache is cleared.
+
+The server reads a consistent snapshot at `GET /api/live`. The client sends `session`, `stream` and `after` (the number of samples already applied). Points have consecutive zero-based indices starting at `first`. A changed session, lap, reset, invalidated cursor or MotionSim realignment replaces the trajectory. The target is sent on session change. History has its own version. The server extends distance, projections and wheel events only for new points. A new **Exit** threshold can request an event refresh without reloading positions. Live starts with a 4,500 m distance axis and 220 km/h colour and speed scales, expanding in steps if needed.
+
+The browser polls serially at a nominal 125 ms interval while active. It draws measured samples and extends the cached map and chart between camera or scale changes. Two seconds without fresh signal marks the preview stale. A failed HTTP request also freezes the display and triggers retries. The clock never extrapolates during a pause. A new session replaces all old lap data. Files outside the three archive patterns below, including custom output folders, have no archive link.
+
+- **MotionSim** uses the original UDP socket, recorder clock, pause handling and retained metre-spaced points. Between points the latest packet supplies a temporary cursor. The first pass is provisional. When the recorder finds its line, Live replaces the path with the retained suffix and subtracts the retained start time. A jump discards the attempt. Ctrl+C shows the last complete lap if available for that attempt. Gear, wheel contact and limits are unavailable.
+- **Telemetry** uses the recorder's MCP connection. One GE call reads `lapLab.state()` and at most 250 new samples from `lapLab.readTrace(first, count)`, with a nominal 125 ms delay between calls. The one-based, inclusive cuts set the boundaries. The final trace is still fetched independently for validation and storage. The human recorder waits for its first crossing. The first AI timestamp can exceed zero because the clock starts at the command. The target uses the actual thinned, optionally smoothed coordinates. The final cut freezes the last timed lap. Reset, teleport, vehicle change, early stop and timeout cancel the attempt.
+
+### Check in BeamNG.drive 0.41
+
+Use **single player**, Gheo Interlagos, Grid Start, normal racing direction. Run the server without `--demo`. For both Telemetry commands enable **Options → Advanced → Enable MCP server**. Stay out of BeamMP. Use the same car and settings across comparisons.
+
+| Flow | Procedure | Expected result |
+| --- | --- | --- |
+| Human · MotionSim | Enable **Options → Protocols → MotionSim UDP protocol** on `127.0.0.1:4444`. Start `python -B record_lap.py`. Drive a lap, pause for several seconds, resume and cross the line. Continue briefly, then press Ctrl+C. | The provisional trace realigns, paused wall time is removed and the first completed time matches the file in `laps/`. The next trace starts at the interpolated crossing. Test a reset separately and check for a clean new attempt. |
+| Human · Telemetry | Run `python -B record_telemetry.py --reference laps/lap_20261219_143312.json`. Drive through the yellow line twice. Try a reset or vehicle switch on a separate attempt. | No timed samples before the first crossing. The second crossing ends a single rolling lap. Compare its wheels and events with `human_runs/`. An interrupted attempt produces no completed file. |
+| AI · Telemetry | Use the Sunburst RS DCT. Run `python -B ai_lap.py --lap laps/lap_20261219_143312.json --smooth-seam`. Enable **AI target**. Do not press Q. | Verify realistic mode and a standing then rolling lap. Compare the overlay with the run's `target.json` and the times with the summary in `ai_runs/`. No third timed lap appears. |
+
+During each check, reload the page mid-lap, switch tabs and stop and restart the HTTP server. Check continuity, the stale indicator and the final link. For a cost comparison, repeat with the same command plus `--no-live`. That disables publishing and restores the original one-second MCP delay. Measure game frame times, MCP round trips and sample-to-display latency over repeated runs before assessing the 5–10 updates/s goal. The HTTP response's `signal` is the recorder's wall-clock receipt time in seconds, independent of lap timing. It excludes any earlier game-to-recorder delay.
+
+### Validation scope
+
+Run `python -B -m unittest discover -s tests -v`. The Live tests use synthetic packets, scripted MCP replies, temporary output and a loopback server on an ephemeral port. They compare the same inputs with and without preview, including the saved AI target, full telemetry and summary. The browser demo is a replay.
+
+In a read-only check on BeamNG.drive 0.41.0.0.332972, the game was in the background on Gheo Interlagos with a stationary car and an already stopped run containing zero samples. Two roughly six-second intervals each of ordinary and Live polling gave 30 FPS throughout, measured by changes in `Engine.Render.getFrameId()`. The two Live intervals had median MCP round trips of 8.22 and 8.18 ms. This only exercises the empty state query. Loaded game performance, the full display latency and all three driving checks remain unverified for Live.
+
 ## Storage
 
 | File | Contents |

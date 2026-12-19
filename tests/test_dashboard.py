@@ -69,7 +69,7 @@ class CaptureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(ai_lap, "connect", return_value=(client, CHECK)), \
                 patch.object(ai_lap, "install"), patch.object(ai_lap, "prepare_lap", return_value=[frame(0)]), \
                 patch.object(ai_lap, "wait_for_laps", return_value=state):
-            record_telemetry.record(Mock(reference=None, dir=Path(tmp)))
+            record_telemetry.record(Mock(reference=None, dir=Path(tmp), no_live=True))
             data = read_lap(next(Path(tmp).glob("human_*.json")))
             self.assertEqual(data["source"], "human")
             self.assertEqual(data["path"][0]["t"], 0)

@@ -6,6 +6,7 @@
   <title>Rubinho · Lap telemetry</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
+  <script defer src="/live.js"></script>
 </head>
 <body>
   <header>
@@ -15,7 +16,12 @@
       </svg> Rubinho
     </div>
     <div class="title">Lap telemetry</div>
-    <div class="local"><i></i> Local archive</div>
+    <nav aria-label="Telemetry views">
+      <button id="recordingsTab" aria-pressed="true">Recordings</button>
+      <button id="liveTab" aria-pressed="false">Live</button>
+    </nav>
+    <div class="local" id="local"><i></i> Local archive</div>
+    <div class="local" id="liveHeader" hidden><i></i> LIVE <span id="headline"></span></div>
     <button id="refresh" title="Reload recordings" aria-label="Reload recordings">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M20 5v6h-6M20 11a8.4 8.4 0 1 0-1.6 6"/>
@@ -23,11 +29,25 @@
     </button>
   </header>
   <main>
-    <aside class="library card">
+    <aside class="library card" id="archive">
       <div class="heading"><h2>Recordings</h2><span id="count"></span></div>
       <div id="list"></div>
       <p class="hint">Select a lap to inspect it. Use <b>+ Compare</b> to overlay a second lap.</p>
       <p class="hint" id="skipped"></p>
+    </aside>
+    <aside class="library card" id="session" hidden>
+      <div class="heading"><h2>Session</h2><span id="badge">LIVE</span></div>
+      <div class="timing">
+        <h2 id="driver">No recorder</h2>
+        <div id="status" role="status">Waiting for session</div>
+        <div id="lapNumber" class="group">Lap —</div>
+        <strong id="timer">--:--.---</strong>
+        <div id="clock" class="muted"></div>
+        <div class="previous">Last lap <b id="lastTime">—</b></div>
+      </div>
+      <p class="hint" id="sessionNote"></p>
+      <div class="heading"><h2>Completed laps</h2><span id="completed">0</span></div>
+      <div id="history"></div>
     </aside>
     <section class="track card">
       <div class="heading">
@@ -46,7 +66,7 @@
       <div class="layers">
         <label><input id="paving" type="checkbox" checked>Terrain</label>
         <label><input id="lines" type="checkbox" checked>White lines</label>
-        <label id="targetLabel"><input id="target" type="checkbox">AI target A</label>
+        <label id="targetLabel"><input id="target" type="checkbox"><span id="targetName">AI target A</span></label>
         <div id="terrainKey"><span>Kerb</span><span>Grass</span><span>Gravel</span><span>Paving</span></div>
         <span id="mapHint">Scroll to zoom · Drag to pan</span>
       </div>
@@ -56,6 +76,7 @@
       <div class="metrics">
         <div><strong id="speed">—</strong> km/h</div>
         <div><strong id="distance">—</strong> m</div>
+        <div id="gearBox" hidden>Gear <strong id="gear">—</strong></div>
       </div>
       <table>
         <thead><tr><th>Tyre</th><th>Contact</th><th>Limit <small>est.</small></th></tr></thead>
@@ -72,7 +93,9 @@
       <div id="events"></div>
     </aside>
     <section class="speed card">
-      <div class="heading"><h2>Speed <small>km/h</small></h2><span id="alignment"></span></div>
+      <div class="heading"><h2>Speed <small>km/h</small></h2><span id="alignment"></span>
+        <button id="follow" hidden>Follow live</button>
+      </div>
       <div class="graph"><canvas id="chart" aria-label="Speed by distance"></canvas></div>
       <div id="split"></div>
     </section>

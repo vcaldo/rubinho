@@ -35,7 +35,7 @@ class SeamRadiusTests(unittest.TestCase):
             baseline = ai_lap.SET_SCRIPT.format(points=ai_lap.lua_points(line))
             for wider in (False, True):
                 with self.subTest(smooth=smooth, wider=wider):
-                    argv = ["ai_lap.py", "--lap", str(path)]
+                    argv = ["ai_lap.py", "--lap", str(path), "--no-live"]
                     if smooth:
                         argv.append("--smooth-seam")
                     if wider:

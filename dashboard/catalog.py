@@ -9,6 +9,7 @@ WHEELS = ("FL", "FR", "RL", "RR")
 MAX_GAP = 0.15  # s, never bridge missing telemetry when measuring events
 SECTION = 100  # m along the fixed reference per timing interval
 ROOT = Path(__file__).resolve().parents[1]
+ARCHIVE = ("laps/lap_*.json", "human_runs/human_*.json", "ai_runs/ai_*/lap_*.json")
 
 
 def number(value):
@@ -16,7 +17,7 @@ def number(value):
 
 
 def candidates(root):
-    for pattern in ("laps/lap_*.json", "human_runs/human_*.json", "ai_runs/ai_*/lap_*.json"):
+    for pattern in ARCHIVE:
         for path in root.glob(pattern):
             if path.is_file() and path.resolve().is_relative_to(root):
                 yield path
@@ -77,12 +78,24 @@ def section_times(points, length, duration):
             if i in crossings and (i + 1) % count in crossings else None for i in range(count)]
 
 
-def find_events(points, threshold=4):
-    if threshold not in range(1, 5):
-        raise ValueError("Outside wheel threshold must be 1 to 4")
-    active = {}
-    events = []
-    for i, p in enumerate(points):
+class EventLog:
+    """Events can span multiple batches. Only the two active events can still change."""
+
+    def __init__(self, threshold):
+        if threshold not in range(1, 5):
+            raise ValueError("Outside wheel threshold must be 1 to 4")
+        self.threshold = threshold
+        self.active = {}
+        self.events = []
+        self.changes = []
+
+    def extend(self, points):
+        for i in range(len(self.changes), len(points)):
+            self.changes.append([])
+            self._add(points, i)
+
+    def _add(self, points, i):
+        p = points[i]
         kerb, outside = [], []
         for name in WHEELS:
             wheel = p["wheels"].get(name, {})
@@ -91,41 +104,65 @@ def find_events(points, threshold=4):
             if wheel.get("limit") == "outside":
                 outside.append(name)
         gap = i and p["t"] - points[i - 1]["t"] > MAX_GAP
-        for kind, names in (("kerb", kerb), ("exit", outside if len(outside) >= threshold else [])):
-            if kind in active and (gap or not names):
-                event = active.pop(kind)
-                event["end"] = i - 1 if gap else i
+        for kind, names in (("kerb", kerb), ("exit", outside if len(outside) >= self.threshold else [])):
+            if gap:
+                self.active.pop(kind, None)
+            if kind not in self.active and names:
+                self.active[kind] = len(self.events)
+                self.events.append(dict(kind=kind, index=i, wheels=[], peak=p["v"]))
+            if kind not in self.active:
+                continue
+            number = self.active[kind]
+            event = self.events[number]
+            event["end"] = i
+            event["duration"] = p["t"] - points[event["index"]]["t"]
             if names:
-                if kind not in active:
-                    active[kind] = dict(kind=kind, index=i, wheels=[], peak=p["v"])
-                    events.append(active[kind])
-                event = active[kind]
                 event["wheels"] = sorted(set(event["wheels"]) | set(names))
                 event["peak"] = max(event["peak"], p["v"])
-    for event in events:
-        event.setdefault("end", len(points) - 1)
-        event["duration"] = points[event["end"]]["t"] - points[event["index"]]["t"]
-    return events
+            else:
+                del self.active[kind]
+            self.changes[-1].append(number)
+
+    def since(self, first):
+        changed = {n for batch in self.changes[first:] for n in batch}
+        return {n: self.events[n].copy() for n in changed}
 
 
-def analyse(data, track, threshold=4):
-    result, length = [], 0.0
-    use_map = bool(track.sections and data["level"].lower() == "gheo_interlagos")
-    prev = data["path"][0]
-    for p in data["path"]:
-        length += distance(p, prev)
-        prev = p
-        projection = track.locate(p["x"], p["y"]) if use_map else None
+def find_events(points, threshold=4):
+    log = EventLog(threshold)
+    log.extend(points)
+    return log.events
+
+
+class Trajectory:
+    def __init__(self, track, level):
+        self.track = track if track.sections and level.lower() == "gheo_interlagos" else None
+        self.points = []
+        self.previous = None
+        self.length = 0.0
+
+    def add(self, p):
+        if self.previous is not None:
+            self.length += distance(p, self.previous)
+        self.previous = p
+        projection = self.track.locate(p["x"], p["y"]) if self.track else None
         wheels = {}
         for name, w in p.get("wheels", {}).items():
             status = "unknown"
             if projection and "x" in w and "y" in w and math.hypot(w["x"] - p["x"], w["y"] - p["y"]) < 5:
-                status = track.limit(w, projection[0])
+                status = self.track.limit(w, projection[0])
             surface = w.get("surface") if w.get("load", 0) > 0 else None
             wheels[name] = dict(x=w.get("x"), y=w.get("y"), surface=surface, limit=status)
-        result.append(dict(x=p["x"], y=p["y"], t=p["t"], v=round(p["v"] * 3.6, 2),
-                           d=round(length, 3), s=round(projection[1], 3) if projection else None,
-                           wheels=wheels, gear=p.get("gear"), gearbox=p.get("gearbox")))
-    splits = section_times(result, track.length, data["info"]["time_s"]) if use_map else []
+        self.points.append(dict(x=p["x"], y=p["y"], t=p["t"], v=round(p["v"] * 3.6, 2),
+                                d=round(self.length, 3), s=round(projection[1], 3) if projection else None,
+                                wheels=wheels, gear=p.get("gear"), gearbox=p.get("gearbox")))
+
+
+def analyse(data, track, threshold=4):
+    trajectory = Trajectory(track, data["level"])
+    for p in data["path"]:
+        trajectory.add(p)
+    result = trajectory.points
+    splits = section_times(result, track.length, data["info"]["time_s"]) if trajectory.track else []
     return dict(points=result, gate=data.get("gate"), events=find_events(result, threshold),
                 splits=splits, section=SECTION)

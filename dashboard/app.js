@@ -8,6 +8,7 @@ const palette = [[87,126,255], [58,207,255], [79,226,175], [255,224,106], [255,1
 const cache = new Map();
 let archive = [], track, laps = [], selection = [], focus = 0, index = 0, revision = 0;
 let maxSpeed, distanceMax, aligned, camera, mapBase, chartBase, chartArea, dragging;
+let liveMode = false, recordingView;
 const clock = seconds => {
   const ms = Math.round(seconds * 1000);
   return Math.floor(ms / 60000) + ":" + ((ms % 60000) / 1000).toFixed(3).padStart(6,"0");
@@ -22,7 +23,7 @@ function element(name, cls = "", text = "") {
 }
 function message(text = "") {
   $("message").textContent = text;
-  $("message").hidden = !text;
+  $("message").hidden = !text || liveMode;
 }
 async function request(path) {
   const res = await fetch(path);
@@ -66,20 +67,21 @@ function library() {
     }
   }
 }
-async function refresh() {
+async function refresh(openId) {
   message("Reading recordings…");
   try {
     cache.clear();
-    const [data, map] = await Promise.all([request("/api/laps"), request("/api/map")]);
-    track = map;
+    const data = await request("/api/laps");
     archive = data.laps;
     $("skipped").textContent = data.skipped.length ? "Skipped invalid files · " + data.skipped.join(", ") : "";
     if (!archive.length) {
-      laps = [];
+      recordingView = null;
+      if (!liveMode) laps = [];
       library();
       return message("No recordings found. Record a lap and refresh.");
     }
-    const ids = selection.filter(id => archive.some(lap => lap.id === id));
+    if (openId && !archive.some(lap => lap.id === openId)) return message("Recording unavailable.");
+    const ids = openId ? [openId] : selection.filter(id => archive.some(lap => lap.id === id));
     await select(ids.length ? ids : [(archive.find(l => l.wheels) || archive[0]).id]);
   } catch(e) { message(e.message); }
 }
@@ -88,7 +90,8 @@ async function select(ids) {
   message("Loading lap…");
   try {
     const next = await Promise.all(ids.map(async id => {
-      const url = "/api/lap?" + new URLSearchParams({id,threshold:$("threshold").value});
+      const threshold = liveMode ? controls.archive.threshold : $("threshold").value;
+      const url = "/api/lap?" + new URLSearchParams({id,threshold});
       if (!cache.has(url)) {
         if (cache.size >= 6) cache.delete(cache.keys().next().value);
         cache.set(url, await request(url));
@@ -96,28 +99,39 @@ async function select(ids) {
       return {...archive.find(x => x.id === id), ...cache.get(url)};
     }));
     if (version !== revision) return;
-    laps = next;
     selection = ids;
-    focus = index = 0;
-    aligned = laps.length === 2 && laps.every(l => l.splits.length);
-    distanceMax = aligned ? track.length : Math.max(...laps.map(l => l.points.at(-1).d));
-    maxSpeed = Math.max(20, ...laps.map(l => Math.ceil(l.top_speed_kmh / 20) * 20));
-    $("max").textContent = maxSpeed;
-    $("key").replaceChildren();
-    laps.forEach((l,i) => {
-      const row = element("div");
-      row.append(tag(i), element("i"), document.createTextNode(title(l) + " · " + clock(l.time_s)));
-      $("key").append(row);
-    });
-    const target = laps[0].target;
-    $("targetLabel").hidden = !target;
-    $("lines").disabled = $("paving").disabled = !track.length;
-    $("alignment").textContent = aligned ? "Common circuit distance (m)" : "Driven distance (m)";
+    recordingView = {laps:next, focus:0, index:0, camera:null};
     library();
-    events();
-    fit();
+    if (!liveMode) showRecording();
     message();
   } catch(e) { if (version === revision) message(e.message); }
+}
+function showRecording() {
+  if (!recordingView) {
+    laps = [];
+    camera = null;
+    $("map").width = $("chart").width = 0;
+    $("key").replaceChildren();
+    events();
+    sample();
+    return;
+  }
+  ({laps,focus,index,camera} = recordingView);
+  aligned = laps.length === 2 && laps.every(l => l.splits.length);
+  distanceMax = aligned ? track.length : Math.max(...laps.map(l => l.points.at(-1).d));
+  maxSpeed = Math.max(20, ...laps.map(l => Math.ceil(l.top_speed_kmh / 20) * 20));
+  $("max").textContent = maxSpeed;
+  $("key").replaceChildren();
+  laps.forEach((l,i) => {
+    const row = element("div");
+    row.append(tag(i), element("i"), document.createTextNode(title(l) + " · " + clock(l.time_s)));
+    $("key").append(row);
+  });
+  $("targetLabel").hidden = !laps[0].target;
+  $("alignment").textContent = aligned ? "Common circuit distance (m)" : "Driven distance (m)";
+  events();
+  if (camera) redraw();
+  else fit();
 }
 function events() {
   const container = $("events");
@@ -125,52 +139,61 @@ function events() {
   let total = 0;
   laps.forEach((lap,i) => {
     total += lap.events.length;
-    if (!lap.events.length) container.append(element("p","hint",letters[i] + " · " +
-      (!lap.wheels ? "No wheel telemetry." : track.length ? "No events detected." : "No kerb contacts. Limits unavailable.")));
-    lap.events.forEach(e => {
-      const p = lap.points[e.index];
-      const row = element("button","event");
-      const left = element("span",e.kind,(laps.length > 1 ? letters[i]+" · " : "") +
-        (e.kind === "kerb" ? "Kerb" : "Exit est.")+" · "+Math.round(p.d)+" m");
-      left.append(element("small","",e.wheels.join("  ")));
-      const right = element("span","",e.duration.toFixed(3)+" s");
-      right.append(element("small","",Math.round(p.v)+" km/h"));
-      row.append(left,right);
-      row.title = "Peak " + e.peak.toFixed(1) + " km/h · Go to " + clock(p.t);
-      row.onclick = () => {
-        camera.x = p.x;
-        camera.y = p.y;
-        camera.zoom = 14;
-        focus = i;
-        index = e.index;
-        redraw();
-      };
-      e.row = row;
-      container.append(row);
-    });
+    if (!lap.events.length) container.append(element("p","hint",(liveMode ? "" : letters[i] + " · ") +
+      (liveMode && !lap.points.length ? "Waiting for samples." :
+      !lap.wheels ? "No wheel telemetry." : track.length ? "No events detected." : "No kerb contacts. Limits unavailable.")));
+    for (const e of lap.events) container.append(eventRow(e,i));
   });
   $("eventCount").textContent = total;
+}
+function eventRow(e,i,row=element("button","event")) {
+  const p = laps[i].points[e.index];
+  const left = element("span",e.kind,(laps.length > 1 ? letters[i]+" · " : "") +
+    (e.kind === "kerb" ? "Kerb" : "Exit est.")+" · "+Math.round(p.d)+" m");
+  left.append(element("small","",e.wheels.join("  ")));
+  const right = element("span","",e.duration.toFixed(3)+" s");
+  right.append(element("small","",Math.round(p.v)+" km/h"));
+  row.replaceChildren(left,right);
+  row.title = "Peak " + e.peak.toFixed(1) + " km/h · Go to " + clock(p.t);
+  row.onclick = () => {
+    if (liveMode) follow(false);
+    camera.x = p.x;
+    camera.y = p.y;
+    camera.zoom = 14;
+    focus = i;
+    index = e.index;
+    redraw();
+  };
+  e.row = row;
+  return row;
 }
 function surface(name) {
   if (!name) return "Unknown";
   if (name === "RUMBLE_STRIP") return "Kerb";
   return name[0] + name.slice(1).toLowerCase().replaceAll("_"," ");
 }
-function sample() {
-  const lap = laps[focus], p = lap.points[index];
-  $("atTime").textContent = clock(p.t);
+function sample(p) {
+  const lap = laps[focus];
+  $("atTime").textContent = !p ? "—" : liveMode ? liveClock(p.t) : clock(p.t);
   $("active").className = "tag" + (focus ? " b" : "");
-  $("active").textContent = letters[focus];
-  $("distance").textContent = p.d.toFixed(1);
-  $("speed").textContent = p.v.toFixed(1);
+  $("active").textContent = liveMode ? (watch.follow ? "LIVE" : "Held") : letters[focus];
+  $("distance").textContent = p ? p.d.toFixed(1) : "—";
+  $("speed").textContent = p ? p.v.toFixed(1) : "—";
+  $("gear").textContent = p?.gear ?? "—";
   $("wheels").replaceChildren();
   for (const name of wheelNames) {
-    const w = p.wheels[name] || {};
+    const w = p?.wheels[name] || {};
+    const blank = !p || (liveMode && !lap.wheels);
     const row = element("tr"), limit = w.limit || "unknown";
     row.append(element("td","",name),
-      element("td",!w.surface ? "unknown" : w.surface === "RUMBLE_STRIP" ? "kerb" : "",surface(w.surface)),
-      element("td",limit,limit[0].toUpperCase()+limit.slice(1)));
+      element("td",!w.surface ? "unknown" : w.surface === "RUMBLE_STRIP" ? "kerb" : "",blank ? "—" : surface(w.surface)),
+      element("td",limit,blank ? "—" : limit[0].toUpperCase()+limit.slice(1)));
     $("wheels").append(row);
+  }
+  if (!p) {
+    $("trackMeta").textContent = $("accuracy").textContent = $("split").textContent = "";
+    $("trackName").textContent = "Gheo Interlagos";
+    return;
   }
   $("accuracy").textContent = !lap.wheels ? "This recording has no wheel data." :
     !track.length ? "No calibrated white lines. Limits unknown." :
@@ -179,11 +202,13 @@ function sample() {
   $("trackName").textContent = lap.level.toLowerCase() === "gheo_interlagos" ? "Gheo Interlagos" : lap.level;
   $("trackMeta").textContent = (!track.road.length ? "Reference map missing" : !track.length ?
       "Road guide only · uncalibrated" : lap.clock === "wall" ? "MotionSim · wall time" :
-      lap.vehicle + " · " + car + (p.gearbox ? " · "+p.gearbox : "") + (p.gear ? " · G"+p.gear : ""));
+      lap.vehicle + " · " + car + (p.gearbox ? " · "+p.gearbox : "") + (!liveMode && p.gear ? " · G"+p.gear : ""));
   for (const l of laps) for (const e of l.events) {
     e.row.classList.toggle("current",l===lap && e.index<=index && index<e.end);
   }
   let note = "Move across either view to inspect a sample.";
+  if (liveMode) note = watch.follow ? "Select a point on the map or chart to inspect it." :
+    "Inspecting " + liveClock(p.t) + " · Select Follow live to return to the latest sample.";
   if (laps.length === 2) {
     const [a,b] = laps;
     const k = Math.floor(p.s / a.section);
@@ -224,6 +249,10 @@ function restore(canvas, base) {
 function fit() {
   if (!laps.length) return;
   let left=Infinity, right=-Infinity, bottom=Infinity, top=-Infinity;
+  if (liveMode) {
+    // Keep the entire circuit in view even before the first sample.
+    left=-561; right=123; bottom=-544; top=515;
+  }
   for (const lap of laps) for (const p of lap.points) {
     left=Math.min(left,p.x); right=Math.max(right,p.x);
     bottom=Math.min(bottom,p.y); top=Math.max(top,p.y);
@@ -283,11 +312,13 @@ function terrain(c) {
     }
   }
 }
-function drawLap(c,lap,i,coords,chart=false) {
+function drawLap(c,lap,i,coords,chart=false,first=0) {
   const width = chart ? 2 : Math.max(3,Math.min(6,camera.scale*.65));
   const parts = [];
-  let prev=null, total=0;
-  for (const p of lap.points) {
+  const base = chart ? chartBase : mapBase;
+  let prev=first ? base.tail : null, total=0;
+  for (let j=first;j<lap.points.length;j++) {
+    const p = lap.points[j];
     const next = coords(p);
     if (prev && next && (!chart || Math.abs(next[0]-prev[0]) < chartArea.width/2)) {
       const len = Math.hypot(next[0]-prev[0],next[1]-prev[1]);
@@ -310,6 +341,7 @@ function drawLap(c,lap,i,coords,chart=false) {
     }
     prev = next;
   }
+  base.tail=prev;
   // Stroke the full outline first so short adjacent segments cannot erase one another.
   if (i && !chart) for (const [a,b] of parts) line(c,a,b,"#10151f",width+2.5);
   for (const [a,b,color] of parts) line(c,a,b,color,width);
@@ -327,7 +359,8 @@ function drawMap() {
       c.setLineDash([6,5]); c.strokeStyle="#f1f3fc"; c.lineWidth=1.6; c.stroke(); c.setLineDash([]);
     }
     drawLap(c,lap,i,p=>project(p.x,p.y));
-    const gate = lap.gate || lap.points[0];
+    const gate = lap.gate || (!liveMode && lap.points[0]);
+    if (!gate || (!gate.dir && !lap.points[8])) return;
     const dir = gate.dir || {x:lap.points[8]?.x-gate.x,y:lap.points[8]?.y-gate.y};
     const [x,y] = project(gate.x,gate.y);
     c.save(); c.translate(x,y); c.rotate(Math.atan2(dir.x,dir.y));
@@ -337,6 +370,7 @@ function drawMap() {
     c.restore();
     if (!i) {
       c.fillStyle="#fff"; c.fillText("S / F",x-10,y-half-6);
+      if (liveMode) return;
       for (const fraction of [.09,.32,.6,.87]) {
         const j=Math.floor(fraction*lap.points.length), a=lap.points[j], b=lap.points[j+5];
         if (!b) continue;
@@ -358,6 +392,19 @@ function chartPoint(p) {
   const {x,y,width,height} = chartArea;
   return getX(p) == null ? null : [x+getX(p)/distanceMax*width,y+height*(1-p.v/maxSpeed)];
 }
+function plotSpeed(lap,i,first=0) {
+  const {c}=chartBase, {x,y,width,height}=chartArea;
+  if (!i && laps.length===1 && lap.points.length) {
+    const grad=c.createLinearGradient(0,y,0,y+height);
+    grad.addColorStop(0,"#ff764c45"); grad.addColorStop(1,"#ff764c02");
+    const start=Math.max(0,first-1);
+    c.fillStyle=grad; c.beginPath(); c.moveTo(chartPoint(lap.points[start])[0],y+height);
+    for (let j=start;j<lap.points.length;j++) c.lineTo(...chartPoint(lap.points[j]));
+    c.lineTo(liveMode ? chartPoint(lap.points.at(-1))[0] : x+width,y+height);
+    c.closePath(); c.fill();
+  }
+  drawLap(c,lap,i,chartPoint,true,first);
+}
 function drawChart() {
   chartBase = buffer($("chart"));
   const {c,w,h} = chartBase;
@@ -376,22 +423,20 @@ function drawChart() {
     line(c,[xp,y],[xp,y+height],"#252b33");
     c.fillText(d,xp,y+height+17);
   }
-  laps.forEach((lap,i)=>{
-    if (!i && laps.length===1) {
-      const grad=c.createLinearGradient(0,y,0,y+height);
-      grad.addColorStop(0,"#ff764c45"); grad.addColorStop(1,"#ff764c02");
-      c.fillStyle=grad; c.beginPath(); c.moveTo(x,y+height);
-      for (const p of lap.points) c.lineTo(...chartPoint(p));
-      c.lineTo(x+width,y+height); c.closePath(); c.fill();
-    }
-    drawLap(c,lap,i,chartPoint,true);
-  });
+  laps.forEach((lap,i)=>plotSpeed(lap,i));
 }
 function highlight() {
   if (!laps.length) return;
-  const p=laps[focus].points[index];
+  const retained=laps[focus].points[index];
+  const p=(liveMode && watch.follow && watch.meta?.cursor) || retained;
   const m=restore($("map"),mapBase);
+  const c=restore($("chart"),chartBase);
+  if (!p) return sample();
   const [x,y]=project(p.x,p.y);
+  if (p!==retained) {
+    line(m,project(retained.x,retained.y),[x,y],speedColor(p.v),3);
+    line(c,chartPoint(retained),chartPoint(p),colors[0],2);
+  }
   circle(m,x,y,8,"#10161e"); circle(m,x,y,6,"white"); circle(m,x,y,4,speedColor(p.v));
   if (camera.scale>3) {
     for (const [name,w] of Object.entries(p.wheels)) {
@@ -404,12 +449,12 @@ function highlight() {
       }
     }
   }
-  const c=restore($("chart"),chartBase), q=chartPoint(p);
+  const q=chartPoint(p);
   if (q) {
     line(c,[q[0],chartArea.y],[q[0],chartArea.y+chartArea.height],"#ffffffaa");
     circle(c,...q,5,"#fff"); circle(c,...q,3,colors[focus]);
   }
-  sample();
+  sample(p);
 }
 function redraw() {
   if (!laps.length) return;
@@ -425,6 +470,13 @@ function zoom(factor,x=mapBase?.w/2,y=mapBase?.h/2) {
   camera.y+=(x-mapBase.w/2)*move;
   drawMap(); highlight();
 }
+function reveal(p) {
+  if (!p) return;
+  const [px,py]=project(p.x,p.y);
+  if (px<8 || py<8 || px>mapBase.w-8 || py>mapBase.h-8) {
+    camera.x=p.x; camera.y=p.y; drawMap();
+  }
+}
 function inspect(event,chart) {
   if (!laps.length) return;
   const x=event.offsetX, y=event.offsetY;
@@ -433,6 +485,7 @@ function inspect(event,chart) {
     camera.y=dragging.cy-(x-dragging.x)/camera.scale;
     drawMap(); highlight(); return;
   }
+  if (!laps[focus].points.length) return;
   let best=Infinity, pick=focus, ix=index;
   laps.forEach((lap,i)=>{
     lap.points.forEach((p,j)=>{
@@ -443,13 +496,9 @@ function inspect(event,chart) {
     });
   });
   if (!chart && best>32**2) return;
+  if (liveMode) follow(false);
   focus=pick; index=ix;
-  if (chart) {
-    const p=laps[focus].points[index], [px,py]=project(p.x,p.y);
-    if (px<8 || py<8 || px>mapBase.w-8 || py>mapBase.h-8) {
-      camera.x=p.x; camera.y=p.y; drawMap();
-    }
-  }
+  if (chart) reveal(laps[focus].points[index]);
   highlight();
 }
 $("map").onwheel=e=>{e.preventDefault(); zoom(e.deltaY<0?1.25:.8,e.offsetX,e.offsetY);};
@@ -460,14 +509,14 @@ $("map").onpointerdown=e=>{
   $("map").setPointerCapture(e.pointerId);
 };
 $("map").onlostpointercapture=()=>{dragging=null;};
-$("map").onpointermove=e=>inspect(e,false);
-$("chart").onpointermove=$("chart").onpointerdown=e=>inspect(e,true);
+$("map").onpointermove=e=>{if (!liveMode || dragging) inspect(e,false);};
+$("chart").onpointermove=e=>{if (!liveMode || e.buttons) inspect(e,true);};
+$("chart").onpointerdown=e=>inspect(e,true);
 $("fit").onclick=fit;
 $("in").onclick=()=>zoom(1.5);
 $("out").onclick=()=>zoom(1/1.5);
-$("threshold").onchange=()=>select(selection);
+$("threshold").onchange=()=>{if (!liveMode) select(selection);};
 for (const id of ["lines","paving","target"]) $(id).onchange=redraw;
-$("refresh").onclick=refresh;
+$("refresh").onclick=()=>refresh();
 new ResizeObserver(redraw).observe($("plot"));
 new ResizeObserver(redraw).observe($("chart"));
-refresh();

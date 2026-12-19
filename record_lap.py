@@ -16,7 +16,10 @@ import math
 import socket
 import struct
 import time
+from contextlib import nullcontext
 from pathlib import Path
+
+from dashboard.live import Session
 
 # char format[4] = "BNG1" + 21 floats (lua/vehicle/protocols/motionSim.lua)
 PACKET = struct.Struct("<4s21f")
@@ -159,6 +162,7 @@ def format_time(seconds):
 
 def main():
     parser = argparse.ArgumentParser(description="Record BeamNG laps from the MotionSim output.")
+    parser.add_argument("--no-live", action="store_true", help="disable the dashboard preview")
     parser.add_argument("--port", type=int, default=4444, help="UDP port set in the game")
     parser.add_argument("--dir", type=Path, default=Path(__file__).resolve().parent / "laps",
                         help="where to save the laps")
@@ -172,6 +176,12 @@ def main():
     args.dir.mkdir(parents=True, exist_ok=True)
     recorder = LapRecorder(args.min_lap)
     print(f"Waiting for the game on port {args.port}. Ctrl+C stops.", flush=True)
+    session = nullcontext() if args.no_live else Session("motionsim")
+    with sock, session as preview:
+        capture(sock, recorder, args.dir, preview)
+
+
+def capture(sock, recorder, directory, preview):
     connected, best = False, None
     try:
         while True:
@@ -186,18 +196,23 @@ def main():
                 connected = True
                 print("Receiving data from the car. Go drive.", flush=True)
             event, lap = recorder.add(packet, time.perf_counter())
+            file = None
             if event == "jump":
                 print("Car reset or teleported: lap discarded.", flush=True)
             elif event == "lap":
                 info = lap["info"]
-                file = args.dir / time.strftime("lap_%Y%m%d_%H%M%S.json")
+                file = directory / time.strftime("lap_%Y%m%d_%H%M%S.json")
                 file.write_text(json.dumps(lap), encoding="utf-8")
                 mark = ""
                 if best is None or info["time_s"] < best:
                     best, mark = info["time_s"], "  << best"
                 print(f"Lap {format_time(info['time_s'])}  {info['distance_m']:.0f} m  "
                       f"top {info['top_speed_kmh']:.0f} km/h  -> {file.name}{mark}", flush=True)
+            if preview:
+                preview.motion_sample(recorder, event, lap, file, packet)
     except KeyboardInterrupt:
+        if preview:
+            preview.stop_motion()
         print("\nStopped.")
 
 

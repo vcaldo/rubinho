@@ -12,6 +12,20 @@ python -B -m dashboard
 
 The read-only server runs on Python 3 (tested with 3.12) and binds to IPv4 loopback only. No packages, network services or running game are needed for analysis. Use `--port 8766` for another port or `--mod "C:\path\Gheo_Interlagos.zip"` for another copy of the mod. With the mod missing the recorded lines, speeds and measured wheel contacts still work. The server reads the original human files in `laps/`, new human files in `human_runs/` and measured AI laps under `ai_runs/ai_*/`. Older AI summaries have no measured positions and are ignored.
 
+**Recordings** opens first. Switch to **Live** to follow the current recorder from this same checkout. Run one of the following commands in another terminal. You can start the recorder first, open Live mid-lap or restart the dashboard during a run.
+
+| Command | Live session | Timing |
+| --- | --- | --- |
+| `python -B record_lap.py` | Human · MotionSim | Wall clock with pauses removed. The first pass is provisional until the recorder finds its line. |
+| `python -B record_telemetry.py` | Human · Telemetry | Simulation time from the first forward gate crossing. |
+| `python -B ai_lap.py` | AI · Telemetry | Simulation time from the standing start, then rolling laps. |
+
+Select a point on the live chart or map to hold it for inspection. **Follow live** returns to the newest sample. **AI target** shows the line sent to the game. The sidebar lists completed laps and links to files in the archive once saved. Switching tabs keeps the Recordings comparison, filters and camera. Closing the page or stopping the server leaves the recorder running.
+
+For a demo without the game, run `python -B -m dashboard --demo` and select **Live**. See [Live telemetry and game checks](dashboard/README.md#live-telemetry) for the replay, signal handling, measurement limits and offline tests. All three recorders accept `--no-live` to run without publishing a preview.
+
+### Inspect saved laps
+
 - Select a recording, then hover over the map or the speed plot. Scroll to zoom, drag to pan, and use **Fit** to return to the whole circuit. **JSON** downloads the original lap. Refresh the archive after recording.
 - Select an event to zoom to the first sample. Contact comes from the game. Limits are estimates against painted lines. Set **Exit** to the minimum number of tyres fully outside, default four. Human MotionSim laps have no wheel measurements.
 - Use **+ Compare** for a second lap. A is solid and B dashed. Both use the same speed scale. **AI target A** adds the geometry sent to the AI. With calibration, the plot uses common circuit distance and shows the time difference for the selected 100 m section when clocks match. The sample readout always shows that car's own distance and time.

@@ -26,10 +26,12 @@ import time
 import urllib.error
 import urllib.request
 
+from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 
 import telemetry
+from dashboard.live import Session
 
 HERE = Path(__file__).resolve().parent
 LAPLAB = HERE / "lapLab.lua"
@@ -39,7 +41,8 @@ DEFAULT_LAPS = 2                # laps timed; the last one is the rolling lap th
 DEFAULT_AGGRESSION = 0.9        # AI aggression, 0.3 (calm) to 1 (limit of traction)
 RUN_TIMEOUT = 900.0             # give up on a run after this long (s)
 REQUEST_TIMEOUT = 20.0          # longest wait for one answer from the game (s)
-POLL_SECONDS = 1.0              # time between progress checks (s)
+POLL_SECONDS = 1.0              # original progress polling interval without preview (s)
+LIVE_POLL_SECONDS = 0.125       # delay between MCP trace checks (s)
 LAUNCH_TIMEOUT = 15.0           # simulation seconds to get moving after AI placement
 LAUNCH_SPEED = 1.0              # m/s, ignore suspension settling
 SCRIPT_SPACING = 3.0            # distance between the recorded points sent to the AI (m)
@@ -279,6 +282,14 @@ return extensions.lapLab.start({{laps = {laps}, aggression = {aggression}, racin
 """
 
 STATE = "return jsonEncode(extensions.lapLab.state() or {})"
+LIVE_STATE = """
+local lab = extensions.lapLab
+local s = lab.state()
+if s and s.samples >= {first} then
+  s.batch = lab.readTrace({first}, {count})
+end
+return jsonEncode(s or {{}})
+"""
 # the AI brakes to a standstill, then gives the car back to the player
 STOP = "return extensions.lapLab.stop('stop')"
 
@@ -287,16 +298,29 @@ def format_time(seconds):
     return f"{int(seconds // 60)}:{seconds % 60:06.3f}"
 
 
-def wait_for_laps(client, laps, timeout, human=False):
+def wait_for_laps(client, laps, timeout, human=False, preview=None):
     """Poll the game until the run is finished and return its final state."""
     deadline = time.monotonic() + timeout
     shown = 0
     armed = human
     live = sys.stdout.isatty()
     while True:
-        state = client.lua_json(STATE)
+        if preview is None:
+            state = client.lua_json(STATE)
+        else:
+            # Take the cut indices and their samples in the same GE call.
+            first = preview.first
+            try:
+                state = client.lua_json(LIVE_STATE.format(first=first, count=telemetry.CHUNK))
+            except McpError:
+                state = client.lua_json(STATE)
         if not isinstance(state, dict) or not state:
             raise McpError("lapLab has no run in progress (was the game's Lua reloaded?)")
+        if preview and state["status"] in ("running", "finished"):
+            batch = state.pop("batch", [])
+            expected = min(telemetry.CHUNK, state.get("samples", 0) - first + 1)
+            if isinstance(batch, list) and len(batch) == expected:
+                preview.ingest(state, first, batch)
         done = state.get("laps") or []
         if armed and state.get("cuts"):
             armed = False
@@ -315,7 +339,7 @@ def wait_for_laps(client, laps, timeout, human=False):
             raise McpError("no launch in realistic mode. Check ignition and gear, or use a Sunburst RS DCT")
         if time.monotonic() > deadline:
             raise McpError(f"timed out after {timeout:g} s with {shown} of {laps} laps done")
-        time.sleep(POLL_SECONDS)
+        time.sleep(LIVE_POLL_SECONDS if preview else POLL_SECONDS)
 
 
 def prepare_lap(lap, check):
@@ -355,6 +379,20 @@ def run(args):
         points = smooth_seam(points)
     scales = seam_radius_scales(points, args.seam_radius_scale) if args.seam_radius_scale else None
     route = install(client, points, scales)
+    session = nullcontext() if getattr(args, "no_live", False) else Session(
+        "ai", check=check, gate=script_gate(points), target=target_line(points), total=args.laps)
+    with session as preview:
+        drive(args, client, check, points, route, scales, lap, lap_name, preview)
+
+
+def script_gate(points):
+    gate = dict(zip("xyz", target_line(points[:1])[0]))
+    if "dir" in points[0] and "up" in points[0]:
+        gate["dir"] = points[0]["dir"]
+    return gate
+
+
+def drive(args, client, check, points, route, scales, lap, lap_name, preview):
     line = "the recorded line with a smoothed seam" if args.smooth_seam else "the recorded line"
     if scales:
         line += f", peak seam radius {args.seam_radius_scale:g}x over {SEAM_RADIUS_LENGTH:g} m each side"
@@ -368,7 +406,7 @@ def run(args):
         raise McpError(f"could not start the AI: {answer}")
 
     try:
-        state = wait_for_laps(client, args.laps, args.timeout)
+        state = wait_for_laps(client, args.laps, args.timeout, preview=preview)
     finally:
         # The AI is on one extra lap when the last timed lap ends (or the run failed): brake the car.
         try:
@@ -406,6 +444,8 @@ def run(args):
     trace = telemetry.read_trace(client, state)
     if not trace or any(p.get("gearbox") != "realistic" for p in trace):
         raise McpError("missing samples or unverified realistic gearbox")
+    if preview:
+        preview.ingest(state, 1, trace)
     directory = args.dir / run_id
     directory.mkdir()
     result["target"] = f"{run_id}/target.json"
@@ -415,6 +455,8 @@ def run(args):
     for data in telemetry.split_laps(trace, state, check, "ai", run_id, lap_name, points[0]):
         name = f"lap_{data['lap']:03}.json"
         telemetry.write_json(directory / name, data)
+        if preview:
+            preview.saved(directory / name, data["lap"])
         result["telemetry"].append(f"{run_id}/{name}")
     telemetry.write_json(file, result)
     print(f"\nRolling lap {format_time(laps[-1])}   top {result['top_speed_kmh']:.0f} km/h   "
@@ -442,6 +484,7 @@ def seam_radius_value(text):
 
 def main():
     parser = argparse.ArgumentParser(description="Time the BeamNG AI on a recorded circuit through MCP.")
+    parser.add_argument("--no-live", action="store_true", help="disable the dashboard preview")
     parser.add_argument("--lap", type=Path, help="recorded lap to drive (default: fastest in laps/)")
     parser.add_argument("--smooth-seam", action="store_true",
                         help=f"smooth the last {SEAM_LENGTH:g} m into the first segment on a finish straight")
