@@ -1,0 +1,166 @@
+"use strict";
+
+// The distance transform, retained sample and camera belong to the speed chart and map.
+let driverView = false, plottedLap;
+const plots = [
+  {id:"pedals", legend:"pedalSeries", series:[
+    {key:"throttle", name:"Throttle", color:"#61dec1"},
+    {key:"brake", name:"Brake", color:"#ff7977"},
+    {key:"clutch", name:"Clutch", color:"#82baff"},
+    {key:"parkingbrake", name:"Handbrake", color:"#f8ce72", off:true}
+  ]},
+  {id:"steering", legend:"steeringSeries", series:[
+    {key:"steeringInput", name:"Driver input", color:"#8fceff"},
+    {key:"steeringApplied", name:"Applied", color:"#61dec1", off:true},
+    {key:"steeringDeg", name:"Wheel", color:"#c8a7ff", off:true}
+  ]},
+  {id:"forces", legend:"forceSeries", series:[
+    {key:"gLong", name:"Longitudinal", color:"#61dec1"},
+    {key:"gLat", name:"Lateral", color:"#c8a7ff"},
+    {key:"gVert", name:"Vertical", color:"#f8ce72"}
+  ]}
+];
+
+function setDriverView(on) {
+  driverView=on;
+  document.body.classList.toggle("withSignals",on);
+  $("gearBox").hidden=!on && !liveMode;
+  $("chart").tabIndex=on ? 0 : -1;
+}
+
+function stepSample(event) {
+  if (!driverView || !["ArrowLeft","ArrowRight"].includes(event.key)) return;
+  event.preventDefault();
+  const points=laps[focus].points;
+  index=Math.max(0, Math.min(points.length-1,index+(event.key==="ArrowLeft" ? -1 : 1)));
+  reveal(points[index]);
+  highlight();
+}
+
+function updateSignals() {
+  drawSignals();
+  highlight();
+}
+
+$("chart").onkeydown=stepSample;
+$("pedalMode").onchange=updateSignals;
+for (const plot of plots) {
+  const canvas=$(plot.id);
+  canvas.tabIndex=0;
+  canvas.onkeydown=stepSample;
+  canvas.onpointermove=canvas.onpointerdown=e=>inspect(e,true,true);
+  for (const s of plot.series) {
+    const label=element("label");
+    label.style.setProperty("--series",s.color);
+    s.toggle=element("input");
+    s.toggle.type=plot.id==="steering" ? "radio" : "checkbox";
+    s.toggle.name=plot.id;
+    s.toggle.checked=!s.off;
+    s.toggle.onchange=updateSignals;
+    s.value=element("output");
+    s.value.id=s.key+"Reading";
+    label.append(s.toggle,document.createTextNode(s.name),s.value);
+    $(plot.legend).append(label);
+  }
+}
+
+function signalText(field,value) {
+  if (!Number.isFinite(value)) return "—";
+  if (field.startsWith("g")) return (Math.abs(value)<.005 ? 0 : value).toFixed(2)+" g";
+  if (field.startsWith("steering")) {
+    const angle=field==="steeringDeg";
+    const n=(Math.abs(value)*(angle ? 1 : 100)).toFixed(1);
+    return n+(angle ? "°" : "%")+(Number(n)===0 ? "" : value<0 ? " L" : " R");
+  }
+  return Math.round(value*100)+"%";
+}
+
+function drawSignals() {
+  plottedLap=laps[focus];
+  for (const plot of plots) {
+    const steering=plot.id==="steering", pedals=plot.id==="pedals";
+    for (const s of plot.series) {
+      s.field=s.key+(pedals ? $("pedalMode").value : "");
+      s.toggle.disabled=!plottedLap.points.some(p=>Number.isFinite(p[s.field]));
+    }
+    if (steering && !plot.series.some(s=>s.toggle.checked && !s.toggle.disabled)) {
+      const available=plot.series.find(s=>!s.toggle.disabled);
+      if (available) available.toggle.checked=true;
+    }
+    const visible=plot.series.filter(s=>s.toggle.checked && !s.toggle.disabled);
+    const angle=steering && visible[0]?.key==="steeringDeg";
+    let max=1;
+    if (!pedals) {
+      const step=angle ? 30 : steering ? .25 : .5;
+      max=step;
+      for (const s of visible) for (const p of plottedLap.points) {
+        if (Number.isFinite(p[s.field])) max=Math.max(max,Math.abs(p[s.field]));
+      }
+      max=Math.ceil(max/step)*step;
+    }
+
+    plot.base=buffer($(plot.id));
+    const {c,h}=plot.base, {x,width}=chartArea;
+    const top=12, height=h-36, min=pedals ? 0 : -max;
+    plot.y=v=>top+height*(max-v)/(max-min);
+    distanceGrid(c,top,height);
+    c.textAlign="right";
+    for (const v of [max,(max+min)/2,min]) {
+      const y=plot.y(v);
+      line(c,[x,y],[x+width,y],v===0 ? "#64717f" : "#2b323b");
+      const side=steering && v!==0 ? (v<0 ? "L " : "R ") : "";
+      const label=angle ? Math.abs(v)+"°" : plot.id==="forces" ? v+" g" : Math.round(Math.abs(v)*100)+"%";
+      c.fillText(side+label,x-8,y+4, x-10);
+    }
+    if (!visible.length) {
+      c.textAlign="center";
+      c.fillText(plot.series.every(s=>s.toggle.disabled) ? "Signals unavailable" : "Select a series",
+        x+width/2,top+height*.35);
+    }
+    for (const s of visible) drawSignal(c,plot,s,plottedLap);
+  }
+}
+
+function drawSignal(c,plot,s,lap) {
+  let prev=null, prevX;
+  c.beginPath();
+  for (const p of lap.points) {
+    const x=distanceX(p), v=p[s.field];
+    if (x==null || !Number.isFinite(v)) {
+      prev=null;
+      continue;
+    }
+    const y=plot.y(v);
+    if (!prev || p.t-prev.t>lap.maxGap || Math.abs(x-prevX)>chartArea.width/2) c.moveTo(x,y);
+    else c.lineTo(x,y);
+    prev=p;
+    prevX=x;
+  }
+  c.strokeStyle=s.color;
+  c.lineWidth=1.6;
+  c.stroke();
+}
+
+function highlightSignals(p) {
+  if (plottedLap!==laps[focus]) drawSignals();
+  const x=distanceX(p);
+  for (const plot of plots) {
+    const c=restore($(plot.id),plot.base);
+    if (x!=null) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
+    for (const s of plot.series) {
+      const value=p[s.field];
+      s.value.textContent=s.toggle.disabled ? "Unavailable" : signalText(s.field,value);
+      if (x==null || !s.toggle.checked || !Number.isFinite(value)) continue;
+      circle(c,x,plot.y(value),4,"#fff");
+      circle(c,x,plot.y(value),2.6,s.color);
+    }
+  }
+  $("speedReading").textContent=letters[focus]+" · "+p.v.toFixed(1)+" km/h · "+
+    (x==null ? "—" : getX(p).toFixed(1)+" m");
+  $("rpm").textContent=Number.isFinite(p.rpm) ? Math.round(p.rpm) : "—";
+  $("yaw").textContent=Number.isFinite(p.yawRate) ? p.yawRate.toFixed(2)+" rad/s" : "—";
+  for (const [id,value] of [["abs",p.absActive],["tc",p.tcsActive]]) {
+    $(id).textContent=value===1 ? "Active" : value===0 ? "Inactive" : "Unavailable";
+    $(id).classList.toggle("intervening",value===1);
+  }
+}

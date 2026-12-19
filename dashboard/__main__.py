@@ -15,6 +15,7 @@ from .track import DEFAULT_MOD, load_track
 PORT = 8765  # local HTTP port
 STATIC = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
           "/app.js": ("app.js", "text/javascript"), "/live.js": ("live.js", "text/javascript"),
+          "/signals.js": ("signals.js", "text/javascript"),
           "/leaderboard.js": ("leaderboard.js", "text/javascript")}
 
 

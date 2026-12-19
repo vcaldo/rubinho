@@ -89,6 +89,45 @@ An illustrative sample with one wheel shown follows. Missing material names and 
 
 `FL`, `FR`, `RL`, `RR` are the vehicle's named front/rear, left/right wheels. Wheel XYZ is the midpoint between axle nodes `node1` and `node2` plus `obj:getPosition()` in the z-up world. This is a hub, not the tyre contact patch. Position, 3D velocity magnitude, axle nodes, tyre widths, gear, controller mode, `downForceRaw` and both `contactMaterialID` values come from the same vehicle VM call. The game reports recent physical material IDs per wheel. The recorder resolves the non-rubber side through `particles.getMaterialsParticlesTable()` when one side is rubber (4), a tyre is present, the wheel is intact and the reported load is positive. Two different surfaces under one tyre cannot be reconstructed. Short touches between samples can be missed.
 
+## Driver inputs and G-forces
+
+New human recordings from `record_telemetry.py` include the following optional fields in each `path` sample. The vehicle VM reads them in the same call as position, speed, gear and wheel contacts. They share the original GE simulation timestamp and the existing lap cuts. The recorder applies no additional filtering, resampling or time correction. A zero is a reading. Missing and non-finite readings are omitted.
+
+The sources below are relative to the installed BeamNG.drive 0.41.0.0.332972 `lua/vehicle/` directory.
+
+| JSON fields | Units and source |
+| --- | --- |
+| `throttleInput`, `brakeInput`, `clutchInput`, `parkingbrakeInput` | 0 released to 1 fully pressed. `input.lua` stores the latest accepted event in `input.state[name].val` before keyboard or pad smoothing. The handbrake can be digital. |
+| `throttle`, `brake`, `clutch`, `parkingbrake` | 0–1 controller outputs from `electrics.values`. `controller/vehicleController/vehicleController.lua` publishes throttle, brake and 1 minus clutch ratio (1 disengaged). `electrics.lua` publishes the processed parking brake. Measuring wheel torque or hydraulic pressure would require separate sensors. |
+| `steeringInput`, `steeringApplied` | −1 full left, 0 centred, +1 full right. The first is the event value from `input.state.steering.val`. The second is `electrics.values.steering_input` after input filtering, steering assistance and limits. Normalized controls are clamped to their ranges. |
+| `steeringDeg` | Degrees of simulated steering wheel travel, positive right. `hydros.lua` uses steering hydro state and the vehicle's steering lock. The recorder negates `electrics.values.steering` to match input direction and requires a steering hydro. This is separate from the front tyres' steer angles. |
+| `rpm`, `gear` | Engine revolutions per minute and gear index from `electrics.values.rpm` and `gearIndex` in the vehicle controller. Neutral is 0. |
+| `gLong`, `gLat`, `gVert` | Vehicle axes in standard g. Positive forward, right and up respectively. See below for gravity and filtering. |
+| `yawRate` | rad/s, positive right. Third return of `obj:getRollPitchYawAngularVelocity()`, also used by `controller/drivingDynamics/sensors/sensorHub.lua`. |
+| `wheels.<name>.wheelSpeed` | Signed circumferential speed in m/s, positive forward. `wheels.lua` uses wheel angular speed, wheel direction and radius. Slip can make this differ from vehicle speed. |
+| `absActive`, `tcsActive` | 1 intervening, 0 inactive. The recorder uses the activity values in `electrics.values` from `wheels.lua` and `controller/esc.lua` or `controller/drivingDynamics/supervisors/tractionControl.lua`. The latter smooths the activity flag. A missing flag or an explicitly absent system (`hasABS` or `hasTCS` false) leaves the field out. |
+
+`sensors.lua` reads `sensorX`, `sensorY` and `sensorZnonInertial` in m/s² and applies BeamNG's `newTemporalSmoothingNonLinear(7)` once per graphics update. The recorder uses **−gy2, −gx2, −gz2** divided by **9.80665 m/s²**. The first two channels exclude gravity. The third retains the vertical load including gravity. With Earth gravity and a settled car on level ground, expect approximately **(0, 0, +1) g**. Pitch, banking, bumps and sensor smoothing can affect the readings. The filters can lag a command even when samples share a timestamp.
+
+The event value represents the input accepted by the game. A binding, a toggle or an automatic parking brake can already affect that value. For human measurements, drive the car yourself and leave the AI off.
+
+### Inspect a recording
+
+In **Recordings → Library**, open the lap and move across the map or any of the four plots. Click a plot and press **←** or **→** to advance one saved sample at a time. The shared cursor uses driven metres for one lap and reference metres for an aligned comparison. The additional plots follow the focused lap A or B. **Sample** shows its own driven distance, time, speed, rpm, gear, ABS, traction control, yaw and wheel speeds.
+
+- Use the pedal checkboxes to overlay throttle and brake, then add clutch or handbrake. Switch **Driver input** to **Applied** to inspect assistance. Both views use percent.
+- Select driver steering, applied steering or wheel angle. The centred scale shows right above zero and left below. The readouts show all available values.
+- Select longitudinal, lateral and vertical G-forces independently. The centre line is zero. Positive longitudinal values indicate acceleration, negative values braking or deceleration.
+- Missing values show a dash at the cursor. An entirely absent series says **Unavailable**. Lines break at missing values, simulation gaps longer than 0.15 s and the reference seam. The detail endpoint `GET /api/lap` keeps these fields in their saved units. Only vehicle speed `v` is converted to km/h.
+
+### Checks on this installation
+
+In single player on Gheo Interlagos, isolated direct input events on the stationary rally Sunburst produced 61% brake, 100% clutch, 33% throttle, handbrake released and applied, and −32% / +32% steering with −86.4° / +86.4° wheel travel. At rest the three readings settled near 0, 0 and +1 g. The rally car reported no ABS or traction control. On a separate Sunburst RS DCT, both flags were 0 at rest. Hard braking on asphalt triggered ABS and accelerating on grass triggered traction control.
+
+An **AI-driven validation lap** used the existing path driver and a separate temporary output directory for the human recorder. It covered 4,277.95 m in 143.1765 s with 4,293 samples. Matching the signs against changes in speed and the direction of successive XY segments gave median longitudinal readings of +0.30 g accelerating and −0.90 g braking. Median lateral readings were −0.64 g turning left and +0.81 g turning right.
+
+Recordings showed 69% brake and −0.51 g at 194.8 m. At 297.8 m it showed fourth gear and −0.91 g lateral. At 299.1 m the gearbox passed through neutral at 3,620 rpm with 100% applied clutch and zero clutch input. Third gear followed at 303.7 m in the file. This exercise checked the recorder and dashboard with scripted input. A complete lap with physical driver inputs remains a separate check.
+
 ## Measurement changes and baseline
 
 The Game Engine extension tags each vehicle request with accumulated `dtSim` before queueing it. Delayed replies keep that timestamp. There can be frame-level latency between the GE clock and vehicle VM evaluation. The analysis does not claim sub-frame timing accuracy. The target storage rate is 50 Hz, limited by simulation frames. Every crossing is retained. The validation laps ranged from roughly 30 to 50 samples/s.

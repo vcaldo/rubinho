@@ -114,6 +114,7 @@ async function select(ids) {
   } catch(e) { if (version === revision) message(e.message); }
 }
 function showRecording() {
+  setDriverView(!!recordingView?.laps.some(l => l.driverTelemetry));
   if (!recordingView) {
     laps = [];
     camera = null;
@@ -192,8 +193,9 @@ function sample(p) {
     const w = p?.wheels[name] || {};
     const blank = !p || (liveMode && !lap.wheels);
     const row = element("tr"), limit = w.limit || "unknown";
-    row.append(element("td","",name),
-      element("td",!w.surface ? "unknown" : w.surface === "RUMBLE_STRIP" ? "kerb" : "",blank ? "—" : surface(w.surface)),
+    row.append(element("td","",name));
+    if (driverView) row.append(element("td","",w.wheelSpeed?.toFixed(1) ?? "—"));
+    row.append(element("td",!w.surface ? "unknown" : w.surface === "RUMBLE_STRIP" ? "kerb" : "",blank ? "—" : surface(w.surface)),
       element("td",limit,blank ? "—" : limit[0].toUpperCase()+limit.slice(1)));
     $("wheels").append(row);
   }
@@ -209,11 +211,12 @@ function sample(p) {
   $("trackName").textContent = lap.level.toLowerCase() === "gheo_interlagos" ? "Gheo Interlagos" : lap.level;
   $("trackMeta").textContent = (!track.road.length ? "Reference map missing" : !track.length ?
       "Road guide only · uncalibrated" : lap.clock === "wall" ? "MotionSim · wall time" :
-      lap.vehicle + " · " + car + (p.gearbox ? " · "+p.gearbox : "") + (!liveMode && p.gear ? " · G"+p.gear : ""));
+      lap.vehicle + " · " + car + (p.gearbox ? " · "+p.gearbox : "") + (!liveMode && !driverView && p.gear ? " · G"+p.gear : ""));
   for (const l of laps) for (const e of l.events) {
     e.row.classList.toggle("current",l===lap && e.index<=index && index<e.end);
   }
   let note = "Move across either view to inspect a sample.";
+  if (driverView) note = "Move across any chart or the map. Use ← and → on a chart to step through samples.";
   if (liveMode) note = watch.follow ? "Select a point on the map or chart to inspect it." :
     "Inspecting " + liveClock(p.t) + " · Select Follow live to return to the latest sample.";
   if (laps.length === 2) {
@@ -327,6 +330,7 @@ function drawLap(c,lap,i,coords,chart=false,first=0) {
   for (let j=first;j<lap.points.length;j++) {
     const p = lap.points[j];
     const next = coords(p);
+    if (chart && lap.driverTelemetry && j && p.t-lap.points[j-1].t>lap.maxGap) prev=null;
     if (prev && next && (!chart || Math.abs(next[0]-prev[0]) < chartArea.width/2)) {
       const len = Math.hypot(next[0]-prev[0],next[1]-prev[1]);
       if (len < .45) continue;
@@ -395,9 +399,13 @@ function drawMap() {
   c.fillText("N →",w-43,22);
 }
 function getX(p) { return aligned ? p.s : p.d; }
+function distanceX(p) {
+  const d=getX(p);
+  return d == null ? null : chartArea.x+d/distanceMax*chartArea.width;
+}
 function chartPoint(p) {
-  const {x,y,width,height} = chartArea;
-  return getX(p) == null ? null : [x+getX(p)/distanceMax*width,y+height*(1-p.v/maxSpeed)];
+  const x=distanceX(p);
+  return x == null ? null : [x,chartArea.y+chartArea.height*(1-p.v/maxSpeed)];
 }
 function plotSpeed(lap,i,first=0) {
   const {c}=chartBase, {x,y,width,height}=chartArea;
@@ -406,7 +414,15 @@ function plotSpeed(lap,i,first=0) {
     grad.addColorStop(0,"#ff764c45"); grad.addColorStop(1,"#ff764c02");
     const start=Math.max(0,first-1);
     c.fillStyle=grad; c.beginPath(); c.moveTo(chartPoint(lap.points[start])[0],y+height);
-    for (let j=start;j<lap.points.length;j++) c.lineTo(...chartPoint(lap.points[j]));
+    for (let j=start;j<lap.points.length;j++) {
+      const p=lap.points[j];
+      if (lap.driverTelemetry && j && p.t-lap.points[j-1].t>lap.maxGap) {
+        c.lineTo(distanceX(lap.points[j-1]),y+height);
+        c.closePath();
+        c.moveTo(distanceX(p),y+height);
+      }
+      c.lineTo(...chartPoint(p));
+    }
     c.lineTo(liveMode ? chartPoint(lap.points.at(-1))[0] : x+width,y+height);
     c.closePath(); c.fill();
   }
@@ -415,7 +431,8 @@ function plotSpeed(lap,i,first=0) {
 function drawChart() {
   chartBase = buffer($("chart"));
   const {c,w,h} = chartBase;
-  chartArea = {x:44,y:14,width:w-67,height:h-40};
+  const left=driverView ? 55 : 44;
+  chartArea = {x:left,y:14,width:w-left-23,height:h-40};
   const {x,y,width,height} = chartArea;
   c.fillStyle="#a1adbb"; c.textAlign="right";
   for (let i=0;i<=4;i++) {
@@ -423,14 +440,19 @@ function drawChart() {
     line(c,[x,yp],[x+width,yp],"#2b323b");
     c.fillText(maxSpeed*(1-i/4),x-9,yp+4);
   }
-  c.textAlign="center";
+  distanceGrid(c,y,height);
+  laps.forEach((lap,i)=>plotSpeed(lap,i));
+  if (driverView) drawSignals();
+}
+function distanceGrid(c,y,height) {
+  const {x,width}=chartArea;
+  c.fillStyle="#a1adbb"; c.textAlign="center";
   const step = width>620 ? 500 : 1000;
   for (let d=0;d<=distanceMax;d+=step) {
     const xp=x+d/distanceMax*width;
     line(c,[xp,y],[xp,y+height],"#252b33");
     c.fillText(d,xp,y+height+17);
   }
-  laps.forEach((lap,i)=>plotSpeed(lap,i));
 }
 function highlight() {
   if (!laps.length) return;
@@ -461,6 +483,7 @@ function highlight() {
     line(c,[q[0],chartArea.y],[q[0],chartArea.y+chartArea.height],"#ffffffaa");
     circle(c,...q,5,"#fff"); circle(c,...q,3,colors[focus]);
   }
+  if (driverView) highlightSignals(p);
   sample(p);
 }
 function redraw() {
@@ -484,7 +507,7 @@ function reveal(p) {
     camera.x=p.x; camera.y=p.y; drawMap();
   }
 }
-function inspect(event,chart) {
+function inspect(event,chart,signals=false) {
   if (!laps.length) return;
   const x=event.offsetX, y=event.offsetY;
   if (dragging && !chart) {
@@ -494,11 +517,14 @@ function inspect(event,chart) {
   }
   if (!laps[focus].points.length) return;
   let best=Infinity, pick=focus, ix=index;
+  // On the shared distance axis, use speed only to distinguish overlapping laps.
+  const yWeight = !chart ? 1 : !signals && (liveMode || laps.length>1) ? .002 : 0;
   laps.forEach((lap,i)=>{
+    if (signals && i!==focus) return;
     lap.points.forEach((p,j)=>{
       const q=chart ? chartPoint(p) : project(p.x,p.y);
       if (!q) return;
-      const d=(q[0]-x)**2+(q[1]-y)**2*(chart ? .002 : 1);
+      const d=(q[0]-x)**2+(q[1]-y)**2*yWeight;
       if (d<best) { best=d; pick=i; ix=j; }
     });
   });

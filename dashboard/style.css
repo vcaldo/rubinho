@@ -169,6 +169,59 @@ nav [aria-pressed=true] { color:white; background:#28303a; border-color:#373e47 
 .alert #status,.alert #badge,.alert #liveHeader { color:#ffd16b }
 .alert #liveHeader i { background:#ffd16b }
 .alert #badge { background:#3a3124 }
+body:not(.withSignals) .driver { display:none }
+.signalHeading,.series,.assists { display:flex; align-items:center; flex-wrap:wrap }
+.signalHeading { padding:9px 16px 3px; border-top:1px solid var(--line); gap:6px 12px }
+.signalHeading select { padding:3px; margin:0; font-size:12px }
+.series { margin-left:auto; gap:5px 15px; font-size:12px }
+.series label { white-space:nowrap; cursor:pointer }
+.series input { accent-color:var(--series) }
+.series output { display:inline-block; min-width:5ch; margin-left:5px; font-weight:600; color:var(--series) }
+#steeringSeries output,#forceSeries output { min-width:7.5ch }
+.series label:has(input:not(:checked)),.series input:not(:checked) ~ output { color:var(--muted) }
+.series label:has(input:disabled),.series input:disabled ~ output { color:#929eac; cursor:default }
+.withSignals .speed .heading { flex-wrap:wrap }
+#speedReading { font-size:13px; font-weight:600; color:var(--orange) }
+.withSignals .speed canvas:focus-visible { outline:1px solid var(--blue); outline-offset:-2px }
+.withSignals .metrics,.assists { justify-content:space-between; gap:4px; flex-wrap:wrap }
+.withSignals .metrics strong { font-size:20px }
+.assists { padding:0 16px 10px; font-size:11.5px; color:var(--muted) }
+.assists b { font-weight:500; color:#e4e9ef }
+.assists .intervening { color:#ffd16b }
+.withSignals .detail th:first-child { width:14% }
+.withSignals .detail th:nth-child(2) { width:20% }
+.withSignals .detail td,.withSignals .detail th { padding-block:4px }
+.withSignals .detail .heading { padding-block:9px 6px }
+.withSignals #mapHint { display:none }
+.withSignals .layers { gap:8px 14px; padding:8px 14px }
+.withSignals #key { padding:2px 6px }
+@media (min-width:1051px) {
+  .withSignals:not(.ranking) main {
+    grid-template-columns:clamp(182px,15vw,244px) clamp(324px,28vw,510px) minmax(0,1fr);
+    grid-template-rows:minmax(295px,1fr) clamp(392px,46vh,510px);
+    gap:10px; padding:12px;
+  }
+  .withSignals .track,.withSignals .detail { grid-column:2 }
+  .withSignals .speed { grid-column:3; grid-row:1/3 }
+}
+@media (max-width:1050px) {
+  .withSignals:not(.ranking) main {
+    grid-template-columns:minmax(0,1fr) 325px;
+    grid-template-rows:auto 430px 795px;
+    height:auto;
+  }
+  .withSignals .library,.withSignals .speed { grid-column:1/3; grid-row:auto }
+  .withSignals #list { display:flex; gap:10px; overflow:auto }
+  .withSignals .lap { flex:0 0 197px }
+  .withSignals .group { display:none }
+}
+@media (max-width:680px) {
+  .withSignals .track { height:355px }
+  .withSignals .detail { height:430px; order:1 }
+  .withSignals .speed { height:965px }
+  .signalHeading { padding-inline:12px }
+  .series { width:100%; margin:0; gap:6px 13px }
+}
 @media (max-width:1180px) {
   main { grid-template-columns:212px minmax(0,1fr) 280px; gap:9px; padding:10px }
   #mapHint { display:none }

@@ -429,6 +429,9 @@ local SAMPLE = [[
   local gearbox = powertrain.getDevice('gearbox')
   local p, d, u = obj:getPosition(), obj:getDirectionVector(), obj:getDirectionVectorUp()
   local function xyz(a) return {x = a.x, y = a.y, z = a.z} end
+  local function finite(n)
+    if type(n) == 'number' and n > -math.huge and n < math.huge then return n end
+  end
   local frame = xyz(p)
   frame.v = obj:getVelocity():length()
   frame.dir, frame.up = xyz(d), xyz(u)
@@ -444,6 +447,45 @@ local SAMPLE = [[
     else
       frame.failure = 'missing launch controller'
     end
+  else
+    -- input.state precedes device filtering and assists. Keep the controller outputs separate.
+    local e = electrics.values
+    local state = input.state or {}
+    local function axis(n, low)
+      if finite(n) then return math.max(low, math.min(1, n)) end
+    end
+    for _, name in ipairs({'throttle', 'brake', 'clutch', 'parkingbrake', 'steering'}) do
+      local low = name == 'steering' and -1 or 0
+      frame[name .. 'Input'] = axis(state[name] and state[name].val, low)
+      if name ~= 'steering' then frame[name] = axis(e[name], low) end
+    end
+    frame.steeringApplied = axis(e.steering_input, -1)
+    -- Electrics also initializes steering to zero on vehicles without a steering hydro.
+    for _, h in pairs(hydros and hydros.hydros or {}) do
+      if h.inputSource == 'steering_input' and finite(e.steering) then
+        frame.steeringDeg = -e.steering -- match the input sign, positive right
+        break
+      end
+    end
+    frame.rpm, frame.gear = finite(e.rpm), finite(e.gearIndex)
+    local function active(has, value)
+      if has == false or has == 0 then return end
+      if value == true or value == 1 then return 1 end
+      if value == false or value == 0 then return 0 end
+    end
+    frame.absActive = active(e.hasABS, e.absActive)
+    frame.tcsActive = active(e.hasTCS, e.tcsActive)
+    if obj.getRollPitchYawAngularVelocity then
+      local _, _, yaw = obj:getRollPitchYawAngularVelocity()
+      frame.yawRate = finite(yaw)
+    end
+    -- BeamNG's smoothed vehicle axes in m/s². Z includes gravity.
+    local function g(n)
+      if finite(n) then return -n / 9.80665 end
+    end
+    if sensors then
+      frame.gLong, frame.gLat, frame.gVert = g(sensors.gy2), g(sensors.gx2), g(sensors.gz2)
+    end
   end
   frame.gearbox = controller and controller.gearboxBehavior
   frame.wheels = {}
@@ -455,6 +497,7 @@ local SAMPLE = [[
     local a, b = w.contactMaterialID1, w.contactMaterialID2
     wheel.ids = {a, b}
     wheel.load = w.downForceRaw
+    if placed == nil then wheel.wheelSpeed = finite(w.wheelSpeed) end
     if a == 4 then a, b = b, a end
     if b == 4 and w.hasTire and not w.isBroken and wheel.load > 0 and materials[a] then
       wheel.surface = materials[a].name

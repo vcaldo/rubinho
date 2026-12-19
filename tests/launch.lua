@@ -331,3 +331,37 @@ pass(114, -1, 0)
 pass(115, 1, 0)
 assert(lab.state().status == 'finished' and lab.state().laps[1] == 110)
 lab.stop()
+
+-- Use the actual queued vehicle sampler for human frames, including a delayed crossing.
+function mt.__add(a, b) return vec3(a.x+b.x, a.y+b.y, a.z+b.z) end
+local side = -1
+function obj:getPosition() return vec3(x, y-side, 137) end
+function obj:getNodePosition() return vec3(0, 0, 0) end
+function obj:getRollPitchYawAngularVelocity() return 0, 0, -.2 end
+wheels.wheels = {{name='FL', wheelSpeed=0}}
+input.state = {throttle={val=0}, brake={val=.6}, steering={val=-.3}, parkingbrake={val=1}}
+hydros = {hydros={{inputSource='steering_input'}}}
+sensors = {gx2=9.80665, gy2=-4.903325, gz2=-9.80665}
+e.gearIndex, e.rpm, e.clutch, e.brake, e.throttle = 0, 0, 1, .4, .1
+e.steering, e.steering_input, e.absActive, e.tcsActive = 45, -.2, false, true
+assert(lab.arm(1) == 'ok')
+sample(.02)
+side = 1
+lab.onUpdate(1, .02)
+lab.onUpdate(1, .02)
+drain()
+local p = lab.readTrace(1, 1)[1]
+assert(p.t == .04 and p.wheels.FL.wheelSpeed == 0 and p.rpm == 0 and p.gear == 0)
+assert(p.throttleInput == 0 and p.throttle == .1 and p.brakeInput == .6 and p.brake == .4)
+assert(p.clutchInput == nil and p.clutch == 1 and p.parkingbrakeInput == 1)
+assert(p.steeringInput == -.3 and p.steeringApplied == -.2 and p.steeringDeg == -45)
+assert(p.gLong == .5 and p.gLat == -1 and p.gVert == 1 and p.yawRate == -.2)
+assert(p.absActive == 0 and p.tcsActive == 1)
+sensors.gx2, sensors.gy2, sensors.gz2 = -9.80665, 9.80665, 0/0
+e.hasABS, e.tcsActive, e.rpm = 0, nil, math.huge
+hydros, input.state.steering.val, wheels.wheels[1].wheelSpeed = nil, -math.huge, 0/0
+sample(.04)
+assert(lastSample.gLong == -1 and lastSample.gLat == 1 and lastSample.gVert == nil)
+assert(not lastSample.steeringDeg and not lastSample.steeringInput and not lastSample.rpm)
+assert(not lastSample.absActive and not lastSample.tcsActive and not lastSample.wheels.FL.wheelSpeed)
+lab.stop()

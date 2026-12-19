@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/style.css">
   <script defer src="/leaderboard.js"></script>
   <script defer src="/app.js"></script>
+  <script defer src="/signals.js"></script>
   <script defer src="/live.js"></script>
 </head>
 <body>
@@ -117,9 +118,15 @@
         <div><strong id="speed">—</strong> km/h</div>
         <div><strong id="distance">—</strong> m</div>
         <div id="gearBox" hidden>Gear <strong id="gear">—</strong></div>
+        <div class="driver"><strong id="rpm">—</strong> rpm</div>
+      </div>
+      <div class="driver assists">
+        <span>ABS <b id="abs">—</b></span>
+        <span title="Traction control">TC <b id="tc">—</b></span>
+        <span>Yaw <b id="yaw">—</b></span>
       </div>
       <table>
-        <thead><tr><th>Tyre</th><th>Contact</th><th>Limit <small>est.</small></th></tr></thead>
+        <thead><tr><th>Tyre</th><th class="driver">m/s</th><th>Contact</th><th>Limit <small>est.</small></th></tr></thead>
         <tbody id="wheels"></tbody>
       </table>
       <div class="hint" id="accuracy"></div>
@@ -133,10 +140,30 @@
       <div id="events"></div>
     </aside>
     <section class="speed card">
-      <div class="heading"><h2>Speed <small>km/h</small></h2><span id="alignment"></span>
+      <div class="heading"><h2>Speed <small>km/h</small></h2>
+        <output class="driver" id="speedReading"></output><span id="alignment"></span>
         <button id="follow" hidden>Follow live</button>
       </div>
       <div class="graph"><canvas id="chart" aria-label="Speed by distance"></canvas></div>
+      <div class="driver signalHeading">
+        <h2>Pedals</h2>
+        <select id="pedalMode" aria-label="Pedal signals">
+          <option value="Input">Driver input</option>
+          <option value="">Applied</option>
+        </select>
+        <div class="series" id="pedalSeries"></div>
+      </div>
+      <div class="driver graph"><canvas id="pedals" aria-label="Pedals and handbrake by distance, in percent"></canvas></div>
+      <div class="driver signalHeading">
+        <h2>Steering</h2>
+        <div class="series" id="steeringSeries"></div>
+      </div>
+      <div class="driver graph"><canvas id="steering" aria-label="Steering by distance, positive right and negative left"></canvas></div>
+      <div class="driver signalHeading">
+        <h2>G-forces</h2>
+        <div class="series" id="forceSeries"></div>
+      </div>
+      <div class="driver graph"><canvas id="forces" aria-label="Longitudinal, lateral and vertical acceleration by distance, in g"></canvas></div>
       <div id="split"></div>
     </section>
   </main>

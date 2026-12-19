@@ -32,6 +32,7 @@ function switchTab(live) {
   $("targetName").textContent=live ? "AI target" : "AI target A";
   message();
   if (live) {
+    setDriverView(false);
     camera = watch.camera;
     index = watch.index || 0;
     showLive();

@@ -6,6 +6,22 @@ from pathlib import Path
 CHUNK = 250  # frames per MCP reply
 SCHEMA = "rubinho.telemetry/1"
 UNITS = {"position": "m", "width": "m", "v": "m/s", "t": "s", "load": "N"}
+PEDALS = ("throttle", "brake", "clutch", "parkingbrake")
+DRIVER_UNITS = {
+    **{name + suffix: "ratio" for name in PEDALS for suffix in ("", "Input")},
+    "steeringInput": "ratio", "steeringApplied": "ratio", "steeringDeg": "deg",
+    "gLong": "g", "gLat": "g", "gVert": "g", "rpm": "rpm", "yawRate": "rad/s",
+    "absActive": "0/1", "tcsActive": "0/1",
+}
+HUMAN_UNITS = {**UNITS, **DRIVER_UNITS, "wheelSpeed": "m/s"}
+
+
+def finite(value):
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def driver_signals(frame):
+    return {k: frame[k] for k in DRIVER_UNITS if finite(frame.get(k))}
 
 
 def distance(a, b):
@@ -31,13 +47,16 @@ def sample(frame, start, first):
         for key in ("dir", "up"):
             if key in frame:
                 point[key] = frame[key]
-    point["gear"] = frame.get("gear")
+    if finite(frame.get("gear")):
+        point["gear"] = frame["gear"]
     point["gearbox"] = frame.get("gearbox")
-    for key in ("phase", "selector", "ignition", "rpm", "engineRunning", "clutch", "throttle", "brake"):
+    for key in ("phase", "selector", "ignition", "engineRunning"):
         if key in frame:
             point[key] = frame[key]
+    point.update(driver_signals(frame))
     point["wheels"] = {
-        name: {k: round(v, 4) if isinstance(v, float) else v for k, v in wheel.items()}
+        name: {k: round(v, 4) if isinstance(v, float) else v for k, v in wheel.items()
+               if k != "wheelSpeed" or finite(v)}
         for name, wheel in (frame.get("wheels") or {}).items()
     }
     return point
@@ -63,7 +82,8 @@ def split_laps(trace, state, check, source, run_id, reference, gate):
             "schema": SCHEMA, "source": source, "run_id": run_id, "lap": number,
             "level": check["level"], "vehicle": check["vehicle"], "game": check.get("game"),
             "configuration": check.get("configuration"), "transmission": trace[a - 1].get("transmission"),
-            "clock": "simulation", "units": UNITS, "reference": reference,
+            "clock": "simulation", "units": HUMAN_UNITS if source == "human" else UNITS,
+            "reference": reference,
             "start": "standing" if standing else "rolling",
             "gate": {k: gate[k] for k in ("x", "y", "z", "dir") if k in gate},
             "info": {"time_s": round(duration, 7), "distance_m": round(length, 2),

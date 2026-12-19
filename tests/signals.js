@@ -1,0 +1,100 @@
+"use strict";
+
+// Feed the HTTP response into the actual canvas handlers. Keep the drawn coordinates
+// so the test can distinguish a moving cursor from a change to the text alone.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const lap = JSON.parse(fs.readFileSync(0,"utf8"));
+const nodes = {};
+function node() {
+  const ctx = {
+    scale(){}, resetTransform(){}, clearRect(){ this.markers=[]; }, drawImage(){},
+    beginPath(){ this.path=[]; }, moveTo(x,y){ this.path.push(["move",x,y]); },
+    lineTo(x,y){ this.path.push(["line",x,y]); }, stroke(){ this.strokePath=this.path; }, fillText(){},
+    arc(x,y){ this.markers.push([x,y]); }, fill(){}, markers:[]
+  };
+  return {
+    classList:{toggle(){}}, style:{setProperty(){}}, children:[],
+    set id(id){ nodes[id]=this; },
+    append(...items){ this.children.push(...items); },
+    replaceChildren(){ this.children=[]; },
+    getContext(){ return ctx; }, clientWidth:700, clientHeight:180
+  };
+}
+global.document = {
+  body:node(), createElement:node, createTextNode:text=>text,
+  getElementById:id=>nodes[id]
+};
+for (const [,id] of fs.readFileSync("dashboard/index.html","utf8").matchAll(/ id="(\w+)"/g)) nodes[id]=node();
+global.window = {devicePixelRatio:1};
+global.ResizeObserver = class { observe(){} };
+for (const name of ["leaderboard","app","signals"]) vm.runInThisContext(fs.readFileSync("dashboard/"+name+".js","utf8"));
+
+laps=[{...lap,level:"gheo_interlagos",vehicle:"test-car",wheels:true,events:[]}];
+track={length:0,road:[]};
+aligned=false;
+maxSpeed=100;
+distanceMax=lap.points.at(-1).d;
+camera={x:60,y:0,scale:1};
+mapBase=buffer($("map"));
+chartBase=buffer($("chart"));
+chartArea={x:44,width:633,y:14,height:140};
+$("pedalMode").value="Input";
+setDriverView(true);
+drawSignals();
+
+const charts=["chart","pedals","steering","forces"];
+for (const id of charts) {
+  for (const i of [0,1,2]) {
+    const p=lap.points[i], x=distanceX(p);
+    $(id).onpointermove({offsetX:x,offsetY:110});
+    assert.equal(index,i);
+    assert.deepEqual($("map").getContext().markers[0],project(p.x,p.y));
+    for (const name of charts) assert.equal($(name).getContext().strokePath[0][1],x);
+    assert.equal($("gear").textContent,p.gear);
+    assert.equal($("rpm").textContent,[5100,0,"—"][i]);
+    assert.equal($("abs").textContent,["Active","Inactive","Unavailable"][i]);
+    assert.equal($("tc").textContent,"Inactive");
+    assert.equal($("brakeReading").textContent,["30%","0%","—"][i]);
+    assert.equal($("steeringInputReading").textContent,["40.0% L","0.0%","—"][i]);
+    assert.equal($("gLongReading").textContent,["-0.70 g","0.00 g","—"][i]);
+  }
+}
+
+$("forces").onkeydown({key:"ArrowRight",preventDefault(){}});
+assert.equal(index,3);
+const [offsetX,offsetY]=project(lap.points[0].x,lap.points[0].y);
+$("map").onpointermove({offsetX,offsetY});
+assert.equal(index,0);
+assert.equal($("clutchReading").textContent,"0%");
+$("pedalMode").value="";
+$("pedalMode").onchange();
+assert.equal($("clutchReading").textContent,"100%");
+assert.equal($("steeringDegReading").textContent,"54.0° L");
+const steering=plots[1];
+steering.series[0].toggle.checked=false;
+steering.series[2].toggle.checked=true;
+steering.series[2].toggle.onchange();
+assert.ok(steering.y(-54)>steering.y(0));
+assert.ok(steering.y(54)<steering.y(0));
+assert.equal(signalText("steeringDeg",54),"54.0° R");
+
+// A missing channel and a time gap each require a new subpath.
+const forces=plots[2];
+drawSignal(forces.base.c,forces,forces.series[0],laps[0]);
+assert.deepEqual(forces.base.c.path.map(p=>p[0]),["move","line","move","move","line"]);
+for (const p of lap.points) delete p.gLat;
+forces.series[0].toggle.checked=false;
+forces.series[0].toggle.onchange();
+assert.equal($("gLatReading").textContent,"Unavailable");
+assert.equal(forces.series[1].toggle.disabled,true);
+assert.equal($("forces").getContext().markers.length,2);
+aligned=true;
+distanceMax=100;
+$("pedals").onpointerdown({offsetX:distanceX(lap.points[1]),offsetY:12});
+assert.equal(index,1);
+assert.equal($("chart").getContext().markers[0][0],distanceX(lap.points[1]));
+assert.equal($("forces").getContext().markers[0][0],distanceX(lap.points[1]));
+setDriverView(false);
+assert.equal($("gearBox").hidden,true);
