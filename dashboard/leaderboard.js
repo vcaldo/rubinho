@@ -1,6 +1,7 @@
 "use strict";
 
-let standings = [], totalRuns = 0;
+let standings = [], libraryRuns = [];
+const expandedBoard = new Set(), expandedLibrary = new Set();
 
 function recordedText(value) {
   const text = typeof value === "string" ? value.trim() : "";
@@ -8,9 +9,9 @@ function recordedText(value) {
 }
 
 function leaderboardRows(laps) {
-  // Keep the library in catalog order. Only round times when drawing the table.
-  return laps.filter(lap => Number.isFinite(lap.time_s) && lap.time_s > 0).map(lap => ({
-    lap,
+  // Keep the library in catalog order. Only round times for display.
+  return laps.filter(lap => Number.isFinite(lap.time_s) && lap.time_s > 0).map((lap,order) => ({
+    lap, order,
     vehicle: recordedText(lap.vehicle),
     source: lap.source === "ai" ? "AI" : lap.source === "human" ? "Human" : "Unknown",
     driver: recordedText(lap.driver_name || lap.driver),
@@ -28,23 +29,25 @@ function runKey({lap}) {
 
 function rankLaps(rows, filters) {
   const active = Object.entries(filters).filter(([,value]) => value);
-  const seen = new Set(), ranked = [];
+  const runs = new Map();
   // Rows are fastest first, so the first match wins even when filtering by start type.
   for (const row of rows) {
     if (!active.every(([key,value]) => row[key] === value)) continue;
-    const run = runKey(row);
-    if (seen.has(run)) continue;
-    seen.add(run);
-    ranked.push({...row, rank:ranked.length + 1});
+    const key = runKey(row), run = runs.get(key);
+    if (run) {
+      run.others.push(row);
+      run.order = Math.min(row.order,run.order);
+    } else {
+      runs.set(key,{...row, rank:runs.size + 1, others:[]});
+    }
   }
-  return ranked;
+  return [...runs.values()];
 }
 
 function loadLeaderboard(laps) {
   standings = leaderboardRows(laps);
-  totalRuns = new Set(standings.map(runKey)).size;
+  libraryRuns = rankLaps(standings,{}).sort((a,b)=>a.order-b.order);
   const named = standings.some(row => row.driver !== "Unknown");
-  $("driverColumn").hidden = !named;
   for (const select of $("filters").querySelectorAll("select")) {
     const key = select.name, previous = select.value;
     const values = new Set(standings.map(row => row[key]));
@@ -60,32 +63,84 @@ function loadLeaderboard(laps) {
   if (!$("leaderboard").hidden) renderLeaderboard();
 }
 
+function runCard(run, view) {
+  const ranked = view === "leaderboard";
+  const card = ranked ? element("li","rankCard") : element("div","lap");
+  const render = ranked ? rankedLap : libraryLap;
+  card.append(render(run,run));
+  if (!run.others.length) return card;
+
+  // Keep the two views independent, even when filters change the winning lap.
+  const expanded = ranked ? expandedBoard : expandedLibrary;
+  const key = runKey(run), count = run.others.length;
+  const label = count + " more lap" + (count === 1 ? "" : "s");
+  const button = element("button","lapToggle");
+  const panel = element("div","otherLaps");
+  panel.id = view + "Laps" + run.rank;
+  button.type = "button";
+  button.setAttribute("aria-controls",panel.id);
+  function display(open) {
+    if (open && !panel.children.length) {
+      for (const row of run.others) panel.append(render(row,run));
+    }
+    panel.hidden = !open;
+    button.setAttribute("aria-expanded",String(open));
+    button.textContent = open ? "Hide other laps" : label;
+    if (!ranked && !open) {
+      selection.forEach((id,i) => {
+        if (run.others.some(row => row.lap.id === id)) button.append(tag(i));
+      });
+    }
+  }
+  display(expanded.has(key));
+  button.onclick = () => {
+    if (panel.hidden) expanded.add(key);
+    else expanded.delete(key);
+    display(panel.hidden);
+  };
+  card.append(button,panel);
+  return card;
+}
+
+function lapGap(row, best) {
+  if (row.clock!==best.clock || row.clock==="Unknown") return "";
+  return "+"+(row.lap.time_s-best.lap.time_s).toFixed(3)+" s";
+}
+
+function rankedLap(row, run) {
+  const lap=row.lap, best=row===run;
+  const button=element("button","rankedLap");
+  button.title="Open in Library";
+  button.onclick=()=>{
+    showLeaderboard(false);
+    return select([lap.id]);
+  };
+  const time=element("span","rankTime",clock(lap.time_s));
+  const number=lap.lap ? "Lap "+lap.lap : "Lap";
+  time.append(element("small","",best ? "Best · "+number : number+"  "+lapGap(row,run)));
+  const car=element("span","",row.vehicle);
+  car.append(element("small","",row.source+(row.driver==="Unknown" ? "" : " · "+row.driver)));
+  const start=element("span","rankStart",row.start);
+  start.append(element("small","",row.clock+" time"));
+  button.append(element("span","rank",best ? "#"+run.rank : ""),time,car,start,
+    element("span","muted",recordingStamp(lap)));
+  return button;
+}
+
 function renderLeaderboard() {
   const filters = Object.fromEntries(new FormData($("filters")));
   const rows = rankLaps(standings,filters);
-  const count = rows.length;
+  const count = rows.length, totalRuns = libraryRuns.length;
   $("resultCount").textContent = (count === totalRuns ? "" : count + " of ") +
     totalRuns + (totalRuns === 1 ? " run" : " runs");
-  $("clockNote").hidden = !(rows.some(row => row.clock === "Wall") && rows.some(row => row.clock === "Simulation"));
+  const clocks=new Set(rows.flatMap(run=>[run,...run.others].map(row=>row.clock)));
+  $("clockNote").hidden = !(clocks.has("Wall") && clocks.has("Simulation"));
   $("noResults").hidden = count > 0;
   $("noResults").textContent = standings.length ? "No laps match these filters." : "No recordings found.";
 
   const body = $("results");
-  const columns = $("leaderboard").querySelectorAll("th[data-field]:not([hidden])");
   body.replaceChildren();
-  for (const row of rows) {
-    const lap = row.lap, tr = element("tr");
-    tr.append(element("td","",row.rank), element("td","",clock(lap.time_s)));
-    for (const column of columns) {
-      const value = row[column.dataset.field];
-      const cell = element("td",value === "Unknown" ? "unknown" : "",value);
-      cell.dataset.label = column.textContent;
-      tr.append(cell);
-    }
-    const stamp = recordingStamp(lap) + (lap.clock === "simulation" && lap.lap ? " · Lap " + lap.lap : "");
-    tr.append(element("td","muted",stamp));
-    body.append(tr);
-  }
+  for (const run of rows) body.append(runCard(run,"leaderboard"));
 }
 
 function showLeaderboard(open) {

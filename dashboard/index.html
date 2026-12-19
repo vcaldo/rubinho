@@ -39,7 +39,7 @@
       </nav>
       <div id="libraryView">
         <div id="list"></div>
-        <p class="hint" id="libraryHint">Select a lap to inspect it. Use <b>+ Compare</b> to overlay a second lap.</p>
+        <p class="hint" id="libraryHint">Each run shows its best lap. Expand a run to see other laps or use <b>+ Compare</b> to overlay a second lap.</p>
       </div>
       <form id="filters" aria-label="Leaderboard filters" hidden>
         <label>Car<select name="vehicle"><option value="">All cars</option></select></label>
@@ -58,21 +58,7 @@
       </div>
       <p class="hint" id="clockNote" hidden>Wall time and simulation time are not directly comparable. Select one clock to compare laps.</p>
       <div class="standings">
-        <table aria-labelledby="boardTitle">
-          <thead>
-            <tr>
-              <th scope="col">Rank</th>
-              <th scope="col" aria-sort="ascending">Best lap ↑</th>
-              <th scope="col" data-field="vehicle">Car</th>
-              <th scope="col" data-field="source">Source</th>
-              <th scope="col" data-field="driver" id="driverColumn" hidden>Driver</th>
-              <th scope="col" data-field="start">Start type</th>
-              <th scope="col" data-field="clock">Clock</th>
-              <th scope="col">Run</th>
-            </tr>
-          </thead>
-          <tbody id="results"></tbody>
-        </table>
+        <ol id="results" aria-labelledby="boardTitle"></ol>
         <p id="noResults" hidden></p>
       </div>
     </section>

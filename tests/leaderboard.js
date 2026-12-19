@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-// Load the same classic script as the dashboard, without a DOM or a game.
+// Load the same classic scripts as the dashboard.
 vm.runInThisContext(fs.readFileSync("dashboard/leaderboard.js","utf8"));
 
 const ai = {vehicle:"sunburst2", source:"ai", run_id:"ai_test", start:"rolling", clock:"simulation"};
@@ -45,3 +45,86 @@ const ties = leaderboardRows([
   {id:"a", run_id:" ", time_s:120}, {id:"b", run_id:"", time_s:120}
 ]);
 assert.deepEqual(rankLaps(ties,{}).map(row => row.lap.id), ["tie1","a","b"]);
+assert.deepEqual(rankLaps(ties,{})[0].others.map(row => row.lap.id), ["tie2"]);
+assert.deepEqual(rankLaps(rows,{})[2].others.map(row => row.lap.id), ["slower","standing"]);
+assert.deepEqual(rankLaps(rows,filters)[0].others.map(row => row.lap.id), ["slower"]);
+assert.equal(lapGap(rows[0],{clock:"Wall"}), "");
+
+// Exercise the actual card buttons and selection code without rendering the track.
+function node() {
+  return {
+    classList:{toggle(){}}, children:[], attrs:{},
+    set textContent(text) { this.text=text; this.children=[]; },
+    get textContent() { return this.text + this.children.map(c=>c.textContent).join(""); },
+    append(...items) { this.children.push(...items); },
+    replaceChildren(...items) { this.children=items; },
+    setAttribute(name,value) { this.attrs[name]=String(value); },
+    querySelectorAll() { return []; }
+  };
+}
+const nodes = {};
+for (const [,id] of fs.readFileSync("dashboard/index.html","utf8").matchAll(/ id="(\w+)"/g)) nodes[id]=node();
+global.document = {body:node(), createElement:node, getElementById:id=>nodes[id]};
+global.ResizeObserver = class { observe(){} };
+let activeFilters = {};
+global.FormData = class { constructor() { return Object.entries(activeFilters); } };
+vm.runInThisContext(fs.readFileSync("dashboard/app.js","utf8"));
+showRecording = () => {};
+const catalog = laps.slice(0,6).map(lap => ({...lap,wheels:true,distance_m:4200,top_speed_kmh:200}));
+global.fetch = async path => ({
+  ok:true, json:async () => path === "/api/laps" ? {laps:catalog,skipped:[]} : {}
+});
+const cards = () => $("list").children.filter(node => node.className==="lap");
+
+async function checkCards() {
+  $("leaderboard").hidden=true;
+  await refresh();
+  assert.equal($("count").textContent,"3 runs");
+  assert.deepEqual(selection,["faster"]);
+  assert.deepEqual(cards().map(card=>card.children[0].children[0].title),["faster","other","human"]);
+  assert.equal(cards()[1].children.length,1);
+  const [,toggle,panel] = cards()[0].children;
+  assert.equal(toggle.textContent,"2 more laps");
+  assert.equal(toggle.attrs["aria-controls"],panel.id);
+  assert.equal(toggle.attrs["aria-expanded"],"false");
+  assert.ok(panel.hidden);
+  toggle.onclick();
+  assert.equal(toggle.attrs["aria-expanded"],"true");
+  assert.equal(panel.hidden,false);
+  assert.equal(cards()[2].children[2].hidden,true);
+  assert.equal(panel.children.length,2);
+  const actions = panel.children[1].children[1];
+  assert.equal(actions.children[1].href,"/download?id=standing");
+  await actions.children[0].onclick();
+  assert.deepEqual(selection,["faster","standing"]);
+  assert.equal(cards()[0].children[2].hidden,false);
+  cards()[0].children[1].onclick();
+  assert.ok(cards()[0].children[2].hidden);
+  assert.ok(cards()[0].children[1].textContent.includes("B"));
+  assert.deepEqual(selection,["faster","standing"]);
+
+  $("leaderboardTab").onclick();
+  const board = $("results");
+  assert.equal(board.children.length,3);
+  assert.equal(board.children[0].children.length,1);
+  assert.equal(board.children[2].children[2].hidden,true);
+  const [best,more,rest] = board.children[1].children;
+  assert.match(best.textContent,/2:01.000/);
+  assert.equal(more.textContent,"1 more lap");
+  more.onclick();
+  assert.match(rest.children[0].textContent,/\+4.000 s/);
+  await rest.children[0].onclick();
+  assert.ok($("leaderboard").hidden);
+  assert.deepEqual(selection,["human2"]);
+  assert.equal(cards()[2].children[2].hidden,false);
+  assert.equal(cards()[2].children[2].children[0].className,"lapEntry selected");
+
+  $("leaderboardTab").onclick();
+  assert.equal(board.children[1].children[2].hidden,false);
+  activeFilters={start:"Standing"};
+  $("filters").onchange();
+  assert.equal(board.children.length,1);
+  assert.equal(board.children[0].children.length,1);
+  assert.match(board.children[0].textContent,/2:10.000/);
+}
+checkCards().catch(error => { console.error(error); process.exitCode=1; });

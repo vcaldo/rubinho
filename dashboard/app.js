@@ -14,7 +14,8 @@ const clock = seconds => {
   return Math.floor(ms / 60000) + ":" + ((ms % 60000) / 1000).toFixed(3).padStart(6,"0");
 };
 const tag = i => element("span", "tag" + (i ? " b" : ""), letters[i]);
-const title = lap => lap.source === "ai" ? "AI · Lap " + lap.lap : "Human";
+const title = lap => (lap.source === "ai" ? "AI" : "Human") +
+  (lap.clock==="simulation" && lap.lap ? " · Lap "+lap.lap : "");
 function element(name, cls = "", text = "") {
   const el = document.createElement(name);
   el.className = cls;
@@ -35,41 +36,47 @@ function recordingStamp(lap) {
   const date = id.match(/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/);
   return date ? date[3]+"/"+date[2]+" · "+date.slice(4,7).join(":") : id;
 }
+function libraryLap(row,run) {
+  const lap=row.lap, i=selection.indexOf(lap.id);
+  const entry=element("div","lapEntry" + (i < 0 ? "" : i ? " second" : " selected"));
+  const button=element("button","pick");
+  const heading=element("span","lapTitle",title(lap));
+  if (i>=0) heading.append(tag(i));
+  const time=element("strong","",clock(lap.time_s));
+  if (run.others.length) time.append(element("small","",row===run ? "Best" : lapGap(row,run)));
+  button.append(heading,time);
+  if (row===run) {
+    button.append(element("span","muted",recordingStamp(lap)+" · "+lap.clock+" time"));
+    if (lap.label) button.append(element("span","muted",lap.label));
+  }
+  button.append(element("span","muted",Math.round(lap.distance_m)+" m · "+lap.top_speed_kmh.toFixed(1)+" km/h"+
+    (lap.source==="ai" ? " · "+lap.start : "")));
+  button.title=lap.id;
+  button.onclick=()=>select([lap.id]);
+  const actions=element("div","actions");
+  const link=element("a","","JSON ↓");
+  link.href="/download?id=" + encodeURIComponent(lap.id);
+  if (i===0) actions.append(element("span","primary","Primary lap"));
+  else {
+    const compare=element("button","",i===1 ? "− Remove" : "+ Compare");
+    compare.onclick=()=>select(i===1 ? [selection[0]] : [selection[0],lap.id]);
+    actions.append(compare);
+  }
+  actions.append(link);
+  entry.append(button,actions);
+  return entry;
+}
 function library() {
   const list = $("list");
   list.replaceChildren();
-  $("count").textContent = archive.length;
+  $("count").textContent = libraryRuns.length+(libraryRuns.length===1 ? " run" : " runs");
   $("libraryHint").hidden = !archive.length;
   if (!archive.length) list.append(element("p","hint","No recordings found. Record a lap and refresh."));
   for (const source of ["ai","human"]) {
-    const group = archive.filter(lap => lap.source === source);
+    const group = libraryRuns.filter(run => run.lap.source === source);
     if (!group.length) continue;
-    list.append(element("p","group",source === "ai" ? "AI runs" : "Human laps"));
-    for (const lap of group) {
-      const i = selection.indexOf(lap.id);
-      const card = element("div","lap" + (i < 0 ? "" : i ? " second" : " selected"));
-      const button = element("button","pick");
-      const heading = element("span","lapTitle",title(lap) + (lap.source === "ai" ? " · " + lap.start : ""));
-      if (i >= 0) heading.append(tag(i));
-      button.append(heading, element("strong","",clock(lap.time_s)),
-        element("span","muted",Math.round(lap.distance_m)+" m  ·  "+lap.top_speed_kmh.toFixed(1)+" km/h"),
-        element("span","muted",recordingStamp(lap)+" · "+lap.clock+" time"));
-      if (lap.label) button.append(element("span","muted",lap.label));
-      button.title = lap.id;
-      button.onclick = () => select([lap.id]);
-      const actions = element("div","actions");
-      const link = element("a","","JSON ↓");
-      link.href = "/download?id=" + encodeURIComponent(lap.id);
-      if (i === 0) actions.append(element("span","primary","Primary lap"));
-      else {
-        const compare = element("button","",i === 1 ? "− Remove" : "+ Compare");
-        compare.onclick = () => select(i === 1 ? [selection[0]] : [selection[0],lap.id]);
-        actions.append(compare);
-      }
-      actions.append(link);
-      card.append(button,actions);
-      list.append(card);
-    }
+    list.append(element("p","group",source === "ai" ? "AI runs" : "Human runs"));
+    for (const run of group) list.append(runCard(run,"library"));
   }
 }
 async function refresh(openId) {
@@ -89,7 +96,8 @@ async function refresh(openId) {
     }
     if (openId && !archive.some(lap => lap.id === openId)) return message("Recording unavailable.");
     const ids = openId ? [openId] : selection.filter(id => archive.some(lap => lap.id === id));
-    await select(ids.length ? ids : [(archive.find(l => l.wheels) || archive[0]).id]);
+    const initial=libraryRuns.find(run=>run.lap.wheels) || libraryRuns[0];
+    await select(ids.length ? ids : [initial.lap.id]);
   } catch(e) { message(e.message); }
 }
 async function select(ids) {
@@ -106,6 +114,10 @@ async function select(ids) {
       return {...archive.find(x => x.id === id), ...cache.get(url)};
     }));
     if (version !== revision) return;
+    // A lap opened from Live or the leaderboard can be behind a collapsed card.
+    for (const run of libraryRuns) {
+      if (run.others.some(row=>ids.includes(row.lap.id))) expandedLibrary.add(runKey(run));
+    }
     selection = ids;
     recordingView = {laps:next, focus:0, index:0, camera:null};
     library();

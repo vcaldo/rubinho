@@ -36,12 +36,30 @@ button:focus-visible,a:focus-visible,select:focus-visible { outline:2px solid va
 a { text-decoration:none }
 a:hover { color:white; text-decoration:underline }
 #refresh { display:flex; padding:7px }
-#list { padding:0 10px }
+#list { padding:0 10px; align-items:flex-start }
 .group { text-transform:uppercase; font-weight:600; color:var(--muted); font-size:10px; letter-spacing:1.3px; margin:15px 6px 8px }
 .group:first-child { margin-top:1px }
 .lap { margin-bottom:9px; border:1px solid #2e353e; border-radius:8px; background:#1b2027; padding:11px 12px }
-.lap.selected { border-color:var(--orange); background:#292221 }
-.lap.second { border-color:var(--blue); background:#192832 }
+#list .lap { padding:0; overflow:hidden }
+.lapEntry { padding:10px 12px }
+.lapEntry.selected { box-shadow:inset 3px 0 var(--orange); background:#292221 }
+.lapEntry.second { box-shadow:inset 3px 0 var(--blue); background:#192832 }
+.lapToggle {
+  display:flex; align-items:center; justify-content:space-between; gap:6px;
+  color:var(--blue); font-size:12px; font-weight:500; white-space:nowrap;
+}
+.lapToggle::after {
+  content:""; width:6px; height:6px; margin-left:auto; border:solid currentColor; border-width:0 1.5px 1.5px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+.lapToggle[aria-expanded=true]::after { transform:translateY(2px) rotate(225deg) }
+.lap .lapToggle { padding:7px 12px; width:100%; border:0; border-top:1px solid #323a44; border-radius:0 }
+.otherLaps { background:#15191f }
+.otherLaps > * { border-top:1px solid var(--line) }
+.otherLaps .pick strong { font-size:17px }
+.pick strong small { margin-left:7px; letter-spacing:0; color:var(--mint) }
+.otherLaps .pick strong small { color:var(--muted) }
+.lap button:focus-visible,.rankCard button:focus-visible { outline-offset:-2px }
 .pick { background:none; width:100%; text-align:left; padding:0; border:0 }
 .pick:hover { background:none; color:var(--blue) }
 .pick strong { display:block; font-size:23px; font-weight:600; letter-spacing:-.5px; margin:3px 0 }
@@ -126,16 +144,29 @@ nav [aria-pressed=true] { color:white; background:#28303a; border-color:#373e47 
 #leaderboard .heading { padding:18px 22px }
 #resultCount { color:var(--muted); font-size:13px }
 #clockNote { padding:0 22px 16px; margin-top:-6px }
-.standings { overflow:auto }
-.standings table { width:100%; table-layout:auto; margin:0; font-size:14px }
-.standings th,.standings td { padding:14px 12px; overflow-wrap:anywhere; min-width:85px }
-.standings th { position:sticky; top:0; background:#20262e; padding-block:10px; white-space:nowrap; font-size:12px; font-weight:600 }
-.standings th:first-child,.standings td:first-child { width:70px; min-width:70px; text-align:center }
-.standings th:last-child,.standings td:last-child { width:22%; min-width:135px }
-.standings td:nth-child(2) { white-space:nowrap; font-size:17px; font-weight:600 }
-.standings tbody tr:first-child { background:#292221; box-shadow:inset 3px 0 var(--orange) }
-.standings tbody tr:first-child td:nth-child(-n+2) { color:var(--orange) }
-.standings tbody tr:hover { background-color:#20262e }
+.standings { overflow:auto; padding:0 16px 16px }
+#results { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+.rankCard {
+  --toggle-width:146px;
+  display:grid; grid-template-columns:minmax(0,1fr) var(--toggle-width); align-items:center;
+  border:1px solid #303844; border-radius:9px; background:#1b2027; overflow:hidden;
+}
+.rankCard:first-child { border-color:#674436; background:#292221 }
+.rankCard:first-child > .rankedLap :is(.rank,.rankTime) { color:var(--orange) }
+.rankCard .lapToggle { margin-right:12px; padding:7px 10px }
+.rankCard .otherLaps { grid-column:1/-1 }
+.rankedLap {
+  display:grid; grid-template-columns:48px 145px minmax(0,1fr) minmax(100px,.7fr) 126px;
+  gap:10px; align-items:center; padding:12px; text-align:left; width:100%;
+  background:none; border:none; border-radius:0; overflow-wrap:anywhere;
+}
+.rankedLap:hover { background:#ffffff08 }
+.rankedLap:hover .rankTime { text-decoration:underline }
+.rankedLap .rank { text-align:center; font-weight:600; color:var(--muted) }
+.rankedLap small { display:block; margin:1px 0 0; letter-spacing:0 }
+.rankTime { font-size:20px; font-weight:600; letter-spacing:-.4px }
+.rankCard .otherLaps .rankedLap { padding-block:8px; padding-right:calc(12px + var(--toggle-width)) }
+.otherLaps .rankTime { font-size:16px }
 #noResults { padding:50px 16px; text-align:center; color:var(--muted) }
 #liveHeader,#badge { font-weight:700; color:var(--mint); letter-spacing:1px }
 #headline { font-weight:400; letter-spacing:0; color:#d5dde5; padding-left:5px }
@@ -235,7 +266,6 @@ body:not(.withSignals) .driver { display:none }
   #filters { display:flex; gap:10px; align-items:end; flex-wrap:wrap }
   #filters label { flex:1 1 112px }
   #filters button { flex:1 0 100px }
-  .standings th,.standings td { padding-inline:8px }
   #session { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr auto }
   #session .timing { grid-column:1; grid-row:2 }
   #sessionNote { grid-column:1; grid-row:3 }
@@ -248,21 +278,13 @@ body:not(.withSignals) .driver { display:none }
   .group,.library .hint:empty { display:none }
   .library .hint { padding-top:0 }
 }
-@media (max-width:740px) {
-  .standings table,.standings tbody { display:block }
-  .standings thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
-  .standings tbody tr {
-    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); align-items:baseline; gap:9px 10px;
-    padding:13px 16px; border-top:1px solid var(--line);
-  }
-  #results td { width:auto; min-width:0; border:0; padding:0 }
-  .standings td:first-child { text-align:left }
-  .standings td:first-child::before { content:"#" }
-  .standings td:nth-child(2) { grid-column:2/4 }
-  .standings td:last-child { grid-area:1/4/2/-1; text-align:right; font-size:11px }
-  .standings td[data-label] { grid-column:span 3; font-size:13px }
-  .standings:has(#driverColumn:not([hidden])) td[data-label]:nth-child(-n+5) { grid-column:span 2 }
-  .standings td[data-label]::before { content:attr(data-label); display:block; font-size:11px; color:var(--muted) }
+@media (max-width:780px), (min-width:951px) and (max-width:1020px) {
+  .rankCard { grid-template-columns:minmax(0,1fr); --toggle-width:0px }
+  .rankCard .lapToggle { margin:0; padding-inline:14px; border:0; border-radius:0 }
+  .rankedLap { grid-template-columns:30px 1fr 1fr; gap:8px; font-size:13px }
+  .rankedLap .rank { grid-row:1/3; align-self:start; padding-top:4px }
+  .rankedLap .muted { grid-area:1/3; text-align:right }
+  .rankedLap .rankStart { text-align:right }
 }
 @media (max-width:680px) {
   header { gap:10px; padding:0 12px }
