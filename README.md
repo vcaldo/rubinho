@@ -10,7 +10,7 @@ The first piece is `record_lap.py`, a lap recorder that saves your laps to files
 - [ ] Test the recorder with the real game
 - [ ] Record a good lap at Interlagos, to use as the baseline
 - [x] Script that times the game's AI over two laps (`ai_lap.py`)
-- [x] Test `ai_lap.py` with the real game (one run on Gheo Interlagos)
+- [ ] Test `ai_lap.py` with the real game (it is being checked, see `TODO.md`)
 - [ ] Script that makes the AI follow a recorded lap
 - [ ] Framework to try improvements to the lap data (racing line, speed) and compare each run with the baseline
 
@@ -102,10 +102,9 @@ In single player you can use the game's own recorder: **F11 → Window → Gamep
 
 `ai_lap.py` drives a car around the circuit with the game's own AI and records its lap times. It talks to the game through its **MCP server**, so no mod is needed. (BeamNGpy is not expected to connect to the Steam release of version 0.41, because that release does not include the `techCore` module.)
 
-The lap to drive is one you recorded with `record_lap.py`: by default the fastest one in `laps/`, or another one with `--lap`. There are two modes (`--mode`):
+The lap to drive is one you recorded with `record_lap.py`: by default the fastest one in `laps/`, or another one with `--lap`. The AI drives **the recorded line** and chooses its own speeds. The script sends only the lap's points (one every 3 m, as `x, y, z`, plus the car's direction at the first one) and the game's AI follows them with `ai.driveUsingPath{script = ...}`. The recorded speeds are **not** sent, because a speed on a point forces the AI to that speed there. This is what the experiment loop needs: change the points (a different line) and the AI drives that line as it would drive any road. Each point becomes a road node as wide as the car. The game puts the car on the lap's first point, standing still, and the finish line is across that point, so the time is directly comparable with the recorded lap.
 
-- **`lap` (default):** the AI drives **the recorded line** and chooses its own speeds. The script sends only the lap's points (one every 3 m, as `x, y, z`, plus the car's direction at the first one) and the game's AI follows them with `ai.driveUsingPath{script = ...}`. The recorded speeds are **not** sent, because a speed on a point forces the AI to that speed there. This is the mode for the experiment loop: change the points (a different line) and the AI drives that line as it would drive any road. Each point becomes a road node as wide as the car. The game puts the car on the lap's first point, standing still, and the finish line is across that point, so the time is directly comparable with the recorded lap.
-- **`road`:** the AI drives the same roads but chooses its own line and speeds. The script matches the lap to the level's AI road network and gives the AI that list of road nodes, in the lap's direction, even though the map marks its roads as one-way the other way. Use it as the "what the AI does by itself" reference.
+The car's gearbox is put in **`realistic`** for every run, whatever mode you had, so runs do not depend on your setting. The game restores your mode when the AI stops. Do not press **Q** during a run. The game's AI has no gear-changing code of its own, so check that the car you use shifts in this mode (see `TODO.md`).
 
 `ai.startFollowing` is not used, on purpose. With a file that has no speeds (like the F11 recorder's) it plays the recording back by time, like a ghost car. With speeds it forces the AI to them. `ai_lap.py` calls `ai.driveUsingPath{script = ...}` instead, which leaves the speeds to the AI.
 
@@ -116,16 +115,15 @@ The lap to drive is one you recorded with `record_lap.py`: by default the fastes
    python ai_lap.py
    ```
 
-3. The script starts the AI. Lap 1 starts from standstill (in `road` mode, from a 25 m run-up behind the line). **Lap 2 is a rolling lap, and it is the result.** The AI is given one extra lap so that lap 2 ends at racing speed; afterwards the car is braked to a stop and the result is saved to `ai_runs/`. Ctrl+C stops the AI.
+3. The script starts the AI. Lap 1 starts from standstill. **Lap 2 is a rolling lap, and it is the result.** The AI is given one extra lap so that lap 2 ends at racing speed; afterwards the car is braked to a stop and the result is saved to `ai_runs/`. Ctrl+C stops the AI.
 
-In `lap` mode the finish line is across the lap's first point, along its direction (35 m wide). In `road` mode it is the first road node of the route, which is not the same place as the line `record_lap.py` invented, so compare whole-lap times only.
+The finish line is across the lap's first point, along its direction (35 m wide).
 
 The script sends `lapLab.lua` to the game with the `run_lua` tool, so the game always runs the copy in this folder and nothing is installed in the game's folders. Lap times use the game's own clock (simulation time), so they do not depend on the PC clock like `record_lap.py` does.
 
 | Option | Default | Purpose |
 |---|---|---|
 | `--lap` | fastest in `laps/` | Recorded lap to drive |
-| `--mode` | `lap` | `lap`: the AI drives the lap's line with its own speeds. `road`: the AI drives the same roads with its own line and speeds |
 | `--laps` | `2` | Laps to time; the last one is the result (at least 2) |
 | `--aggression` | `0.9` | AI aggression, from `0.3` (calm) to `1` (limit of traction) |
 | `--no-racing` | off | Turn the AI's racing mode off |
@@ -139,14 +137,14 @@ Each run is saved as `ai_YYYYMMDD_HHMMSS.json`:
 
 ```json
 {
-  "date": "2026-12-19T15:14:19", "label": "", "mode": "road", "level": "gheo_interlagos", "vehicle": "sunburst2",
-  "lap_file": "lap_20261219_143312.json", "recorded_lap_s": 127.895,
+  "date": "2026-12-19T15:14:19", "label": "", "mode": "lap", "level": "gheo_interlagos", "vehicle": "sunburst2",
+  "lap_file": "lap_20261219_143312.json", "recorded_lap_s": 127.895, "gearbox": "realistic",
   "settings": {"laps": 2, "aggression": 0.9, "racing": true},
-  "laps_s": [141.372, 136.767], "rolling_lap_s": 136.767,
-  "route_nodes": 184, "route_length_m": 4325.8, "top_speed_kmh": 180.3, "damage": 0
+  "laps_s": [143.5, 137.4], "rolling_lap_s": 137.4,
+  "script_points": 1248, "route_length_m": 4246.7, "top_speed_kmh": 180.3, "damage": 0
 }
 ```
 
-In `lap` mode `route_nodes` is replaced by `script_points`. `route_length_m` is the length of the straight lines between the points or nodes, so it differs a little from the recorded lap's `distance_m`. In `road` mode, if the recorded lap is more than 30 m from the level's roads on average, the script stops: the lap was probably driven on another level. In `lap` mode it stops if the car is more than 1000 m from the lap.
+The numbers above are only an example. `route_length_m` is the length of the straight lines between the points, so it differs a little from the recorded lap's `distance_m`. The script stops if the car is more than 1000 m from the lap: it was probably driven on another level. `mode` is always `lap`. Files in `ai_runs/` without `gearbox` were written before the gearbox was fixed to `realistic`, so do not compare them with newer runs without saying so. The two oldest files also have no `mode`: they come from a `road` mode that was removed (the AI drove the level's road nodes with its own line; see git history).
 
-`lap` mode has only been tested against a simulated game so far, not in BeamNG. The `road` mode run above is the one that has been run for real.
+`ai_lap.py` has not been verified in the real game yet; see `TODO.md`.

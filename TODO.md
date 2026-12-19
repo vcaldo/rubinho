@@ -6,16 +6,20 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
 
 ## High priority
 
-- [ ] **Run `ai_lap.py --mode lap` in the real game** (checking). `lap` mode (the AI drives the recorded points, with its
-  own speeds, through `ai.driveUsingPath{script = ...}`) and the `setScript` / lap-distance changes in `lapLab.lua` have only
-  been run against a simulated game (LuaJIT + stubs). On the first live run, check:
+- [ ] **Run `ai_lap.py` in the real game** (checking). It makes the AI drive the recorded points, with its own speeds,
+  through `ai.driveUsingPath{script = ...}`. That, the `setScript` / lap-distance changes in `lapLab.lua` and the
+  gearbox change below have not been verified in the real game (the Python side was run against a mock MCP server;
+  Lua cannot be run outside the game). On the first live run, check:
   - the car is put on the first point facing along the lap (the game does it from `dir` and `up`);
   - the AI drives at its own speeds (none are sent) and stays on the recorded line; how far its lap time is from the
     recorded one, and whether it cuts corners or leaves the line anywhere;
   - lap 1 ends at the second crossing of the line, not at the first one right after the start (the car stands a
     little behind the first point, so it crosses the line almost at once; `MIN_LAP_FRACTION` is meant to skip that);
-  - the car shifts gears by itself in `lap` mode, whatever gearbox mode the player had (`lapLab.start` puts it in
-    `arcade` for script routes because the game does not), and the player's mode is back after the run;
+  - **the gearbox is in `realistic` for the whole run, and the car still shifts** (**measuring**). `lapLab.start` now
+    forces `realistic` for every run (it used to force `arcade`), after saving the player's mode. The game's AI has no
+    gear-changing code, and an earlier note said a manual car then stays in one gear at the rev limiter. If the car
+    does not shift, say so before trusting any lap time. Also check that `ai_runs/*.json` says `"gearbox": "realistic"`
+    and that the player's own mode is back after the run;
   - the 3 m spacing and the 35 m line (`SCRIPT_SPACING`, `GATE_HALF_WIDTH`) are fine on the real track.
 
 - [ ] **`record_lap.py` invents the finish line and the first point of the lap** (measuring)
@@ -31,16 +35,14 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
     at (-492.894, -235.073, 135.791), in `levels/Gheo_Interlagos/main/MissionGroup/PlayerDropPoints/` of
     `mods/Gheo_Interlagos.zip` (the rotation matrix there was not used: it is unclear which axis is forward).
     So the line in `laps/` is not random, but it only holds if recording starts at the Grid Start.
-  - **Decision (maintainer).** This is not fixed yet. `ai_lap.py --mode lap` times the AI between two crossings of
+  - **Decision (maintainer).** This is not fixed yet. `ai_lap.py` times the AI between two crossings of
     the same line the recorded lap was timed on, so the two times are comparable as they are. Use the Grid Start as
-    the official start only if the real runs show a precision problem measuring a lap in lap mode. How to tell:
+    the official start only if the real runs show a precision problem measuring a lap. How to tell:
     repeat the same run a few times to get the run-to-run spread, and run the same lap with the loop rotated to
     start somewhere else: the rolling lap should not change by more than the spread.
   - **Why it matters.**
     - The line changes every time the script is restarted or the car is reset, so laps from different sessions
       start at different places on the track and cannot be lined up point by point.
-    - It is not the line `ai_lap.py` uses (the first road node of the route, `aiRoad27`), so a human lap and an
-      AI lap can only be compared as whole-lap times, never section by section.
     - The first lap of a session is rebuilt from the first pass and starts mid-speed, so it is not a clean lap.
   - **Fix.** Use one finish line that belongs to the track, shared by the recorder and `ai_lap.py`: a line
     (position and direction) per level, stored in a small file in the repo or taken from a fixed map node as
@@ -52,7 +54,8 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
 - [ ] **AI and human laps cannot be compared section by section** (measuring). Depends on the item above. Once both
   use the same line, compare the speed and the time at each distance along the lap, not only the total.
 
-- [ ] **Run-to-run spread of the AI is unknown.** There is one live run (2:16.767 on the rolling lap). Run
+- [ ] **Run-to-run spread of the AI is unknown.** There is no run to measure it on yet: the runs in `ai_runs/`
+  were made before the `road` mode was removed and the gearbox fixed to `realistic`. Run
   `ai_lap.py` several times with the same settings and note how much the time varies. Without that, a gain of a
   second from a change cannot be told apart from noise.
 
@@ -76,7 +79,7 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
 - [ ] **`lapLab.lua` still carries the Hirochi preset** (`WAYPOINTS`, `buildRoute`, `buildRouteNoUturn`,
   `pathNoUturn`). It does not work on Interlagos: `pathNoUturn` treats the map's one-way links as the only legal
   direction, and on this map they point against the real racing direction (a bug in the map). `ai_lap.py` uses
-  `setRoute` instead. Remove the preset or make it optional.
+  `setScript` instead. Remove the preset or make it optional.
 
 ## Low priority
 

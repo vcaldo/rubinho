@@ -3,7 +3,8 @@
 -- Load:       extensions.load('lapLab')
 --
 -- What it does:
---   * builds the lap route from the track's waypoints and draws it on screen
+--   * builds the lap route from the track's waypoints (a Hirochi preset) or from recorded points (setScript),
+--     and draws it on screen
 --   * places the car before the finish line
 --   * starts the AI (ai.driveUsingPath) with the parameters you pass
 --   * times each lap (simulation time) and records the car's trajectory
@@ -14,6 +15,9 @@ local M = {}
 local WAYPOINTS = {'hr_start', 'quickrace_wp1', 'quickrace_wp2', 'quickrace_wp3', 'quickrace_wp4', 'hr_start'}
 local GATE_HALF_WIDTH = 17.5   -- m, half the finish line across a recorded lap (there is no road node to take it from)
 local MIN_LAP_FRACTION = 0.5   -- a crossing before this part of the lap is driven is the car leaving the line, not a lap
+-- The AI never shifts gears itself (ai.lua has no gear-change code): it relies on the gearbox logic of the mode.
+-- Every run uses this mode, so results do not depend on the player's setting. Changing it changes how runs are measured.
+local GEARBOX = 'realistic'
 
 local route = {}        -- route points (vec3)
 local routeLen = 0
@@ -123,29 +127,6 @@ local function buildRouteNoUturn(wps, maxTurnDeg, minRadius)
   return #route, routeLen
 end
 
--- Route from an explicit list of node names, for tracks without known waypoints: ai_lap.py derives the list
--- from a recorded lap. Must be a loop (first node == last node). The finish line sits on the first node.
--- Returns the number of points and the length in m, or nil and the reason.
-local function setRoute(names)
-  local nodes = map.getMap().nodes
-  if type(names) ~= 'table' or #names < 3 or names[1] ~= names[#names] then
-    return nil, 'the route must be a loop: at least 3 nodes, first == last'
-  end
-  for _, name in ipairs(names) do
-    if not nodes[name] then return nil, 'unknown node ' .. tostring(name) end
-  end
-  routeNodes, scriptPoints = names, nil
-  route, routeLen = {}, 0
-  for i, name in ipairs(names) do route[i] = vec3(nodes[name].pos) end
-  for i = 1, #route - 1 do routeLen = routeLen + route[i]:distance(route[i + 1]) end
-  -- line across the road, halfway between the directions in and out, so a bend at the node does not skew it
-  local out = (route[2] - route[1]):z0(); out:normalize()
-  local into = (route[1] - route[#route - 1]):z0(); into:normalize()
-  local dir = out + into; dir:normalize()
-  gate = {pos = vec3(route[1]), normal = dir, halfWidth = math.max(nodes[names[1]].radius * 2.5, 8)}
-  return #route, routeLen
-end
-
 -- Route from recorded points, for the AI to drive as given: the recorded line only. The AI chooses its own speeds,
 -- so the points carry none (a v on a point would force the AI to that speed there). points = one lap, in driving
 -- order, as {x, y, z}; the first one may also carry dir and up (the car's forward and up directions), which the game
@@ -224,13 +205,13 @@ local function start(opts)
 
   veh:queueLuaCommand('ai.setRacing(' .. tostring(opts.racing == true) .. ')')
   if opts.params then veh:queueLuaCommand('ai.setParameters(' .. serialize(opts.params) .. ')') end
+  -- The gearbox is in GEARBOX for every run, whatever mode the player had, so runs are measured the same way.
+  -- Save the player's mode first: for node routes the game's own setMode (inside driveUsingPath) switches to
+  -- 'arcade' and saves only if nothing is saved yet. Then set ours once the AI has started. The game restores
+  -- the saved mode itself when the AI stops. Commands to one vehicle run in the order they were queued.
+  veh:queueLuaCommand('if controller.mainController then ai.saveGearboxMode() end')
   veh:queueLuaCommand('ai.driveUsingPath(' .. serialize(args) .. ')')
-  if args.script then
-    -- driveUsingPath{script=...} sets the AI mode without going through the game's setMode, which is what puts the
-    -- gearbox in 'arcade' (automatic shifting) for every other route. Without this a manual car stays in the gear it
-    -- started in. The game restores the saved mode itself when the AI stops.
-    veh:queueLuaCommand("if controller.mainController then ai.saveGearboxMode(); controller.mainController.setGearboxMode('arcade') end")
-  end
+  veh:queueLuaCommand("if controller.mainController then controller.mainController.setGearboxMode('" .. GEARBOX .. "') end")
 
   run = {
     label = opts.label or '', opts = opts, vehId = veh:getID(),
@@ -320,7 +301,7 @@ local function state()
   if not r then return nil end
   local veh = getObjectByID(r.vehId)
   return {
-    label = r.label, status = r.status, t = r.t, laps = r.laps,
+    label = r.label, status = r.status, t = r.t, laps = r.laps, gearbox = GEARBOX,
     speed = veh and veh:getVelocity():length() or 0, topSpeed = r.maxSpeed, damage = r.maxDamage,
   }
 end
@@ -341,7 +322,6 @@ end
 M.onUpdate = onUpdate
 M.buildRoute = buildRoute
 M.buildRouteNoUturn = buildRouteNoUturn
-M.setRoute = setRoute
 M.setScript = setScript
 M.getRouteNodes = function() return routeNodes end
 M.placeAtStart = placeAtStart
