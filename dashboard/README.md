@@ -26,7 +26,9 @@ The browser polls serially at a nominal 125 ms interval while active. It draws m
 
 ### Check in BeamNG.drive 0.41
 
-Use **single player**, Gheo Interlagos, Grid Start, normal racing direction. Run the server without `--demo`. For both Telemetry commands enable **Options → Advanced → Enable MCP server**. Stay out of BeamMP. Use the same car and settings across comparisons.
+Use **single player**, Gheo Interlagos, Grid Start, normal racing direction. Run the server without `--demo`. Enable **Options → Advanced → Enable MCP server** for all three commands. Stay out of BeamMP. Use the same car and settings across comparisons.
+
+To check a human recording, apply a distinct tuning change such as front brake bias without saving it manually. Start the recorder, note the printed path and finish a lap. Open the lap JSON and follow `vehicle_config_path` from the [BeamNG user folder](../README.md#save-the-car-with-a-human-recording). Check the `.pc` model, parts and the changed value in `vars`. More MotionSim laps in the same session should link to that file. Restart the recorder after changing the setup or switching cars.
 
 | Flow | Procedure | Expected result |
 | --- | --- | --- |
@@ -40,23 +42,30 @@ During each check, reload the page mid-lap, switch tabs and stop and restart the
 
 Run `python -B -m unittest discover -s tests -v`. The Live tests use synthetic packets, scripted MCP replies, temporary output and a loopback server on an ephemeral port. They compare the same inputs with and without preview, including the saved AI target, full telemetry and summary. The browser demo is a replay.
 
+The vehicle save was checked on BeamNG.drive 0.41.0.0.332972 in single player with a stationary Sunburst. Both recorders saved a front brake bias of 73% applied in memory while the source file still held 79%. Reopening the paths from temporary lap JSONs verified 172 part entries and all 28 tuning values. Three synthetic UDP laps shared one save. The human telemetry recorder armed in the game and used a simulated trace for the JSON check. With the same requested name the game added a suffix and preserved the first file. The original settings were restored.
+
 In a read-only check on BeamNG.drive 0.41.0.0.332972, the game was in the background on Gheo Interlagos with a stationary car and an already stopped run containing zero samples. Two roughly six-second intervals each of ordinary and Live polling gave 30 FPS throughout, measured by changes in `Engine.Render.getFrameId()`. The two Live intervals had median MCP round trips of 8.22 and 8.18 ms. This only exercises the empty state query. Loaded game performance, the full display latency and all three driving checks remain unverified for Live.
 
 ## Storage
 
 | File | Contents |
 | --- | --- |
-| `laps/lap_*.json` | Original MotionSim `info` and `path`. Wall clock with pause gaps removed. The existing files are known human laps of Gheo Interlagos. Vehicle and wheels are unknown. |
-| `human_runs/human_*.json` | One complete human telemetry lap. |
+| `laps/lap_*.json` | MotionSim `info` and `path`, plus `vehicle` and `vehicle_config_path` when saved. Wall clock with pause gaps removed. No wheel data. |
+| `human_runs/human_*.json` | One complete human telemetry lap, including the original `configuration` and the session's `vehicle_config_path` when available. |
 | `ai_runs/ai_*.json` | Run summary. `telemetry` lists the timed laps in order and `target` points to the script. Paths are relative to the output directory. |
 | `ai_runs/<run_id>/lap_NNN.json` | Actual vehicle samples for one timed lap, including the standing start. |
 | `ai_runs/<run_id>/target.json` | Array of `[x,y,z]` in metres after thinning and any smoothing. The AI closes the loop. No speed or timestamps. |
 
-Each new lap is self-contained and has `schema = "rubinho.telemetry/1"`. Its top-level fields are as follows.
+Both human recorders ask BeamNG to save the active car before capture. The game may change the filename. The recorder verifies the new file through BeamNG's virtual filesystem before using the path. With BeamMP installed in single player, the save call can lose its return value. In that case the recorder requires exactly one new `.pc` in the vehicle directory with the requested display name and matching model. Multiplayer recording through MCP remains disabled.
+
+Use `python -B record_lap.py --no-vehicle-save` for the older MotionSim format without any MCP connection. Human wheel telemetry always requires MCP. Older files without a save link remain readable.
+
+Human and AI wheel telemetry use `schema = "rubinho.telemetry/1"` with the following top-level fields.
 
 | Field | Meaning |
 | --- | --- |
-| `level`, `vehicle`, `configuration`, `transmission`, `game` | Level ID, JBeam model, game part configuration, gearbox device type and BeamNG build where available. |
+| `level`, `vehicle`, `configuration`, `transmission`, `game` | Level ID, JBeam model, original game part configuration, gearbox device type and BeamNG build where available. |
+| `vehicle_config_path` | Human recordings only. Virtual path to the session save, for example `vehicles/sunburst2/rubinho_20261219_143312_123456.pc`. The original `configuration` can refer to an earlier setup. |
 | `source`, `run_id`, `lap`, `start` | `human` or `ai`, recording identifier, one-based number, `standing` or `rolling`. For AI, the ID is also the summary basename. |
 | `reference`, `gate` | Input filename and gate origin in world coordinates with forward `dir` when supplied. Gates belong to the reference lap. The official finish line is not assumed. |
 | `clock`, `units` | `simulation`. Position and width in m, time in s, speed in m/s and raw normal load in N. |

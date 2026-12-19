@@ -19,7 +19,7 @@ from dashboard.catalog import WHEELS, ROOT, analyse, find_events, read_lap, sect
 from dashboard.track import Track, load_track
 
 
-CHECK = {"level": "gheo_interlagos", "vehicle": "test-car"}
+CHECK = {"level": "gheo_interlagos", "vehicle": "test-car", "vehicle_id": 11}
 
 
 def frame(t, y=0, material="ASPHALT"):
@@ -64,7 +64,10 @@ class CaptureTests(unittest.TestCase):
     def test_human_mcp_to_file(self):
         client = Mock()
         client.lua.side_effect = ["ok", "ok"]
-        client.lua_json.return_value = [frame(3), frame(3.1), frame(3.2)]
+        client.lua_json.side_effect = [
+            dict(model="test-car", path="vehicles/test-car/rubinho_test.pc"),
+            [frame(3), frame(3.1), frame(3.2)],
+        ]
         state = dict(cuts=[1, 3], samples=3, laps=[.2])
         with tempfile.TemporaryDirectory() as tmp, patch.object(ai_lap, "connect", return_value=(client, CHECK)), \
                 patch.object(ai_lap, "install"), patch.object(ai_lap, "prepare_lap", return_value=[frame(0)]), \
@@ -72,6 +75,7 @@ class CaptureTests(unittest.TestCase):
             record_telemetry.record(Mock(reference=None, dir=Path(tmp), no_live=True))
             data = read_lap(next(Path(tmp).glob("human_*.json")))
             self.assertEqual(data["source"], "human")
+            self.assertEqual(data["vehicle_config_path"], "vehicles/test-car/rubinho_test.pc")
             self.assertEqual(data["path"][0]["t"], 0)
             self.assertEqual(data["clock"], "simulation")
             self.assertIn("arm()", client.lua.call_args_list[0].args[0])

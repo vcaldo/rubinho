@@ -257,6 +257,7 @@ return jsonEncode({
   multiplayer = MPCoreNetwork and MPCoreNetwork.isMPSession(),
   level = getCurrentLevelIdentifier and getCurrentLevelIdentifier() or "",
   vehicle = veh and veh:getJBeamFilename() or "",
+  vehicle_id = veh and veh:getID(),
   pos = pos and {x = pos.x, y = pos.y, z = pos.z} or {x = 0, y = 0, z = 0},
 })
 """
@@ -351,8 +352,8 @@ def prepare_lap(lap, check):
     return script_from_lap(lap)
 
 
-def connect(args):
-    client = McpClient(f"http://127.0.0.1:{args.port}/mcp", args.request_timeout)
+def connect(port, request_timeout=REQUEST_TIMEOUT):
+    client = McpClient(f"http://127.0.0.1:{port}/mcp", request_timeout)
     client.connect()
     check = client.lua_json(PREFLIGHT)
     if check.get("multiplayer") or check.get("busy"):
@@ -373,7 +374,7 @@ def install(client, points, scales=None):
 
 def run(args):
     lap_name, lap = load_lap(args.lap)
-    client, check = connect(args)
+    client, check = connect(args.port, args.request_timeout)
     points = prepare_lap(lap, check)
     if args.smooth_seam:
         points = smooth_seam(points)

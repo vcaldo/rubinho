@@ -1,25 +1,29 @@
 """Record BeamNG laps in Python, with no mod and no F11 editor.
 
-Uses the game's "MotionSim" output (UDP 127.0.0.1:4444). Nothing to install.
+Saves the active vehicle via MCP, then reads MotionSim (UDP 127.0.0.1:4444).
 
-    python record_lap.py
+    python -B record_lap.py
+    python -B record_lap.py --no-vehicle-save    # MotionSim only
 
 Just drive. When you pass the same point on the track again, the lap is complete and is
 saved to a file in laps/. Ctrl+C stops.
 
-Each file holds {"info": {...}, "path": [{"x","y","z","t","v"}, ...]}, with position in
-meters, time in seconds since the start of the lap, and speed in m/s.
+Each file holds info and path with position in meters, time in seconds since the start
+of the lap and speed in m/s. By default it also links to the session's vehicle save.
 """
 import argparse
 import json
 import math
 import socket
 import struct
+import sys
 import time
 from contextlib import nullcontext
 from pathlib import Path
 
+import ai_lap
 from dashboard.live import Session
+from vehicle_config import save_vehicle_config
 
 # char format[4] = "BNG1" + 21 floats (lua/vehicle/protocols/motionSim.lua)
 PACKET = struct.Struct("<4s21f")
@@ -164,11 +168,24 @@ def main():
     parser = argparse.ArgumentParser(description="Record BeamNG laps from the MotionSim output.")
     parser.add_argument("--no-live", action="store_true", help="disable the dashboard preview")
     parser.add_argument("--port", type=int, default=4444, help="UDP port set in the game")
+    parser.add_argument("--mcp-port", type=int, default=ai_lap.DEFAULT_PORT, help="the game's MCP port")
+    parser.add_argument("--no-vehicle-save", action="store_true", help="use MotionSim alone without MCP")
     parser.add_argument("--dir", type=Path, default=Path(__file__).resolve().parent / "laps",
                         help="where to save the laps")
     parser.add_argument("--min-lap", type=float, default=500.0,
                         help="shortest lap accepted, in meters")
     args = parser.parse_args()
+
+    # Bind only after the save so no packets queue up during the MCP request.
+    vehicle = None
+    if not args.no_vehicle_save:
+        try:
+            client, check = ai_lap.connect(args.mcp_port)
+            vehicle = save_vehicle_config(client, check)
+        except (ai_lap.McpError, ValueError, OSError) as error:
+            sys.exit(f"error: {error}\nUse --no-vehicle-save to record without MCP.")
+        except KeyboardInterrupt:
+            sys.exit("\nCancelled.")
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind(("127.0.0.1", args.port))
@@ -176,12 +193,12 @@ def main():
     args.dir.mkdir(parents=True, exist_ok=True)
     recorder = LapRecorder(args.min_lap)
     print(f"Waiting for the game on port {args.port}. Ctrl+C stops.", flush=True)
-    session = nullcontext() if args.no_live else Session("motionsim")
+    session = nullcontext() if args.no_live else Session("motionsim", check=vehicle)
     with sock, session as preview:
-        capture(sock, recorder, args.dir, preview)
+        capture(sock, recorder, args.dir, preview, vehicle)
 
 
-def capture(sock, recorder, directory, preview):
+def capture(sock, recorder, directory, preview, vehicle=None):
     connected, best = False, None
     try:
         while True:
@@ -200,6 +217,8 @@ def capture(sock, recorder, directory, preview):
             if event == "jump":
                 print("Car reset or teleported: lap discarded.", flush=True)
             elif event == "lap":
+                if vehicle:
+                    lap.update(vehicle)
                 info = lap["info"]
                 file = directory / time.strftime("lap_%Y%m%d_%H%M%S.json")
                 file.write_text(json.dumps(lap), encoding="utf-8")

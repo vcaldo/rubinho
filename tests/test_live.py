@@ -340,12 +340,15 @@ class LiveTests(unittest.TestCase):
         lap = dict(path=points, info=dict(time_s=1, distance_m=180))
         client = Mock()
         client.lua.return_value = "ok"
-        check = dict(level="gheo_interlagos", vehicle="car", pos=points[0])
+        check = dict(level="gheo_interlagos", vehicle="car", vehicle_id=7, pos=points[0])
         trace = [frame(t) for t in ((.1, .2, .3, .4, .5) if ai else (2, 2.1, 2.2))]
         sizes = iter([2, 2, 4, 5] if ai else [0, 1, 2, 3])
         starts = []
 
         def lua_json(code):
+            if "saveNewLocalConfig" in code:
+                self.assertFalse(ai)
+                return dict(model="car", path="vehicles/car/rubinho_test.pc")
             if "extensions.lapLab.readTrace" in code:
                 return trace
             n = next(sizes)

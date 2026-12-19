@@ -8,23 +8,29 @@ from pathlib import Path
 import ai_lap
 import telemetry
 from dashboard.live import Session
+from vehicle_config import save_vehicle_config
 
 
 def record(args):
     name, lap = ai_lap.load_lap(args.reference)
-    client, check = ai_lap.connect(args)
+    client, check = ai_lap.connect(args.port, args.request_timeout)
     if check["level"].lower() != "gheo_interlagos":
         raise ai_lap.McpError("load Gheo Interlagos in single player")
     points = ai_lap.prepare_lap(lap, check)
     ai_lap.install(client, points)
+    vehicle = save_vehicle_config(client, check)
     session = nullcontext() if getattr(args, "no_live", False) else Session(
         "human", check=check, gate=ai_lap.script_gate(points), total=1)
     with session as preview:
-        capture(args, name, client, check, points, preview)
+        capture(args, name, client, check, points, preview, vehicle)
 
 
-def capture(args, name, client, check, points, preview):
-    answer = client.lua("extensions.lapLab.setShowRoute(true); return extensions.lapLab.arm()")
+def capture(args, name, client, check, points, preview, vehicle):
+    answer = client.lua(f"""
+if be:getPlayerVehicleID(0) ~= {check['vehicle_id']:d} then return 'player vehicle changed' end
+extensions.lapLab.setShowRoute(true)
+return extensions.lapLab.arm()
+""")
     if answer != "ok":
         raise ai_lap.McpError(f"could not arm recorder: {answer}")
     print(f"Drive across the yellow line twice ({name}). Ctrl+C cancels.", flush=True)
@@ -37,6 +43,7 @@ def capture(args, name, client, check, points, preview):
     if preview:
         preview.ingest(state, 1, trace)
     data, = telemetry.split_laps(trace, state, check, "human", run_id, name, points[0])
+    data.update(vehicle)
     args.dir.mkdir(parents=True, exist_ok=True)
     file = args.dir / (run_id + ".json")
     telemetry.write_json(file, data)

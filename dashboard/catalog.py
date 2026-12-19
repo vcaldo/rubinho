@@ -30,7 +30,8 @@ def read_lap(path):
                                   for k in ("time_s", "distance_m", "top_speed_kmh")):
         raise ValueError("Invalid lap summary")
     if "schema" not in data and path.parent.name == "laps":
-        data.update(clock="wall", source="human", vehicle="Unknown", level="gheo_interlagos",
+        data.setdefault("vehicle", "Unknown")
+        data.update(clock="wall", source="human", level="gheo_interlagos",
                     run_id=path.stem, lap=1, start="recorded", gate=points[0])
     elif (data["schema"] != SCHEMA or data["units"] != UNITS or data["clock"] != "simulation"
           or data["source"] not in ("ai", "human") or not isinstance(data["lap"], int)

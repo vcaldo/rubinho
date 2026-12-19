@@ -31,10 +31,20 @@ For a demo without the game, run `python -B -m dashboard --demo` and select **Li
 - Use **+ Compare** for a second lap. A is solid and B dashed. Both use the same speed scale. **AI target A** adds the geometry sent to the AI. With calibration, the plot uses common circuit distance and shows the time difference for the selected 100 m section when clocks match. The sample readout always shows that car's own distance and time.
 - See [telemetry format and validation](dashboard/README.md) for units, measurement changes, limits, calibration and real-game checks.
 
+## Save the car with a human recording
+
+In BeamNG.drive 0.41, load the track in **single player**, enable **Options → Advanced → Enable MCP server**, select your car and apply your parts and tuning changes. No manual save is needed. Start either human recorder and wait for `Saved vehicle configuration` and the file path before driving.
+
+Each recorder asks the game to create one new local `.pc` from the player's active setup. It checks the file and model before recording, without moving the car, opening a menu or taking a thumbnail. All laps from that session link to the same file. **Restart the recorder after changing cars, parts or tuning.** MotionSim cannot detect those changes.
+
+To find the save, open the active BeamNG user folder and follow the printed `vehicle_config_path`, for example `vehicles/sunburst2/rubinho_20261219_143312_123456.pc`. The usual Windows user folder is `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current`. Keep the save with its companion `info_*.json` there. The lap JSON contains a link only. The AI still uses the car you select.
+
+If MCP is unavailable, the player has no car or the save cannot be verified, recording stops before collecting samples. A timeout may leave a file in the user folder. The recorder never retries the save. For UDP alone, run `python -B record_lap.py --no-vehicle-save`.
+
 ## Record a human lap with wheel contacts
 
 1. Load **Gheo Interlagos in single player** on BeamNG.drive 0.41. Enable **Options → Advanced → Enable MCP server**. Use Grid Start and face the normal racing direction. Keep the game unpaused. Run only one recorder or AI experiment at a time.
-2. Run `python -B record_telemetry.py` from the repository root. The default gate is taken from the fastest file in `laps/`. To use the validation gate explicitly, run `python -B record_telemetry.py --reference laps/lap_20261219_143312.json`.
+2. Apply your setup and run `python -B record_telemetry.py` from the repository root. The recorder [saves the car](#save-the-car-with-a-human-recording) before arming the gate. The default gate is taken from the fastest file in `laps/`. To use the validation gate explicitly, run `python -B record_telemetry.py --reference laps/lap_20261219_143312.json`.
 3. Drive through the yellow line. The first forward crossing starts the recording. Complete a lap and cross again. The script ends automatically and prints the JSON location under `human_runs/`. Ctrl+C cancels the partial lap. A reset, teleport or vehicle change aborts the recording. Run the command again for another lap.
 4. Refresh the dashboard and select the human recording. To use the same geometry for the AI, pass the saved file to `python -B ai_lap.py --lap human_runs/FILE_NAME.json`.
 
@@ -42,11 +52,11 @@ This recorder uses the repository copy of `lapLab.lua` through MCP, leaves vehic
 
 ## Record position and speed only with MotionSim
 
-1. In the game, open **Options → Protocols** and turn on **MotionSim UDP protocol**. Leave the address at `127.0.0.1` and the port at `4444`.
-2. In this folder, run:
+1. [Prepare the car and MCP](#save-the-car-with-a-human-recording). Open **Options → Protocols** and turn on **MotionSim UDP protocol**. Leave the address at `127.0.0.1` and the port at `4444`.
+2. Run the recorder from this folder. It only uses MCP at startup, before opening the UDP socket.
 
    ```powershell
-   python record_lap.py
+   python -B record_lap.py
    ```
 
 3. Drive. When the script prints `Receiving data from the car`, it is working.
@@ -59,16 +69,20 @@ The script finds the finish line by itself on the first lap, near where you star
 
 | Option | Default | Purpose |
 |---|---|---|
-| `--port` | `4444` | Port set in the game |
+| `--port` | `4444` | MotionSim UDP port set in the game |
+| `--mcp-port` | `29292` | MCP port used to save the car before listening for UDP packets |
+| `--no-vehicle-save` | off | Skip MCP and save only `info` and `path` |
 | `--dir` | `laps/` next to the script | Where laps are saved |
 | `--min-lap` | `500` | Shortest lap accepted, in meters |
 
 ## File format
 
-Each lap is saved as `lap_YYYYMMDD_HHMMSS.json`:
+MotionSim writes each lap to `lap_YYYYMMDD_HHMMSS.json`. This example shows the structure of a lap with a vehicle save.
 
 ```json
 {
+  "vehicle": "sunburst2",
+  "vehicle_config_path": "vehicles/sunburst2/rubinho_20261219_143312_123456.pc",
   "info": {"time_s": 83.412, "distance_m": 2667.0, "top_speed_kmh": 201.3, "points": 2480},
   "path": [
     {"x": 0.0, "y": 0.0, "z": 0.0, "t": 0.0, "v": 41.2, "dir": {}, "up": {}},
@@ -77,10 +91,13 @@ Each lap is saved as `lap_YYYYMMDD_HHMMSS.json`:
 }
 ```
 
-The numbers above are only an example.
+The numbers above are only an example. Both human recorders use the same two top-level vehicle fields. Older MotionSim laps and laps recorded with `--no-vehicle-save` omit both. Older [human telemetry](dashboard/README.md#storage) can have a model and an original `configuration` without a session save. The dashboard and AI input loader accept all these files.
 
 | Field | Meaning |
 |---|---|
+| `vehicle` | JBeam model of the player's vehicle at session start |
+| `vehicle_config_path` | Verified virtual path to the new local `.pc`, relative to the BeamNG user folder |
+| `path` | Ordered trajectory samples |
 | `time_s` | Lap time, in seconds |
 | `distance_m` | Lap length, in meters |
 | `top_speed_kmh` | Top speed, in km/h |
@@ -107,7 +124,7 @@ points = lap["path"]
 - **Resetting or teleporting** discards the current lap, and the script finds a new finish line.
 - **Slow motion breaks the lap time**, because time is measured with the PC clock. Pausing the game is fine.
 - **Port already in use:** another program is using 4444. Change the port in the game and pass the same number to `--port`.
-- **Online races:** this should work, because BeamMP and BeamJoy do not touch this telemetry, but it has not been tested yet.
+- **Multiplayer** disables MCP in BeamMP. Use single player to save the car. MotionSim alone with `--no-vehicle-save` has not been tested online.
 
 ## Alternative: the in-game recorder
 
