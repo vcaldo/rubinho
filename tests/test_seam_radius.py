@@ -59,16 +59,17 @@ class SeamRadiusTests(unittest.TestCase):
 
     def simulate(self, argv, start):
         with patch.object(sys, "argv", argv), patch.object(ai_lap, "McpClient") as client, \
-                patch.object(Path, "mkdir"), patch.object(Path, "write_text") as write, \
+                patch.object(Path, "mkdir"), patch.object(ai_lap.telemetry, "write_json") as write, \
                 contextlib.redirect_stdout(io.StringIO()):
             game = client.return_value
             game.lua_json.side_effect = [
                 dict(vehicle="test", level="test", pos=start),
                 dict(length=4246.7),
                 dict(status="finished", laps=[110, 101.5], gearbox="realistic",
-                     topSpeed=50, damage=0, t=211.5, speed=40),
+                     topSpeed=50, damage=0, t=211.5, speed=40, cuts=[2, 3], samples=3),
+                [dict(x=t, y=0, z=0, t=t, v=1, gearbox="realistic") for t in (0, 110, 211.5)],
             ]
             game.lua.side_effect = ["true", "ok", "ok"]
             ai_lap.main()
-            write.assert_called_once()
-            return game.lua_json.call_args_list[1].args[0], json.loads(write.call_args.args[0])
+            self.assertEqual(write.call_count, 4)
+            return game.lua_json.call_args_list[1].args[0], write.call_args.args[1]

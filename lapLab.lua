@@ -18,6 +18,11 @@ local MIN_LAP_FRACTION = 0.5   -- a crossing before this part of the lap is driv
 -- The AI never shifts gears itself (ai.lua has no gear-change code): it relies on the gearbox logic of the mode.
 -- Every run uses this mode, so results do not depend on the player's setting. Changing it changes how runs are measured.
 local GEARBOX = 'realistic'
+local JUMP_DISTANCE = 8      -- m of unexplained motion between samples
+local START_RADIUS = 12      -- m from the script start after the AI places the car
+local START_SPEED = 15       -- m/s, reject the placement impulse before a standing start
+local START_TIMEOUT = 5      -- s of simulation time for placement or a missing callback
+local TRACE_PERIOD = 0.02    -- s, target interval for saved samples (also keep every crossing)
 
 local route = {}        -- route points (vec3)
 local routeLen = 0
@@ -29,7 +34,6 @@ local results = {}      -- history of runs
 
 local green  = ColorF(0.1, 1, 0.2, 1)
 local yellow = ColorF(1, 0.85, 0, 1)
-local blue   = ColorF(0.2, 0.6, 1, 1)
 
 ---------------------------------------------------------------- route
 local function buildRoute(wps)
@@ -191,6 +195,22 @@ local function driveCommand(args)
   ]]
 end
 
+local function begin(veh, opts, human)
+  run = {
+    label = opts.label or '', opts = opts, vehId = veh:getID(), human = human,
+    t = 0, lapDist = 0, laps = {}, maxDamage = 0, maxSpeed = 0,
+    trace = {}, cuts = {}, status = 'running', placing = not human and scriptPoints ~= nil,
+  }
+  if run.placing then run.lapStart = 0 end
+  return 'ok'
+end
+
+local function arm()
+  local veh = getPlayerVehicle(0)
+  if not veh or not gate then return 'no car or route' end
+  return begin(veh, {laps = 1}, true)
+end
+
 -- opts: { laps=2, aggression=0.9, racing=true, label='...', params={turnForceCoef=4, ...} }
 -- laps = number of laps timed. The car starts behind the line, so lap 1 begins almost from standstill and
 -- every later lap is a rolling lap. The AI is given one lap more than that (see noOfLaps below); when the
@@ -230,24 +250,61 @@ local function start(opts)
   veh:queueLuaCommand(driveCommand(args))
   veh:queueLuaCommand("if controller.mainController then controller.mainController.setGearboxMode('" .. GEARBOX .. "') end")
 
-  run = {
-    label = opts.label or '', opts = opts, vehId = veh:getID(),
-    t = 0, lapStart = scriptPoints and 0 or nil, lapDist = 0, lastSide = nil, laps = {}, maxDamage = 0, maxSpeed = 0,
-    trace = {}, traceTimer = 0, status = 'running',
-  }
-  return 'ok'
+  return begin(veh, opts, false)
 end
 
 -- mode: 'disabled' (default) hands the car back at once; 'stop' makes the AI brake to a standstill first
 local function stop(mode)
-  local veh = getPlayerVehicle(0)
-  if veh then veh:queueLuaCommand('ai.setMode("' .. (mode or 'disabled') .. '")') end
+  showRoute = false
+  local veh = run and getObjectByID(run.vehId)
+  if veh and not run.human then veh:queueLuaCommand('ai.setMode("' .. (mode or 'disabled') .. '")') end
   if run and run.status == 'running' then run.status = 'stopped'; results[#results + 1] = run end
   run = nil
   return 'ok'
 end
 
 ---------------------------------------------------------------- loop
+-- Sample everything in the same vehicle VM call. The reply can arrive in a later GE
+-- frame, so tag it with the original simulation clock, never its arrival time.
+local SAMPLE = [[
+  local controller = controller.mainController
+  -- The asynchronous script placement resets AI mode and can re-enable arcade.
+  if requested and controller and controller.gearboxBehavior ~= requested then
+    controller.setGearboxMode(requested)
+  end
+  local gearbox = powertrain.getDevice('gearbox')
+  if requested and controller and gearbox and gearbox.type == 'dctGearbox' then
+    -- In realistic mode the reset can leave the DCT in neutral with the engine off.
+    if electrics.values.ignitionLevel < 2 then electrics.setIgnitionLevel(3) end
+    controller.shiftToGearIndex(2) -- D in the DCT H-shifter mapping
+  end
+  local p, d, u = obj:getPosition(), obj:getDirectionVector(), obj:getDirectionVectorUp()
+  local function xyz(a) return {x = a.x, y = a.y, z = a.z} end
+  local frame = xyz(p)
+  frame.v = obj:getVelocity():length()
+  frame.dir, frame.up = xyz(d), xyz(u)
+  frame.gear = electrics.values.gearIndex
+  frame.transmission = gearbox and gearbox.type
+  frame.gearbox = controller and controller.gearboxBehavior
+  frame.wheels = {}
+  local materials = particles.getMaterialsParticlesTable()
+  for _, w in pairs(wheels.wheels) do
+    local center = p + (obj:getNodePosition(w.node1) + obj:getNodePosition(w.node2)) * 0.5
+    local wheel = xyz(center)
+    wheel.width = w.tireWidth
+    local a, b = w.contactMaterialID1, w.contactMaterialID2
+    wheel.ids = {a, b}
+    wheel.load = w.downForceRaw
+    if a == 4 then a, b = b, a end
+    if b == 4 and w.hasTire and not w.isBroken and wheel.load > 0 and materials[a] then
+      wheel.surface = materials[a].name
+    end
+    frame.wheels[w.name] = wheel
+  end
+  obj:queueGameEngineLua('if extensions.lapLab then extensions.lapLab.accept(' ..
+    obj:getID() .. ',' .. stamp .. ',' .. serialize(frame) .. ') end')
+]]
+
 local function onUpdate(dtReal, dtSim)
   if showRoute and #route > 1 then
     for i = 1, #route - 1 do
@@ -261,35 +318,52 @@ local function onUpdate(dtReal, dtSim)
 
   if not run or run.status ~= 'running' then return end
   local veh = getObjectByID(run.vehId)
-  if not veh then return end
-
+  if not veh or not getPlayerVehicle(0) or veh:getID() ~= getPlayerVehicle(0):getID() then run.status = 'car changed'; return end
+  if dtSim <= 0 then return end
   run.t = run.t + dtSim
-  local pos = veh:getPosition()
-  local vel = veh:getVelocity():length()
-  run.maxSpeed = math.max(run.maxSpeed, vel)
-  run.lapDist = run.lapDist + vel * dtSim   -- from speed, not position, so a teleport does not count
+  if run.t - (run.lastTime or 0) > START_TIMEOUT then run.status = 'no samples'; return end
   local o = map.objects[run.vehId]
   if o and o.damage then run.maxDamage = math.max(run.maxDamage, o.damage) end
+  local mode = run.placing and "'" .. GEARBOX .. "'" or "nil"
+  veh:queueLuaCommand(string.format("local stamp, requested = '%.9f', %s\n", run.t, mode) .. SAMPLE)
+end
 
-  -- trajectory (10 Hz), drawn in blue
-  run.traceTimer = run.traceTimer + dtSim
-  if run.traceTimer >= 0.1 then
-    run.traceTimer = 0
-    run.trace[#run.trace + 1] = {x = pos.x, y = pos.y, z = pos.z, v = vel, t = run.t}
+local function accept(id, t, frame)
+  if not run or run.status ~= 'running' or id ~= run.vehId or t <= (run.lastTime or 0) then return end
+  local pos, vel = vec3(frame.x, frame.y, frame.z), frame.v
+  if run.placing then
+    if t > START_TIMEOUT then run.status = 'placement failed'; return end
+    if pos:distance(gate.pos) > START_RADIUS or vel > START_SPEED then return end
+    run.placing = false
   end
-  for i = math.max(1, #run.trace - 600), #run.trace - 1 do
-    local a, b = run.trace[i], run.trace[i + 1]
-    debugDrawer:drawLine(vec3(a.x, a.y, a.z + 0.6), vec3(b.x, b.y, b.z + 0.6), blue)
+  local dt = t - (run.lastTime or 0)
+  run.gearbox = frame.gearbox
+  if not run.human and run.gearbox ~= GEARBOX then run.status = 'gearbox changed'; return end
+  if run.lastPos and pos:distance(run.lastPos) > JUMP_DISTANCE + 2 * run.lastSpeed * dt then
+    run.status = 'teleport'
+    return
+  end
+  run.lastPos, run.lastTime, run.lastSpeed = pos, t, vel
+  if run.lapStart then
+    run.maxSpeed = math.max(run.maxSpeed, vel)
+    run.lapDist = run.lapDist + vel * dt
   end
 
   -- crossed the finish line?
   local rel = pos - gate.pos
   local side = rel:dot(gate.normal)
   local lateral = (rel - gate.normal * side):z0():length()
-  if run.lastSide and run.lastSide < 0 and side >= 0 and lateral < gate.halfWidth
-      and (not run.lapStart or run.lapDist >= MIN_LAP_FRACTION * routeLen) then
+  local crossed = run.lastSide and run.lastSide < 0 and side >= 0 and lateral < gate.halfWidth
+      and (not run.lapStart or run.lapDist >= MIN_LAP_FRACTION * routeLen)
+  if crossed or (run.lapStart and t >= (run.nextSample or 0)) then
+    frame.t = t
+    run.trace[#run.trace + 1] = frame
+    run.nextSample = math.max(t, (run.nextSample or t) + TRACE_PERIOD)
+  end
+  if crossed then
+    run.cuts[#run.cuts + 1] = #run.trace
     if run.lapStart then
-      run.laps[#run.laps + 1] = run.t - run.lapStart
+      run.laps[#run.laps + 1] = t - run.lapStart
       guihooks.trigger('Message', {ttl = 6, msg = string.format('Lap %d: %.2f s', #run.laps, run.laps[#run.laps]), category = 'lapLab', icon = 'timer'})
       if #run.laps >= (run.opts.laps or 2) then
         -- the last timed lap is done; the AI is still on its extra lap
@@ -297,7 +371,7 @@ local function onUpdate(dtReal, dtSim)
         results[#results + 1] = run
       end
     end
-    run.lapStart, run.lapDist = run.t, 0
+    run.lapStart, run.lapDist = t, 0
   end
   run.lastSide = side
 end
@@ -318,7 +392,8 @@ local function state()
   if not r then return nil end
   local veh = getObjectByID(r.vehId)
   return {
-    label = r.label, status = r.status, t = r.t, laps = r.laps, gearbox = GEARBOX,
+    label = r.label, status = r.status, t = r.t, laps = r.laps, gearbox = r.gearbox,
+    cuts = r.cuts, samples = #r.trace, lastTime = r.lastTime,
     speed = veh and veh:getVelocity():length() or 0, topSpeed = r.maxSpeed, damage = r.maxDamage,
   }
 end
@@ -336,7 +411,22 @@ local function saveTrace(path)
   return 'ok'
 end
 
+local function readTrace(first, count)
+  local r = run or results[#results]
+  local out = {}
+  for i = first, math.min(first + count - 1, #r.trace) do out[#out + 1] = r.trace[i] end
+  return out
+end
+
+local function onVehicleResetted(id)
+  if run and run.status == 'running' and run.vehId == id and not run.placing then run.status = 'reset' end
+end
+
 M.onUpdate = onUpdate
+M.onVehicleResetted = onVehicleResetted
+M.arm = arm
+M.accept = accept
+M.readTrace = readTrace
 M.buildRoute = buildRoute
 M.buildRouteNoUturn = buildRouteNoUturn
 M.setScript = setScript

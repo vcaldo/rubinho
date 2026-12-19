@@ -6,21 +6,14 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
 
 ## High priority
 
-- [ ] **Run `ai_lap.py` in the real game** (checking). It makes the AI drive the recorded points, with its own speeds,
-  through `ai.driveUsingPath{script = ...}`. That, the `setScript` / lap-distance changes in `lapLab.lua` and the
-  gearbox change below have not been verified in the real game (the Python side was run against a mock MCP server;
-  Lua cannot be run outside the game). On the first live run, check:
-  - the car is put on the first point facing along the lap (the game does it from `dir` and `up`);
-  - the AI drives at its own speeds (none are sent) and stays on the recorded line; how far its lap time is from the
-    recorded one, and whether it cuts corners or leaves the line anywhere;
-  - lap 1 ends at the second crossing of the line, not at the first one right after the start (the car stands a
-    little behind the first point, so it crosses the line almost at once; `MIN_LAP_FRACTION` is meant to skip that);
-  - **the gearbox is in `realistic` for the whole run, and the car still shifts** (**measuring**). `lapLab.start` now
-    forces `realistic` for every run (it used to force `arcade`), after saving the player's mode. The game's AI has no
-    gear-changing code, and an earlier note said a manual car then stays in one gear at the rev limiter. If the car
-    does not shift, say so before trusting any lap time. Also check that `ai_runs/*.json` says `"gearbox": "realistic"`
-    and that the player's own mode is back after the run;
-  - the 3 m spacing and the 35 m line (`SCRIPT_SPACING`, `GATE_HALF_WIDTH`) are fine on the real track.
+- [x] **Run `ai_lap.py` in the real game** (measuring). The new baseline uses a Sunburst RS DCT in
+  verified realistic mode. Script placement could restore arcade, and the previous summary reported only
+  the requested mode. The manual rally car did not launch in realistic mode. Run times and measurement
+  changes are in [the telemetry notes](dashboard/README.md).
+- [ ] **Complete a human wheel recording** in single player with `record_telemetry.py`. Arming and stopping
+  worked in BeamNG. Compare wheel contacts on the rolling lap with the AI validation examples.
+- [ ] **Check the white line estimate** against visible tyre edges in more corners, including the pit
+  split and merge, and measure the error before tightening the 0.35 m allowance.
 
 - [ ] **`record_lap.py` invents the finish line and the first point of the lap** (measuring)
   - **What happens.** The script does not know where the circuit starts. It waits until the car passes near
@@ -51,12 +44,11 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
   - **Do not** rewrite or delete the existing files in `laps/`: they are committed on purpose. Mark new files as
     recorded with the fixed line, for example with a field in `info`.
 
-- [ ] **AI and human laps cannot be compared section by section** (measuring). Depends on the item above. Once both
-  use the same line, compare the speed and the time at each distance along the lap, not only the total.
+- [x] **Align AI and human laps by section.** The dashboard projects samples onto a common
+  reference and interpolates section times for matching clocks. Use `record_telemetry.py` for human simulation time.
 
-- [ ] **Run-to-run spread of the AI is unknown.** There is no run to measure it on yet: the runs in `ai_runs/`
-  were made before the `road` mode was removed and the gearbox fixed to `realistic`. Run
-  `ai_lap.py` several times with the same settings and note how much the time varies. Without that, a gain of a
+- [ ] **Run-to-run spread of the AI is unknown.** The dashboard has one original-line DCT baseline and one
+  intentional runoff experiment. Repeat `ai_lap.py` several times with the same settings and note how much the time varies. Without that, a gain of a
   second from a change cannot be told apart from noise.
 
 ## Medium priority
@@ -65,8 +57,7 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
   time, so slow motion breaks the recorder and the two numbers are not directly comparable. The game log shows the
   MotionSim protocol running at 200 Hz, so counting packets may give simulation time. Check it before relying on it.
 
-- [ ] **`ai_lap.py` does not save the AI's trajectory.** `lapLab.saveTrace` exists but is never called, so a run
-  keeps only its times. Comparing racing lines with a human lap needs the path and speed of the AI too.
+- [x] **Save the AI trajectory.** Each result links to timed laps and a separate target file.
 
 - [ ] **Paths of `ai_lap.py` never run in the real game:** Ctrl+C, `--timeout`, `--laps 3` or more, `--no-racing`,
   `--lap` with the other recorded lap, and the game's Lua being reloaded in the middle of a run. They are only
@@ -87,13 +78,11 @@ Items marked **measuring** change how a lap is measured, so say so in the commit
   where the car is first seen past the line, so each lap time is off by up to one frame (about 16 ms at 60 fps, which
   is 0.8 m at 180 km/h). `lapRec.lua` already interpolates inside the frame; do the same here.
 
-- [ ] **Tests are not in the repo.** The simulated-game test (LuaJIT with stubs for the game, a mock MCP server and
+- [ ] **Add a full game simulation to the existing Python tests.** The simulated-game test (LuaJIT with stubs for the game, a mock MCP server and
   the real `lapLab.lua` and `ai_lap.py`, 23 checks) lives only in a temporary folder. Put it in `tests/`. It needs
   the third-party package `lupa`, so keep it out of the scripts themselves, which stay standard-library only.
 
-- [ ] **README is out of date in places.** It does not describe `lapRec.lua` and `lapLab.lua` or how to load them.
-  Its status list still shows "Test the recorder with the real game" as open, although the laps in `laps/` come
-  from the real game.
+- [ ] **Document standalone Lua use** of the Hirochi recorder and preset.
 
 - [ ] **Decide what to commit from `ai_runs/`.** `laps/` is committed on purpose. Results of AI runs are small, and
   they are the baseline the next experiments are compared with.

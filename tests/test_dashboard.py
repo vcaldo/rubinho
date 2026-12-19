@@ -1,0 +1,188 @@
+"""Exercise the file and HTTP boundary without a running game or installed mod."""
+import json
+import math
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import ai_lap
+import record_telemetry
+import telemetry
+from dashboard.__main__ import handler
+from dashboard.catalog import WHEELS, ROOT, analyse, find_events, read_lap, section_times
+from dashboard.track import Track, load_track
+
+
+CHECK = {"level": "gheo_interlagos", "vehicle": "test-car"}
+
+
+def frame(t, y=0, material="ASPHALT"):
+    return dict(x=t * 20, y=y, z=1, t=t, v=20, gear=3, gearbox="realistic",
+                wheels={name: dict(x=t * 20, y=y, z=1, width=.2, load=100, surface=material)
+                        for name in WHEELS})
+
+
+def simulated():
+    trace = [frame(2), frame(2.05, 0, "RUMBLE_STRIP"), frame(2.1, 7), frame(2.15, 7), frame(2.2)]
+    state = dict(cuts=[1, 5], laps=[.2])
+    return next(telemetry.split_laps(trace, state, CHECK, "human", "human_test", "test.json", trace[0]))
+
+
+def circuit():
+    # A straight travelling east between stripes at y = -5 and y = 5, then a return well above it.
+    sections = [[x, -5, x, 5, 1] for x in range(90)]
+    sections += [[89, 55, 89, 45, 1], [0, 55, 0, 45, 1]]
+    return Track(sections)
+
+
+class CaptureTests(unittest.TestCase):
+    def test_ai_cuts_share_sample_and_reset_clock(self):
+        frames = [frame(t) for t in (.03, 1, 2, 3, 4)]
+        state = dict(cuts=[3, 5], laps=[2, 2])
+        laps = list(telemetry.split_laps(frames, state, CHECK, "ai", "ai_test", "test", frames[0]))
+        self.assertEqual([[p["t"] for p in l["path"]] for l in laps], [[.03, 1, 2], [0, 1, 2]])
+        self.assertEqual(laps[1]["path"][0]["x"], 40)
+        self.assertEqual(laps[1]["info"]["distance_m"], 40)
+        self.assertEqual(laps[1]["info"]["top_speed_kmh"], 72)
+        self.assertEqual(laps[1]["run_id"], "ai_test")
+        self.assertEqual(laps[1]["lap"], 2)
+        with self.assertRaises(ValueError):
+            list(telemetry.split_laps(frames[:-1], state, CHECK, "ai", "bad", "test", frames[0]))
+
+    def test_partial_mcp_reply(self):
+        client = Mock()
+        client.lua_json.return_value = [frame(0)]
+        with self.assertRaises(ValueError):
+            telemetry.read_trace(client, dict(samples=3))
+
+    def test_human_mcp_to_file(self):
+        client = Mock()
+        client.lua.side_effect = ["ok", "ok"]
+        client.lua_json.return_value = [frame(3), frame(3.1), frame(3.2)]
+        state = dict(cuts=[1, 3], samples=3, laps=[.2])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(ai_lap, "connect", return_value=(client, CHECK)), \
+                patch.object(ai_lap, "install"), patch.object(ai_lap, "prepare_lap", return_value=[frame(0)]), \
+                patch.object(ai_lap, "wait_for_laps", return_value=state):
+            record_telemetry.record(Mock(reference=None, dir=Path(tmp)))
+            data = read_lap(next(Path(tmp).glob("human_*.json")))
+            self.assertEqual(data["source"], "human")
+            self.assertEqual(data["path"][0]["t"], 0)
+            self.assertEqual(data["clock"], "simulation")
+            self.assertIn("arm()", client.lua.call_args_list[0].args[0])
+            client.lua.assert_called_with(ai_lap.STOP)
+
+    def test_stalled_realistic_launch(self):
+        client = Mock()
+        client.lua_json.return_value = dict(status="running", laps=[], t=16, topSpeed=.1, speed=0)
+        with self.assertRaisesRegex(ai_lap.McpError, "no launch"):
+            ai_lap.wait_for_laps(client, 2, 20)
+
+
+class AnalysisTests(unittest.TestCase):
+    def test_actual_human_files_preserved_and_supported(self):
+        for path in (ROOT / "laps").glob("lap_*.json"):
+            data = read_lap(path)
+            self.assertEqual(data["clock"], "wall")
+            result = analyse(data, Track([]))
+            self.assertFalse(result["events"])
+            self.assertFalse(result["points"][0]["wheels"])
+
+    def test_surface_and_limit_are_independent(self):
+        view = analyse(simulated(), circuit())
+        inside, kerb, runoff = view["points"][:3]
+        self.assertEqual(inside["wheels"]["FL"]["limit"], "inside")
+        self.assertEqual(kerb["wheels"]["RL"]["limit"], "inside")
+        self.assertEqual(runoff["wheels"]["FR"]["surface"], "ASPHALT")
+        self.assertEqual(runoff["wheels"]["FR"]["limit"], "outside")
+        self.assertEqual([e["kind"] for e in view["events"]], ["kerb", "exit"])
+        self.assertAlmostEqual(view["events"][1]["duration"], .1)
+        self.assertEqual(view["events"][1]["peak"], 72)
+        self.assertEqual(view["events"][1]["index"], 2)
+
+    def test_missing_data_and_configurable_rule(self):
+        data = simulated()
+        del data["path"][2]["wheels"]["FL"]
+        data["path"][3]["wheels"]["RL"]["load"] = 0
+        strict = analyse(data, circuit())
+        self.assertEqual([e["kind"] for e in strict["events"]], ["kerb"])
+        self.assertEqual(strict["points"][3]["wheels"]["RL"]["limit"], "unknown")
+        self.assertIsNone(strict["points"][3]["wheels"]["RL"]["surface"])
+        self.assertEqual(analyse(data, circuit(), 3)["events"][-1]["kind"], "exit")
+        with self.assertRaises(ValueError):
+            find_events([], 0)
+
+    def test_edges_and_missing_mod(self):
+        track = circuit()
+        for y in (5, 5.2, -5.2):
+            self.assertEqual(track.limit(dict(x=42, y=y, width=.2, load=100), 42), "unknown")
+        track.sections[42][4] = 0
+        self.assertEqual(track.limit(dict(x=42, y=8, width=.2, load=100), 42), "unknown")
+        with tempfile.TemporaryDirectory() as tmp:
+            view = analyse(simulated(), load_track(Path(tmp) / "missing.zip"))
+        self.assertEqual(view["points"][1]["wheels"]["RR"]["surface"], "RUMBLE_STRIP")
+        self.assertEqual(view["points"][2]["wheels"]["FR"]["limit"], "unknown")
+        self.assertEqual([e["kind"] for e in view["events"]], ["kerb"])
+
+    def test_calibration_and_distance_direction(self):
+        data = json.loads((ROOT / "dashboard/interlagos.json").read_text())
+        track = Track(data["sections"])
+        self.assertAlmostEqual(track.length, 4310, delta=1)
+        a = track.locate(-485.5, -264.5)[1]
+        b = track.locate(-475.7, -303)[1]
+        self.assertAlmostEqual((b - a) % track.length, 40, delta=2)
+
+    def test_section_times_rotated_start_and_different_driven_distances(self):
+        for offset in (3, 173, 275):
+            points = [dict(t=i*.1, s=(offset+i*5) % 400, d=i*6) for i in range(81)]
+            self.assertEqual(section_times(points, 400, 8), [2, 2, 2, 2])
+        for p in points:
+            if 90 <= p["s"] <= 110:
+                p["s"] = None
+        self.assertEqual(section_times(points, 400, 8), [None, None, 2, 2])
+
+    def test_gaps_do_not_inflate_events(self):
+        points = [dict(t=t, v=40, wheels={"FL": {"surface": "RUMBLE_STRIP"}})
+                  for t in (0, .1, 1.5, 1.6)]
+        events = find_events(points)
+        self.assertEqual(len(events), 2)
+        self.assertAlmostEqual(sum(e["duration"] for e in events), .2)
+
+
+class HttpTests(unittest.TestCase):
+    def test_archive_round_trip_and_bad_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            path = root / "human_runs/human_test.json"
+            path.parent.mkdir()
+            telemetry.write_json(path, simulated())
+            bad = simulated()
+            bad["path"][1]["v"] = math.nan
+            path.with_name("human_bad.json").write_text(json.dumps(bad))
+            (root / "ai_runs").mkdir()
+            (root / "ai_runs/ai_old.json").write_text('{}')
+            with ThreadingHTTPServer(("127.0.0.1", 0), handler(circuit(), root)) as server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+
+                def get(url):
+                    with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}" + url) as r:
+                        return r.read()
+                try:
+                    listing = json.loads(get("/api/laps"))
+                    self.assertEqual(len(listing["laps"]), 1)
+                    self.assertEqual(listing["skipped"], ["human_runs/human_bad.json"])
+                    query = "?" + urllib.parse.urlencode({"id": listing["laps"][0]["id"]})
+                    self.assertEqual(get("/download" + query), path.read_bytes())
+                    view = json.loads(get("/api/lap" + query))
+                    self.assertEqual(view["events"][1]["kind"], "exit")
+                    with self.assertRaises(urllib.error.HTTPError):
+                        get("/download?id=../README.md")
+                finally:
+                    server.shutdown()
+                    thread.join()

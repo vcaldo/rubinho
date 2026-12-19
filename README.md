@@ -2,24 +2,31 @@
 
 A framework for trying improvements to lap data and seeing whether the BeamNG.drive AI drives them better. The idea is a loop: take a recorded lap, change it, have the AI drive the modified lap, and compare the result with the baseline. The chosen track is **Gheo Interlagos**.
 
-The first piece is `record_lap.py`, a lap recorder that saves your laps to files Python can read directly.
+## Local telemetry dashboard
 
-## Status
+From the repository root, run the following command and open [127.0.0.1:8765](http://127.0.0.1:8765/). Ctrl+C stops the server.
 
-- [x] Lap recorder, tested with simulated laps
-- [ ] Test the recorder with the real game
-- [ ] Record a good lap at Interlagos, to use as the baseline
-- [x] Script that times the game's AI over two laps (`ai_lap.py`)
-- [ ] Test `ai_lap.py` with the real game (it is being checked, see `TODO.md`)
-- [ ] Script that makes the AI follow a recorded lap
-- [ ] Framework to try improvements to the lap data (racing line, speed) and compare each run with the baseline
+```powershell
+python -B -m dashboard
+```
 
-## Requirements
+The read-only server runs on Python 3 (tested with 3.12) and binds to IPv4 loopback only. No packages, network services or running game are needed for analysis. Use `--port 8766` for another port or `--mod "C:\path\Gheo_Interlagos.zip"` for another copy of the mod. With the mod missing the recorded lines, speeds and measured wheel contacts still work. The server reads the original human files in `laps/`, new human files in `human_runs/` and measured AI laps under `ai_runs/ai_*/`. Older AI summaries have no measured positions and are ignored.
 
-- BeamNG.drive. The telemetry format was checked against version 0.41.
-- Python 3. No packages to install.
+- Select a recording, then hover over the map or the speed plot. Scroll to zoom, drag to pan, and use **Fit** to return to the whole circuit. **JSON** downloads the original lap. Refresh the archive after recording.
+- Select an event to zoom to the first sample. Contact comes from the game. Limits are estimates against painted lines. Set **Exit** to the minimum number of tyres fully outside, default four. Human MotionSim laps have no wheel measurements.
+- Use **+ Compare** for a second lap. A is solid and B dashed. Both use the same speed scale. **AI target A** adds the geometry sent to the AI. With calibration, the plot uses common circuit distance and shows the time difference for the selected 100 m section when clocks match. The sample readout always shows that car's own distance and time.
+- See [telemetry format and validation](dashboard/README.md) for units, measurement changes, limits, calibration and real-game checks.
 
-## Recording a lap
+## Record a human lap with wheel contacts
+
+1. Load **Gheo Interlagos in single player** on BeamNG.drive 0.41. Enable **Options → Advanced → Enable MCP server**. Use Grid Start and face the normal racing direction. Keep the game unpaused. Run only one recorder or AI experiment at a time.
+2. Run `python -B record_telemetry.py` from the repository root. The default gate is taken from the fastest file in `laps/`. To use the validation gate explicitly, run `python -B record_telemetry.py --reference laps/lap_20261219_143312.json`.
+3. Drive through the yellow line. The first forward crossing starts the recording. Complete a lap and cross again. The script ends automatically and prints the JSON location under `human_runs/`. Ctrl+C cancels the partial lap. A reset, teleport or vehicle change aborts the recording. Run the command again for another lap.
+4. Refresh the dashboard and select the human recording. To use the same geometry for the AI, pass the saved file to `python -B ai_lap.py --lap human_runs/FILE_NAME.json`.
+
+This recorder uses the repository copy of `lapLab.lua` through MCP, leaves vehicle controls alone and needs no MotionSim setup. It supports `--port`, `--request-timeout`, `--timeout` and `--dir` like the AI script. The default timeout is 900 wall seconds. Custom directories are outside the default dashboard archive. BeamMP disables MCP in multiplayer.
+
+## Record position and speed only with MotionSim
 
 1. In the game, open **Options → Protocols** and turn on **MotionSim UDP protocol**. Leave the address at `127.0.0.1` and the port at `4444`.
 2. In this folder, run:
@@ -102,9 +109,9 @@ In single player you can use the game's own recorder: **F11 → Window → Gamep
 
 `ai_lap.py` drives a car around the circuit with the game's own AI and records its lap times. It talks to the game through its **MCP server**, so no mod is needed. (BeamNGpy is not expected to connect to the Steam release of version 0.41, because that release does not include the `techCore` module.)
 
-The lap to drive is one you recorded with `record_lap.py`: by default the fastest one in `laps/`, or another one with `--lap`. The AI drives **the recorded line** and chooses its own speeds. The script sends only the lap's points (one every 3 m, as `x, y, z`, plus the car's direction at the first one) and the game's AI follows them with `ai.driveUsingPath{script = ...}`. The recorded speeds are **not** sent, because a speed on a point forces the AI to that speed there. This is what the experiment loop needs: change the points (a different line) and the AI drives that line as it would drive any road. Each point becomes a road node as wide as the car. The game puts the car on the lap's first point, standing still, and the finish line is across that point, so the time is directly comparable with the recorded lap.
+The lap to drive is one you recorded with `record_lap.py`: by default the fastest one in `laps/`, or another one with `--lap`. The AI drives **the recorded line** and chooses its own speeds. The script sends only the lap's points (one every 3 m, as `x, y, z`, plus the car's direction at the first one) and the game's AI follows them with `ai.driveUsingPath{script = ...}`. The recorded speeds are **not** sent, because a speed on a point forces the AI to that speed there. This is what the experiment loop needs: change the points (a different line) and the AI drives that line as it would drive any road. Each point becomes a road node as wide as the car. The game puts the car on the lap's first point, standing still, and the finish line is across that point, so both use the same gate. MotionSim and simulation clocks differ.
 
-The car's gearbox is put in **`realistic`** for every run, whatever mode you had, so runs do not depend on your setting. The game restores your mode when the AI stops. Do not press **Q** during a run. The game's AI has no gear-changing code of its own, so check that the car you use shifts in this mode (see `TODO.md`).
+The car's gearbox is put in **`realistic`** for every run, whatever mode you had, so runs do not depend on your setting. The game restores your mode when the AI stops. Do not press **Q** during a run. For the tested setup choose **Sunburst RS DCT** (`sport_RS_DCT.pc`). After placement the recorder reasserts realistic mode, starts the DCT engine if off and selects Drive. Each sample checks the controller mode. Manual gearboxes have no automatic shift assistance here. The manual rally Sunburst stayed in neutral with ignition off during validation. An AI launch below 1 m/s for 15 simulation seconds stops with an error.
 
 `ai.startFollowing` is not used, on purpose. With a file that has no speeds (like the F11 recorder's) it plays the recording back by time, like a ghost car. With speeds it forces the AI to them. `ai_lap.py` calls `ai.driveUsingPath{script = ...}` instead, which leaves the speeds to the AI.
 
@@ -135,19 +142,7 @@ The script sends `lapLab.lua` to the game with the `run_lua` tool, so the game a
 | `--timeout` | `900` | Give up after this many seconds |
 | `--request-timeout` | `20` | Seconds to wait for each answer from the game |
 
-Each run is saved as `ai_YYYYMMDD_HHMMSS.json`:
-
-```json
-{
-  "date": "2026-12-19T15:14:19", "label": "", "mode": "lap", "level": "gheo_interlagos", "vehicle": "sunburst2",
-  "lap_file": "lap_20261219_143312.json", "recorded_lap_s": 127.895, "gearbox": "realistic",
-  "settings": {"laps": 2, "aggression": 0.9, "racing": true},
-  "laps_s": [143.5, 137.4], "rolling_lap_s": 137.4,
-  "script_points": 1248, "route_length_m": 4246.7, "top_speed_kmh": 180.3, "damage": 0
-}
-```
-
-The numbers above are only an example. `route_length_m` is the length of the straight lines between the points, so it differs a little from the recorded lap's `distance_m`. The script stops if the car is more than 1000 m from the lap: it was probably driven on another level. `mode` is always `lap`. Files in `ai_runs/` without `gearbox` were written before the gearbox was fixed to `realistic`, so do not compare them with newer runs without saying so. The two oldest files also have no `mode`: they come from a `road` mode that was removed (the AI drove the level's road nodes with its own line; see git history).
+The summary is written to `ai_runs/ai_YYYYMMDD_HHMMSS_ffffff.json`. Its `telemetry` array points to the measured files `lap_001.json`, `lap_002.json`, etc. in a sibling folder named after the run. The separate `target.json` holds the script coordinates. Use [the new reference run and timing conventions](dashboard/README.md) when comparing results. Earlier summaries may contain placement velocity spikes and a configured gearbox mode that disagreed with the actual controller.
 
 ### Testing the join on the finish straight
 

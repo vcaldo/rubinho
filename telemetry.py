@@ -1,0 +1,76 @@
+"""Store measured BeamNG samples, independently of the AI's input line."""
+import json
+import math
+from pathlib import Path
+
+CHUNK = 250  # frames per MCP reply
+SCHEMA = "rubinho.telemetry/1"
+UNITS = {"position": "m", "width": "m", "v": "m/s", "t": "s", "load": "N"}
+
+
+def distance(a, b):
+    return math.dist([a[k] for k in "xyz"], [b[k] for k in "xyz"])
+
+
+def read_trace(client, state):
+    count = state["samples"]
+    trace = []
+    for first in range(1, count + 1, CHUNK):
+        batch = client.lua_json(f"return jsonEncode(extensions.lapLab.readTrace({first}, {CHUNK}))")
+        if not isinstance(batch, list) or len(batch) != min(CHUNK, count - first + 1):
+            raise ValueError(f"Incomplete telemetry at sample {first}")
+        trace.extend(batch)
+    return trace
+
+
+def sample(frame, start, first):
+    point = {k: round(frame[k], 4) for k in "xyzv"}
+    point["t"] = round(frame["t"] - start, 7)
+    if first:
+        for key in ("dir", "up"):
+            if key in frame:
+                point[key] = frame[key]
+    point["gear"] = frame.get("gear")
+    point["gearbox"] = frame.get("gearbox")
+    point["wheels"] = {
+        name: {k: round(v, 4) if isinstance(v, float) else v for k, v in wheel.items()}
+        for name, wheel in (frame.get("wheels") or {}).items()
+    }
+    return point
+
+
+def split_laps(trace, state, check, source, run_id, reference, gate):
+    """GE cuts are one-based, inclusive. Share the crossing sample across the seam."""
+    cuts = state["cuts"]
+    if source == "ai":
+        cuts = [1, *cuts]
+    if (len(cuts) != len(state["laps"]) + 1 or cuts[0] != 1 or cuts[-1] != len(trace)
+            or any(a >= b for a, b in zip(cuts, cuts[1:]))
+            or any(b["t"] <= a["t"] for a, b in zip(trace, trace[1:]))):
+        raise ValueError("Invalid trace or lap cuts")
+    for number, (a, b, duration) in enumerate(zip(cuts, cuts[1:], state["laps"]), 1):
+        standing = number == 1 and source == "ai"
+        start = 0 if standing else trace[a - 1]["t"]
+        path = [sample(frame, start, i == 0) for i, frame in enumerate(trace[a - 1:b])]
+        if abs(path[-1]["t"] - duration) > 0.0001:
+            raise ValueError("Lap time disagrees with trace")
+        length = sum(map(distance, path, path[1:]))
+        yield {
+            "schema": SCHEMA, "source": source, "run_id": run_id, "lap": number,
+            "level": check["level"], "vehicle": check["vehicle"], "game": check.get("game"),
+            "configuration": check.get("configuration"), "transmission": trace[a - 1].get("transmission"),
+            "clock": "simulation", "units": UNITS, "reference": reference,
+            "start": "standing" if standing else "rolling",
+            "gate": {k: gate[k] for k in ("x", "y", "z", "dir") if k in gate},
+            "info": {"time_s": round(duration, 7), "distance_m": round(length, 2),
+                     "top_speed_kmh": round(max(p["v"] for p in path) * 3.6, 1),
+                     "points": len(path)},
+            "path": path,
+        }
+
+
+def write_json(path: Path, data):
+    # Publish only complete files to a dashboard running during capture.
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    tmp.replace(path)

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rubinho · Lap telemetry</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="37" height="28" viewBox="0 0 42 30" aria-hidden="true">
+        <path fill="currentColor" d="M1 28 11 2h7L8 28zm11 0L22 2h13q9 0 5 10-2 6-9 7l5 9h-9l-5-14h7q3 0 4-3t-2-3h-5l-7 20z"/>
+      </svg> Rubinho
+    </div>
+    <div class="title">Lap telemetry</div>
+    <div class="local"><i></i> Local archive</div>
+    <button id="refresh" title="Reload recordings" aria-label="Reload recordings">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M20 5v6h-6M20 11a8.4 8.4 0 1 0-1.6 6"/>
+      </svg>
+    </button>
+  </header>
+  <main>
+    <aside class="library card">
+      <div class="heading"><h2>Recordings</h2><span id="count"></span></div>
+      <div id="list"></div>
+      <p class="hint">Select a lap to inspect it. Use <b>+ Compare</b> to overlay a second lap.</p>
+      <p class="hint" id="skipped"></p>
+    </aside>
+    <section class="track card">
+      <div class="heading">
+        <div><h1 id="trackName">Gheo Interlagos</h1><div id="trackMeta" class="muted"></div></div>
+        <div class="tools">
+          <button id="out" title="Zoom out" aria-label="Zoom out">−</button>
+          <button id="in" title="Zoom in" aria-label="Zoom in">+</button>
+          <button id="fit" title="Fit circuit">Fit</button>
+        </div>
+      </div>
+      <div id="plot">
+        <canvas id="map" aria-label="Driven line by speed. Drag to pan and scroll to zoom."></canvas>
+        <div id="key"></div>
+        <div class="scale"><span>0</span><i></i><span id="max"></span> km/h</div>
+      </div>
+      <div class="layers">
+        <label><input id="paving" type="checkbox" checked>Terrain</label>
+        <label><input id="lines" type="checkbox" checked>White lines</label>
+        <label id="targetLabel"><input id="target" type="checkbox">AI target A</label>
+        <div id="terrainKey"><span>Kerb</span><span>Grass</span><span>Gravel</span><span>Paving</span></div>
+        <span id="mapHint">Scroll to zoom · Drag to pan</span>
+      </div>
+    </section>
+    <aside class="detail card">
+      <div class="heading"><h2>Sample <span id="active" class="tag">A</span></h2><span id="atTime"></span></div>
+      <div class="metrics">
+        <div><strong id="speed">—</strong> km/h</div>
+        <div><strong id="distance">—</strong> m</div>
+      </div>
+      <table>
+        <thead><tr><th>Tyre</th><th>Contact</th><th>Limit <small>est.</small></th></tr></thead>
+        <tbody id="wheels"></tbody>
+      </table>
+      <div class="hint" id="accuracy"></div>
+      <div class="heading eventsHeading">
+        <h2>Events <span id="eventCount"></span></h2>
+        <label>Exit <select id="threshold" aria-label="Minimum wheels outside">
+          <option value="4">4 wheels</option><option value="3">3+ wheels</option>
+          <option value="2">2+ wheels</option><option value="1">1+ wheel</option>
+        </select></label>
+      </div>
+      <div id="events"></div>
+    </aside>
+    <section class="speed card">
+      <div class="heading"><h2>Speed <small>km/h</small></h2><span id="alignment"></span></div>
+      <div class="graph"><canvas id="chart" aria-label="Speed by distance"></canvas></div>
+      <div id="split"></div>
+    </section>
+  </main>
+  <div id="message" role="status" hidden></div>
+</body>
+</html>
