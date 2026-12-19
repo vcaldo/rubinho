@@ -254,6 +254,15 @@ local function begin(veh, opts, human)
   return 'ok'
 end
 
+-- Human timing needs a line and distance filter, without an AI route.
+local function setHumanGate(x, y, z, dx, dy, length)
+  local normal = vec3(dx, dy, 0)
+  normal:normalize()
+  scriptPoints, routeNodes, route, routeLen = nil, nil, {}, length
+  gate = {pos = vec3(x, y, z), normal = normal, halfWidth = GATE_HALF_WIDTH}
+  return 'ok'
+end
+
 local function arm(laps)
   local veh = getPlayerVehicle(0)
   if not veh or not gate then return 'no car or route' end
@@ -457,7 +466,7 @@ local SAMPLE = [[
 ]]
 
 local function updateRun(dtSim)
-  if showRoute and #route > 1 then
+  if showRoute then
     for i = 1, #route - 1 do
       debugDrawer:drawLine(route[i] + vec3(0, 0, 0.4), route[i + 1] + vec3(0, 0, 0.4), green)
     end
@@ -621,6 +630,7 @@ M.onExtensionUnloaded = function()
 end
 M.onUpdate = onUpdate
 M.onVehicleResetted = onVehicleResetted
+M.setHumanGate = setHumanGate
 M.arm = arm
 M.discardBefore = discardBefore
 M.accept = accept

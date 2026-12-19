@@ -295,3 +295,39 @@ for i = 1, 2 do
   assert(lab.readTrace(cut, 1)[1].t == s.t)
 end
 lab.stop()
+
+-- Exercise the GP gate without route points. Use actual XY geometry here.
+local mt = {}
+mt.__index = mt
+function vec3(x, y, z) return setmetatable({x=x, y=y, z=z}, mt) end
+function mt.__sub(a, b) return vec3(a.x-b.x, a.y-b.y, a.z-b.z) end
+function mt.__mul(a, b) return vec3(a.x*b, a.y*b, a.z*b) end
+function mt:dot(b) return self.x*b.x + self.y*b.y + self.z*b.z end
+function mt:length() return math.sqrt(self:dot(self)) end
+function mt:normalize()
+  local n = self:length()
+  self.x, self.y, self.z = self.x/n, self.y/n, self.z/n
+end
+function mt:distance(b) return (self-b):length() end
+function mt:z0() return vec3(self.x, self.y, 0) end
+local x, y = -479.49047851562, -272.35830688477
+assert(lab.setHumanGate(x, y, 137.077, .246826766, -.96859177, 4309.945) == 'ok')
+assert(#lab.getRoute() == 0)
+local function pass(t, side, lateral)
+  lab.accept(1, t, {x=x+.25*side+lateral, y=y-side, z=137, v=20})
+end
+assert(lab.arm(1) == 'ok')
+pass(1, 1, 0)
+pass(2, -1, 0)
+pass(3, 1, 20)
+assert(lab.state().samples == 0)
+pass(4, -1, 0)
+pass(5, 1, 0)
+assert(lab.state().samples == 1)
+pass(6, -1, 0)
+pass(7, 1, 0)
+assert(#lab.state().laps == 0)
+pass(114, -1, 0)
+pass(115, 1, 0)
+assert(lab.state().status == 'finished' and lab.state().laps[1] == 110)
+lab.stop()

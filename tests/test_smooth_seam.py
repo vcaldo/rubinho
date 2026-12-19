@@ -23,6 +23,8 @@ class SmoothSeamTests(unittest.TestCase):
             ("lap_20261219_143104.json", 1259, 15, 1.51),
         ]:
             with self.subTest(lap=name):
+                if not (ai_lap.LAPS_DIR / name).is_file():
+                    self.skipTest(f"Optional historical lap missing: {name}")
                 _, lap = ai_lap.load_lap(ai_lap.LAPS_DIR / name)
                 original = copy.deepcopy(lap)
                 points = ai_lap.script_from_lap(lap)

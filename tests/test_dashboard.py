@@ -63,21 +63,25 @@ class CaptureTests(unittest.TestCase):
 
     def test_human_mcp_to_file(self):
         client = Mock()
-        client.lua.side_effect = ["ok", "ok"]
+        client.lua.side_effect = ["true", "ok", "ok", "ok"]
         client.lua_json.side_effect = [
             dict(model="test-car", path="vehicles/test-car/rubinho_test.pc"),
             dict(cuts=[1, 3], samples=3, laps=[.2], status="finished", t=3.2, speed=20),
             [frame(3), frame(3.1), frame(3.2)],
         ]
         with tempfile.TemporaryDirectory() as tmp, patch.object(ai_lap, "connect", return_value=(client, CHECK)), \
-                patch.object(ai_lap, "install"), patch.object(ai_lap, "prepare_lap", return_value=[frame(0)]):
+                patch.object(ai_lap, "LAPS_DIR", Path(tmp) / "missing"), patch.object(ai_lap, "load_lap") as load:
             record_telemetry.record(Mock(reference=None, dir=Path(tmp), no_live=True, laps=1, timeout=900))
             data = read_lap(next(Path(tmp).glob("human_*.json")))
             self.assertEqual(data["source"], "human")
             self.assertEqual(data["vehicle_config_path"], "vehicles/test-car/rubinho_test.pc")
             self.assertEqual(data["path"][0]["t"], 0)
             self.assertEqual(data["clock"], "simulation")
-            self.assertIn("arm(1)", client.lua.call_args_list[0].args[0])
+            load.assert_not_called()
+            self.assertEqual(data["reference"], record_telemetry.GP_REFERENCE)
+            self.assertEqual(data["gate"], record_telemetry.GP_GATE)
+            self.assertIn("setHumanGate(-479.490", client.lua.call_args_list[1].args[0])
+            self.assertIn("arm(1)", client.lua.call_args_list[2].args[0])
             client.lua.assert_called_with(ai_lap.STOP)
 
     @patch("ai_lap.POLL_SECONDS", 0)
@@ -95,7 +99,7 @@ class CaptureTests(unittest.TestCase):
                 ]
                 args = Mock(dir=Path(tmp), laps=None, timeout=900)
                 with self.assertRaises(error):
-                    record_telemetry.capture(args, "ref", client, CHECK, [frame(0)], None, {})
+                    record_telemetry.capture(args, "ref", client, CHECK, frame(0), None, {})
                 client.lua.assert_called_with(ai_lap.STOP)
                 first, second = sorted((read_lap(p) for p in Path(tmp).glob("*.json")), key=lambda d: d["lap"])
                 self.assertEqual([first["lap"], second["lap"]], [1, 2])

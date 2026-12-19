@@ -348,7 +348,7 @@ class LiveTests(unittest.TestCase):
         points = [dict(x=x, y=.01*x if x < 0 else 0, z=0) for x in [0, 5, 10, *range(-75, 0, 5)]]
         lap = dict(path=points, info=dict(time_s=1, distance_m=180))
         client = Mock()
-        client.lua.return_value = "ok"
+        client.lua.side_effect = ["ok", "ok"] if ai else ["true", "ok", "ok", "ok"]
         check = dict(level="gheo_interlagos", vehicle="car", vehicle_id=7, pos=points[0])
         trace = [frame(t) for t in ((.1, .2, .3, .4, .5) if ai else (2, 2.1, 2.2))]
         sizes = iter([2, 2, 4, 5] if ai else [0, 1, 2, 3])

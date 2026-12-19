@@ -378,9 +378,13 @@ def connect(port, request_timeout=REQUEST_TIMEOUT):
     return client, check
 
 
-def install(client, points, scales=None):
+def install_extension(client):
     if client.lua(INSTALL.format(source=lua_string(LAPLAB.read_text(encoding="utf-8")))) != "true":
         raise McpError("the game did not load lapLab.lua; see beamng.log")
+
+
+def install(client, points, scales=None):
+    install_extension(client)
     route = client.lua_json(SET_SCRIPT.format(points=lua_points(points, scales)))
     if "error" in route:
         raise McpError(f"could not set the route: {route['error']}")

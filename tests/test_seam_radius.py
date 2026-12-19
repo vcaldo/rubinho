@@ -27,8 +27,12 @@ class SeamRadiusTests(unittest.TestCase):
                 ai_lap.seam_radius_value(value)
 
     def test_cli_with_and_without_smoothing(self):
-        path = ai_lap.LAPS_DIR / "lap_20261219_143312.json"
-        _, lap = ai_lap.load_lap(path)
+        path = Path("synthetic.json")
+        xs = [3.6*i for i in [*range(21), *range(-20, 0)]]
+        lap = dict(info=dict(time_s=100, distance_m=288), path=[dict(x=x, y=min(x, 0)*.01, z=0) for x in xs])
+        load = patch.object(ai_lap, "load_lap", return_value=(path.name, lap))
+        load.start()
+        self.addCleanup(load.stop)
         points = ai_lap.script_from_lap(lap)
         for smooth in (False, True):
             line = ai_lap.smooth_seam(points) if smooth else points
