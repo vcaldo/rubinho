@@ -8,6 +8,7 @@ local function vector(x, y, z)
   function a:z0() return self end
   function a:length() return 0 end
   function a:dot() return self.x end -- gate at the origin facing +x
+  function a:cross() return a end
   return setmetatable(a, {__sub=function() return a end, __mul=function() return a end})
 end
 vec3, ColorF = vector, vector
@@ -299,7 +300,10 @@ lab.stop()
 -- Exercise the GP gate without route points. Use actual XY geometry here.
 local mt = {}
 mt.__index = mt
-function vec3(x, y, z) return setmetatable({x=x, y=y, z=z}, mt) end
+function vec3(x, y, z)
+  if type(x) == 'table' then return vec3(x.x, x.y, x.z) end
+  return setmetatable({x=x, y=y, z=z}, mt)
+end
 function mt.__sub(a, b) return vec3(a.x-b.x, a.y-b.y, a.z-b.z) end
 function mt.__mul(a, b) return vec3(a.x*b, a.y*b, a.z*b) end
 function mt:dot(b) return self.x*b.x + self.y*b.y + self.z*b.z end
@@ -334,16 +338,25 @@ lab.stop()
 
 -- Use the actual queued vehicle sampler for human frames, including a delayed crossing.
 function mt.__add(a, b) return vec3(a.x+b.x, a.y+b.y, a.z+b.z) end
+function mt:cross(b)
+  return vec3(self.y*b.z-self.z*b.y, self.z*b.x-self.x*b.z, self.x*b.y-self.y*b.x)
+end
 local side = -1
 function obj:getPosition() return vec3(x, y-side, 137) end
-function obj:getNodePosition() return vec3(0, 0, 0) end
+function obj:getDirectionVector() return vec3(0, -1, 0) end
+function obj:getDirectionVectorUp() return vec3(0, 0, 1) end
+function obj:getNodePosition(id) return vec3(-id, id, 0) end
 function obj:getRollPitchYawAngularVelocity() return 0, 0, -.2 end
-wheels.wheels = {{name='FL', wheelSpeed=0}}
+wheels.wheels = {{name='FL', node1=0, node2=1, wheelSpeed=0, downForceRaw=100, tireWidth=.2,
+  hasTire=true, contactMaterialID1=10, contactMaterialID2=4}}
+particles.getMaterialsParticlesTable = function() return {[10]={name='ASPHALT'}} end
 input.state = {throttle={val=0}, brake={val=.6}, steering={val=-.3}, parkingbrake={val=1}}
 hydros = {hydros={{inputSource='steering_input'}}}
 sensors = {gx2=9.80665, gy2=-4.903325, gz2=-9.80665}
 e.gearIndex, e.rpm, e.clutch, e.brake, e.throttle = 0, 0, 1, .4, .1
 e.steering, e.steering_input, e.absActive, e.tcsActive = 45, -.2, false, true
+e.parkingbrake = 0
+local readings, driver = e, input.state
 assert(lab.arm(1) == 'ok')
 sample(.02)
 side = 1
@@ -357,6 +370,32 @@ assert(p.clutchInput == nil and p.clutch == 1 and p.parkingbrakeInput == 1)
 assert(p.steeringInput == -.3 and p.steeringApplied == -.2 and p.steeringDeg == -45)
 assert(p.gLong == .5 and p.gLat == -1 and p.gVert == 1 and p.yawRate == -.2)
 assert(p.absActive == 0 and p.tcsActive == 1)
+assert(p.parkingbrake == 0 and p.wheels.FL.steerDeg == 45 and p.wheels.FL.surface == 'ASPHALT')
+lab.stop()
+
+-- Feed identical vehicle readings to the queued AI sampler, through normal launch.
+lab.setScript({{x=x,y=y,z=137,dir={x=0,y=-1}}, {x=x,y=y-2,z=137}, {x=x+1,y=y-1,z=137}})
+start('realistic', 'dctGearbox')
+assert(place('realistic').phase == 'engagement')
+e.gearIndex, e.gear = 1, 'D'
+assert(sample(.04).phase == 'driving')
+for k, value in pairs(readings) do e[k] = value end
+e.engineRunning, e.gear = 1, 'D'
+input.state = driver
+-- Mirror the axle nodes to verify that their order does not affect the sign.
+local wheel = wheels.wheels[1]
+wheel.node1, wheel.node2 = wheel.node2, wheel.node1
+sample(.04)
+local actual = lab.readTrace(lab.state().samples, 1)[1]
+for _, key in ipairs({'x', 'y', 'z', 'v', 'gear', 'rpm', 'throttle', 'brake', 'clutch', 'parkingbrake',
+  'steeringApplied', 'steeringDeg', 'gLong', 'gLat', 'gVert', 'yawRate', 'absActive', 'tcsActive'}) do
+  assert(actual[key] == p[key], key)
+end
+for _, key in ipairs({'x', 'y', 'z', 'width', 'load', 'surface', 'wheelSpeed', 'steerDeg'}) do
+  assert(actual.wheels.FL[key] == p.wheels.FL[key], key)
+end
+assert(actual.phase and actual.selector == 'D' and actual.ignition == 2 and actual.engineRunning == 1)
+assert(not actual.steeringInput and not actual.parkingbrakeInput and not actual.throttleInput)
 sensors.gx2, sensors.gy2, sensors.gz2 = -9.80665, 9.80665, 0/0
 e.hasABS, e.tcsActive, e.rpm = 0, nil, math.huge
 hydros, input.state.steering.val, wheels.wheels[1].wheelSpeed = nil, -math.huge, 0/0
@@ -364,4 +403,4 @@ sample(.04)
 assert(lastSample.gLong == -1 and lastSample.gLat == 1 and lastSample.gVert == nil)
 assert(not lastSample.steeringDeg and not lastSample.steeringInput and not lastSample.rpm)
 assert(not lastSample.absActive and not lastSample.tcsActive and not lastSample.wheels.FL.wheelSpeed)
-lab.stop()
+stop('realistic')

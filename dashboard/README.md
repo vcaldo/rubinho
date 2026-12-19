@@ -68,7 +68,7 @@ Human and AI wheel telemetry use `schema = "rubinho.telemetry/1"` with the follo
 | `vehicle_config_path` | Human recordings only. Virtual path to the session save, for example `vehicles/sunburst2/rubinho_20261219_143312_123456.pc`. The original `configuration` can refer to an earlier setup. |
 | `source`, `run_id`, `lap`, `start` | `human` or `ai`, recording identifier, one-based number, `standing` or `rolling`. For AI, the ID is also the summary basename. |
 | `reference`, `gate` | GP timing node ID (`001-InterlagosGPTT/startNode/5`) or input filename, plus world coordinates and forward `dir` when supplied. Use `--reference` to match a recorded gate. |
-| `clock`, `units` | `simulation`. Position and width in m, time in s, speed in m/s and raw normal load in N. |
+| `clock`, `units` | Simulation time and a unit map for supported fields. New files from both recorders declare the common units below. Human files additionally declare input ratios. |
 | `info` | `time_s`, `distance_m` (sum of 3D sample chords), `top_speed_kmh` (largest saved speed times 3.6), `points`. |
 | `path` | Samples ordered by increasing lap-local time. The first includes the actual `dir` and `up` vectors for reuse with the AI. |
 
@@ -81,7 +81,7 @@ An illustrative sample with one wheel shown follows. Missing material names and 
   "wheels": {
     "FL": {
       "x": -439.1, "y": -447.0, "z": 140.3, "width": 0.225,
-      "ids": [10, 4], "load": 3391, "surface": "ASPHALT"
+      "ids": [10, 4], "load": 3391, "surface": "ASPHALT", "wheelSpeed": 35.8, "steerDeg": -2.4
     }
   }
 }
@@ -89,34 +89,41 @@ An illustrative sample with one wheel shown follows. Missing material names and 
 
 `FL`, `FR`, `RL`, `RR` are the vehicle's named front/rear, left/right wheels. Wheel XYZ is the midpoint between axle nodes `node1` and `node2` plus `obj:getPosition()` in the z-up world. This is a hub, not the tyre contact patch. Position, 3D velocity magnitude, axle nodes, tyre widths, gear, controller mode, `downForceRaw` and both `contactMaterialID` values come from the same vehicle VM call. The game reports recent physical material IDs per wheel. The recorder resolves the non-rubber side through `particles.getMaterialsParticlesTable()` when one side is rubber (4), a tyre is present, the wheel is intact and the reported load is positive. Two different surfaces under one tyre cannot be reconstructed. Short touches between samples can be missed.
 
-## Driver inputs and G-forces
+## Common telemetry
 
-New human recordings from `record_telemetry.py` include the following optional fields in each `path` sample. The vehicle VM reads them in the same call as position, speed, gear and wheel contacts. They share the original GE simulation timestamp and the existing lap cuts. The recorder applies no additional filtering, resampling or time correction. A zero is a reading. Missing and non-finite readings are omitted.
+Both `record_telemetry.py` and `ai_lap.py` use the same vehicle VM call and Python serializer for these fields. The dashboard and a model can compare each field directly where both recordings contain a reading. Match the vehicle and configuration for comparisons affected by hardware or assists. Use the same gate or align samples by track distance when comparing different cuts. Each sample keeps its original GE simulation timestamp and lap boundary.
 
 The sources below are relative to the installed BeamNG.drive 0.41.0.0.332972 `lua/vehicle/` directory.
 
 | JSON fields | Units and source |
 | --- | --- |
-| `throttleInput`, `brakeInput`, `clutchInput`, `parkingbrakeInput` | 0 released to 1 fully pressed. `input.lua` stores the latest accepted event in `input.state[name].val` before keyboard or pad smoothing. The handbrake can be digital. |
+| `x`, `y`, `z`, `v`, `t` | Z-up world position in metres, magnitude of 3D vehicle velocity in m/s and lap-local simulation seconds. |
 | `throttle`, `brake`, `clutch`, `parkingbrake` | 0–1 controller outputs from `electrics.values`. `controller/vehicleController/vehicleController.lua` publishes throttle, brake and 1 minus clutch ratio (1 disengaged). `electrics.lua` publishes the processed parking brake. Measuring wheel torque or hydraulic pressure would require separate sensors. |
-| `steeringInput`, `steeringApplied` | −1 full left, 0 centred, +1 full right. The first is the event value from `input.state.steering.val`. The second is `electrics.values.steering_input` after input filtering, steering assistance and limits. Normalized controls are clamped to their ranges. |
+| `steeringApplied` | −1 full left, 0 centred, +1 full right. `electrics.values.steering_input` after input filtering, steering assistance and limits. Normalized controls are clamped to their ranges. |
 | `steeringDeg` | Degrees of simulated steering wheel travel, positive right. `hydros.lua` uses steering hydro state and the vehicle's steering lock. The recorder negates `electrics.values.steering` to match input direction and requires a steering hydro. This is separate from the front tyres' steer angles. |
 | `rpm`, `gear` | Engine revolutions per minute and gear index from `electrics.values.rpm` and `gearIndex` in the vehicle controller. Neutral is 0. |
 | `gLong`, `gLat`, `gVert` | Vehicle axes in standard g. Positive forward, right and up respectively. See below for gravity and filtering. |
 | `yawRate` | rad/s, positive right. Third return of `obj:getRollPitchYawAngularVelocity()`, also used by `controller/drivingDynamics/sensors/sensorHub.lua`. |
+| `wheels.<name>.x/y/z`, `width`, `load`, `ids`, `surface` | Hub position and tyre width in metres, raw normal load in N, contact material IDs and resolved material name. |
 | `wheels.<name>.wheelSpeed` | Signed circumferential speed in m/s, positive forward. `wheels.lua` uses wheel angular speed, wheel direction and radius. Slip can make this differ from vehicle speed. |
+| `wheels.<name>.steerDeg` | Road wheel heading relative to the chassis in degrees, positive right. Derived from the axle nodes projected into the vehicle's forward/right plane. Includes toe and suspension movement. An unusable axle or a broken wheel leaves the angle absent. |
 | `absActive`, `tcsActive` | 1 intervening, 0 inactive. The recorder uses the activity values in `electrics.values` from `wheels.lua` and `controller/esc.lua` or `controller/drivingDynamics/supervisors/tractionControl.lua`. The latter smooths the activity flag. A missing flag or an explicitly absent system (`hasABS` or `hasTCS` false) leaves the field out. |
 
 `sensors.lua` reads `sensorX`, `sensorY` and `sensorZnonInertial` in m/s² and applies BeamNG's `newTemporalSmoothingNonLinear(7)` once per graphics update. The recorder uses **−gy2, −gx2, −gz2** divided by **9.80665 m/s²**. The first two channels exclude gravity. The third retains the vertical load including gravity. With Earth gravity and a settled car on level ground, expect approximately **(0, 0, +1) g**. Pitch, banking, bumps and sensor smoothing can affect the readings. The filters can lag a command even when samples share a timestamp.
 
-The event value represents the input accepted by the game. A binding, a toggle or an automatic parking brake can already affect that value. For human measurements, drive the car yourself and leave the AI off.
+Optional readings are sparse. Missing keys mean unavailable for that sample, including non-finite values or sensors the vehicle lacks. A zero is a valid observation, including neutral gear, a released pedal, zero wheel load or an inactive assist. The `units` map describes the format. Check individual samples for availability. Older MotionSim, human telemetry and AI telemetry files remain readable with the fields originally saved.
+
+### Mode-specific data
+
+- Human samples may include `throttleInput`, `brakeInput`, `clutchInput` and `parkingbrakeInput` (0 released, 1 fully pressed), and `steeringInput` (−1 left, +1 right). These are the latest accepted events from `input.state[name].val` before input smoothing, assistance and controller processing. A binding, toggle or automatic parking brake can affect the event value. The applied fields in the table are the shared comparison channels.
+- AI summaries keep `launch.resetAt`, `launch.modeChange` and `launch.released` in simulation seconds from the start command. AI samples can carry `phase`, `ignition`, `engineRunning` and `selector` to explain preparation and launch. The shared RPM, gear and applied pedal values can also be inspected during that phase.
 
 ### Inspect a recording
 
-In **Recordings → Library**, open the lap and move across the map or any of the four plots. Click a plot and press **←** or **→** to advance one saved sample at a time. The shared cursor uses driven metres for one lap and reference metres for an aligned comparison. The additional plots follow the focused lap A or B. **Sample** shows its own driven distance, time, speed, rpm, gear, ABS, traction control, yaw and wheel speeds.
+In **Recordings → Library**, open the lap and move across the map or any of the four plots. Click a plot and press **←** or **→** to advance one saved sample at a time. The shared cursor uses driven metres for one lap and reference metres for an aligned comparison. The additional plots follow the focused lap A or B. **Sample** shows position, driven distance, time, speed, RPM, gear, ABS, traction control, yaw and each wheel's speed, angle, load and contact surface when available.
 
-- Use the pedal checkboxes to overlay throttle and brake, then add clutch or handbrake. Switch **Driver input** to **Applied** to inspect assistance. Both views use percent.
-- Select driver steering, applied steering or wheel angle. The centred scale shows right above zero and left below. The readouts show all available values.
+- Use the pedal checkboxes to overlay throttle and brake, then add clutch or handbrake. **Applied** is the default. Choose **Driver input** on a lap with raw input to inspect assistance. Both views use percent.
+- Select driver steering, applied steering or steering wheel travel. The centred scale shows right above zero and left below. Road wheel angles appear in the tyre table.
 - Select longitudinal, lateral and vertical G-forces independently. The centre line is zero. Positive longitudinal values indicate acceleration, negative values braking or deceleration.
 - Missing values show a dash at the cursor. An entirely absent series says **Unavailable**. Lines break at missing values, simulation gaps longer than 0.15 s and the reference seam. The detail endpoint `GET /api/lap` keeps these fields in their saved units. Only vehicle speed `v` is converted to km/h.
 
@@ -128,6 +135,8 @@ An **AI-driven validation lap** used the existing path driver and a separate tem
 
 Recordings showed 69% brake and −0.51 g at 194.8 m. At 297.8 m it showed fourth gear and −0.91 g lateral. At 299.1 m the gearbox passed through neutral at 3,620 rpm with 100% applied clutch and zero clutch input. Third gear followed at 303.7 m in the file. This exercise checked the recorder and dashboard with scripted input. A complete lap with physical driver inputs remains a separate check.
 
+The shared collector was tested on the rally Sunburst in single player. The AI recorded 142.414 s standing and 137.943 s rolling, with a 180.4 km/h peak and zero damage. A scripted driver also completed a 139.579 s lap through `record_telemetry.py` at the GP gate. Both recorders saved the applied controls, G-forces, yaw rate and measurements for all four wheels, including road wheel angle. ABS and traction control flags were absent on this configuration. Chrome displayed the saved laps in an aligned comparison and showed missing wheel signals in older recordings. This check covers the human recorder with scripted inputs.
+
 ## Measurement changes and baseline
 
 The Game Engine extension tags each vehicle request with accumulated `dtSim` before queueing it. Delayed replies keep that timestamp. There can be frame-level latency between the GE clock and vehicle VM evaluation. The analysis does not claim sub-frame timing accuracy. The target storage rate is 50 Hz, limited by simulation frames. Every crossing is retained. The validation laps ranged from roughly 30 to 50 samples/s.
@@ -135,7 +144,7 @@ The Game Engine extension tags each vehicle request with accumulated `dtSim` bef
 - The forward gate is 35 m wide across the GP timing node for default human telemetry or the first script point for recorded routes. Lap timing still uses simulation seconds, the first observed frame past the line and a half-route minimum distance before another crossing counts. Measurement now uses the synchronized vehicle samples for position and speed. There is no crossing-time interpolation for official lap totals. Adjacent files share their crossing sample. The first standing lap starts at command time, so its first valid sample may have `t > 0`. Human recording waits for the first forward crossing. Reset and position jumps abort the attempt.
 - Run damage retains the maximum `map.objects[vehicleId].damage` from GE updates. Run top speed is now the largest velocity magnitude across accepted vehicle replies, including frames between stored samples. Placement must settle within 12 m of the gate and below 15 m/s before samples count. Old summaries include impossible peaks, including 16,100 km/h. The per-lap saved peak can be slightly lower than the overall peak.
 - The DCT baseline below predates the [launch fix](../LAUNCH.md). Current runs wait for reset and placement with throttle held, select Realistic at most once during preparation, then verify engine and gear. The full standing time still includes preparation. Compare rolling laps with matching vehicle, assists and shift strategy.
-- Current AI samples also include `phase`, `ignition` (key level), `rpm`, `engineRunning` (0 or 1), `selector` (gear name), `clutch` (1 disengaged), `throttle` and `brake` when available. Run summaries include `launch.resetAt`, `launch.modeChange` (null or a transition with `from`, `to`, `t`) and `launch.released`. Times are simulation seconds from the command. The first accepted sample can be delayed by the asynchronous reset and mode check.
+- AI preparation diagnostics use simulation seconds from the command. The first accepted sample can be delayed by the asynchronous reset and mode check.
 - Only compare like-for-like starts, vehicles, configurations, clocks, settings and measurement versions. `recorded_lap_s` is the input file's metadata. A modified input can retain its original time. The reference lap and target geometry are never substituted for vehicle samples.
 
 ### Results on this installation

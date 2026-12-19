@@ -7,21 +7,26 @@ CHUNK = 250  # frames per MCP reply
 SCHEMA = "rubinho.telemetry/1"
 UNITS = {"position": "m", "width": "m", "v": "m/s", "t": "s", "load": "N"}
 PEDALS = ("throttle", "brake", "clutch", "parkingbrake")
-DRIVER_UNITS = {
-    **{name + suffix: "ratio" for name in PEDALS for suffix in ("", "Input")},
-    "steeringInput": "ratio", "steeringApplied": "ratio", "steeringDeg": "deg",
+SIGNAL_UNITS = {
+    **dict.fromkeys(PEDALS, "ratio"),
+    "steeringApplied": "ratio", "steeringDeg": "deg",
     "gLong": "g", "gLat": "g", "gVert": "g", "rpm": "rpm", "yawRate": "rad/s",
     "absActive": "0/1", "tcsActive": "0/1",
 }
-HUMAN_UNITS = {**UNITS, **DRIVER_UNITS, "wheelSpeed": "m/s"}
+INPUT_UNITS = {**{name + "Input": "ratio" for name in PEDALS}, "steeringInput": "ratio"}
+SAMPLE_SIGNALS = (*SIGNAL_UNITS, *INPUT_UNITS)
+WHEEL_SIGNAL_UNITS = {"wheelSpeed": "m/s", "steerDeg": "deg"}
+COMMON_UNITS = {**UNITS, **SIGNAL_UNITS, **WHEEL_SIGNAL_UNITS, "gear": "index"}
+HUMAN_UNITS = {**COMMON_UNITS, **INPUT_UNITS}
+LEGACY_HUMAN_UNITS = {**UNITS, **SIGNAL_UNITS, **INPUT_UNITS, "wheelSpeed": "m/s"}
 
 
 def finite(value):
     return type(value) in (float, int) and math.isfinite(value)
 
 
-def driver_signals(frame):
-    return {k: frame[k] for k in DRIVER_UNITS if finite(frame.get(k))}
+def signals(frame):
+    return {k: frame[k] for k in SAMPLE_SIGNALS if finite(frame.get(k))}
 
 
 def distance(a, b):
@@ -49,14 +54,16 @@ def sample(frame, start, first):
                 point[key] = frame[key]
     if finite(frame.get("gear")):
         point["gear"] = frame["gear"]
-    point["gearbox"] = frame.get("gearbox")
-    for key in ("phase", "selector", "ignition", "engineRunning"):
-        if key in frame:
+    for key in ("gearbox", "phase", "selector", "ignition", "engineRunning"):
+        if frame.get(key) is not None:
             point[key] = frame[key]
-    point.update(driver_signals(frame))
+    point.update(signals(frame))
     point["wheels"] = {
-        name: {k: round(v, 4) if isinstance(v, float) else v for k, v in wheel.items()
-               if k != "wheelSpeed" or finite(v)}
+        name: {
+            **{k: round(wheel[k], 4) for k in ("x", "y", "z", "width", "load", *WHEEL_SIGNAL_UNITS)
+               if finite(wheel.get(k))},
+            **{k: wheel[k] for k in ("ids", "surface") if wheel.get(k) is not None},
+        }
         for name, wheel in (frame.get("wheels") or {}).items()
     }
     return point
@@ -82,7 +89,7 @@ def split_laps(trace, state, check, source, run_id, reference, gate):
             "schema": SCHEMA, "source": source, "run_id": run_id, "lap": number,
             "level": check["level"], "vehicle": check["vehicle"], "game": check.get("game"),
             "configuration": check.get("configuration"), "transmission": trace[a - 1].get("transmission"),
-            "clock": "simulation", "units": HUMAN_UNITS if source == "human" else UNITS,
+            "clock": "simulation", "units": HUMAN_UNITS if source == "human" else COMMON_UNITS,
             "reference": reference,
             "start": "standing" if standing else "rolling",
             "gate": {k: gate[k] for k in ("x", "y", "z", "dir") if k in gate},

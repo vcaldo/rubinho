@@ -111,8 +111,11 @@
         <span title="Traction control">TC <b id="tc">—</b></span>
         <span>Yaw <b id="yaw">—</b></span>
       </div>
+      <div class="hint" id="position" title="World X, Y, Z in metres"></div>
       <table>
-        <thead><tr><th>Tyre</th><th class="driver">m/s</th><th>Contact</th><th>Limit <small>est.</small></th></tr></thead>
+        <thead><tr><th>Tyre</th><th class="driver" title="Wheel speed">m/s</th>
+          <th class="driver" title="Road wheel angle, positive right">°</th><th title="Wheel load">N</th>
+          <th>Contact</th><th>Limit <small>est.</small></th></tr></thead>
         <tbody id="wheels"></tbody>
       </table>
       <div class="hint" id="accuracy"></div>
@@ -134,8 +137,8 @@
       <div class="driver signalHeading">
         <h2>Pedals</h2>
         <select id="pedalMode" aria-label="Pedal signals">
-          <option value="Input">Driver input</option>
           <option value="">Applied</option>
+          <option id="rawPedals" value="Input">Driver input</option>
         </select>
         <div class="series" id="pedalSeries"></div>
       </div>

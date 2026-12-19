@@ -5,7 +5,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const lap = JSON.parse(fs.readFileSync(0,"utf8"));
+const [lap, ai] = JSON.parse(fs.readFileSync(0,"utf8"));
 const nodes = {};
 function node() {
   const ctx = {
@@ -73,7 +73,7 @@ $("pedalMode").onchange();
 assert.equal($("clutchReading").textContent,"100%");
 assert.equal($("steeringDegReading").textContent,"54.0° L");
 const steering=plots[1];
-steering.series[0].toggle.checked=false;
+steering.series[1].toggle.checked=false;
 steering.series[2].toggle.checked=true;
 steering.series[2].toggle.onchange();
 assert.ok(steering.y(-54)>steering.y(0));
@@ -96,5 +96,19 @@ $("pedals").onpointerdown({offsetX:distanceX(lap.points[1]),offsetY:12});
 assert.equal(index,1);
 assert.equal($("chart").getContext().markers[0][0],distanceX(lap.points[1]));
 assert.equal($("forces").getContext().markers[0][0],distanceX(lap.points[1]));
+
+laps.push({...laps[0],...ai});
+focus=1;
+$("pedalMode").value="Input";
+highlight();
+assert.equal($("pedalMode").value,"");
+assert.equal($("rawPedals").disabled,true);
+assert.equal($("steeringInputReading").textContent,"Unavailable");
+assert.equal($("brakeReading").textContent,"0%");
+const tyreCells=$("wheels").children[0].children;
+assert.deepEqual(tyreCells.slice(1,4).map(cell=>cell.textContent),["0.0","0.0","0"]);
+index=2;
+highlight();
+assert.deepEqual($("wheels").children[0].children.slice(1,3).map(cell=>cell.textContent),["—","—"]);
 setDriverView(false);
 assert.equal($("gearBox").hidden,true);

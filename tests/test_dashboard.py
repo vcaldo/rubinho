@@ -22,6 +22,7 @@ from dashboard.track import Track, load_track
 
 
 CHECK = {"level": "gheo_interlagos", "vehicle": "test-car", "vehicle_id": 11}
+SAMPLE_SIGNALS = telemetry.SIGNAL_UNITS | telemetry.INPUT_UNITS
 
 
 def frame(t, y=0, material="ASPHALT"):
@@ -45,10 +46,12 @@ def driver_frames():
                  gLong=-.7, gLat=-.8, gVert=1, gear=3, rpm=5100, yawRate=-.3,
                  absActive=1, tcsActive=0)
         p["wheels"]["FL"]["wheelSpeed"] = 19.12345
-    frames[1].update({k: 0 for k in telemetry.DRIVER_UNITS})
-    frames[1]["gear"] = frames[1]["wheels"]["FL"]["wheelSpeed"] = 0
+        p["wheels"]["FL"]["steerDeg"] = -7.5
+    frames[1].update(dict.fromkeys(SAMPLE_SIGNALS, 0))
+    frames[1]["gear"] = 0
+    frames[1]["wheels"]["FL"].update(wheelSpeed=0, steerDeg=0, load=0)
     frames[2].update(rpm=math.nan, steeringInput=-math.inf, absActive=None, brakeInput=math.inf)
-    frames[2]["wheels"]["FL"]["wheelSpeed"] = math.nan
+    frames[2]["wheels"]["FL"].update(wheelSpeed=math.nan, steerDeg=None)
     del frames[2]["gLong"]
     return frames
 
@@ -71,7 +74,7 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(laps[1]["info"]["top_speed_kmh"], 72)
         self.assertEqual(laps[1]["run_id"], "ai_test")
         self.assertEqual(laps[1]["lap"], 2)
-        self.assertEqual(laps[0]["units"], telemetry.UNITS)
+        self.assertEqual(laps[0]["units"], telemetry.COMMON_UNITS)
         self.assertFalse(analyse(laps[0], Track([]))["driverTelemetry"])
         with self.assertRaises(ValueError):
             list(telemetry.split_laps(frames[:-1], state, CHECK, "ai", "bad", "test", frames[0]))
@@ -102,7 +105,7 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(data["units"]["wheelSpeed"], "m/s")
             self.assertEqual(data["units"]["yawRate"], "rad/s")
             first, zero, missing = data["path"][:3]
-            for key in telemetry.DRIVER_UNITS:
+            for key in SAMPLE_SIGNALS:
                 self.assertEqual(first[key], frames[0][key])
                 self.assertEqual(zero[key], 0)
             self.assertEqual(zero["gear"], 0)
@@ -238,11 +241,22 @@ class HttpTests(unittest.TestCase):
         frames = driver_frames()
         lap, = telemetry.split_laps(frames, dict(cuts=[1, 6], laps=[.32]), CHECK,
                                     "human", "human_test", "ref", frames[0])
+        ai_frames = [{k: v for k, v in p.items() if k not in telemetry.INPUT_UNITS} for p in frames]
+        _, ai_lap_data = telemetry.split_laps(
+            [frame(.02), *ai_frames], dict(cuts=[2, 7], laps=[3, .32]), CHECK,
+            "ai", "ai_test", "ref", frames[0])
+        self.assertEqual(ai_lap_data["units"], {k: v for k, v in lap["units"].items()
+                                                if k not in telemetry.INPUT_UNITS})
+        self.assertEqual(ai_lap_data["path"], [{k: v for k, v in p.items() if k not in telemetry.INPUT_UNITS}
+                                              for p in lap["path"]])
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             path = root / "human_runs/human_test.json"
             path.parent.mkdir()
             telemetry.write_json(path, lap)
+            path = root / "ai_runs/ai_test/lap_002.json"
+            path.parent.mkdir(parents=True)
+            telemetry.write_json(path, ai_lap_data)
             with ThreadingHTTPServer(("127.0.0.1", 0), handler(circuit(), root)) as server:
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
@@ -252,21 +266,28 @@ class HttpTests(unittest.TestCase):
                         self.assertTrue(response.read())
                     with urllib.request.urlopen(url + "/api/lap?id=human_runs/human_test.json") as response:
                         view = json.load(response)
+                    with urllib.request.urlopen(url + "/api/lap?id=ai_runs/ai_test/lap_002.json") as response:
+                        ai_view = json.load(response)
                 finally:
                     server.shutdown()
                     thread.join()
         self.assertTrue(view["driverTelemetry"])
+        self.assertTrue(ai_view["driverTelemetry"])
+        self.assertEqual(ai_view["points"], [{k: v for k, v in p.items() if k not in telemetry.INPUT_UNITS}
+                                             for p in view["points"]])
         self.assertEqual(view["points"][0]["v"], 72)
         self.assertNotIn("gLong", view["points"][2])
         self.assertNotIn("wheelSpeed", view["points"][2]["wheels"]["FL"])
         for saved, point in zip(lap["path"], view["points"], strict=True):
             self.assertEqual(point["t"], saved["t"])
-            for key in telemetry.DRIVER_UNITS:
+            for key in SAMPLE_SIGNALS:
                 self.assertEqual(point.get(key), saved.get(key))
-            self.assertEqual(point["wheels"]["FL"].get("wheelSpeed"), saved["wheels"]["FL"].get("wheelSpeed"))
+            for key in ("load", *telemetry.WHEEL_SIGNAL_UNITS):
+                self.assertEqual(point["wheels"]["FL"].get(key), saved["wheels"]["FL"].get(key))
         if not shutil.which("node"):
             self.skipTest("Node.js is required for the canvas checks")
-        subprocess.run(["node", "tests/signals.js"], cwd=ROOT, input=json.dumps(view), text=True, check=True)
+        subprocess.run(["node", "tests/signals.js"], cwd=ROOT, input=json.dumps([view, ai_view]),
+                       text=True, check=True)
 
     def test_archive_round_trip_and_bad_data(self):
         with tempfile.TemporaryDirectory() as tmp:

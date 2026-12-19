@@ -3,7 +3,8 @@ import json
 import math
 from pathlib import Path
 
-from telemetry import HUMAN_UNITS, SCHEMA, UNITS, distance, driver_signals, finite as number
+from telemetry import (COMMON_UNITS, HUMAN_UNITS, LEGACY_HUMAN_UNITS, SCHEMA, UNITS,
+                       WHEEL_SIGNAL_UNITS, distance, finite as number, signals)
 
 WHEELS = ("FL", "FR", "RL", "RR")
 MAX_GAP = 0.15  # s, never bridge missing telemetry when measuring events
@@ -15,6 +16,7 @@ ARCHIVE = (
     "ai_runs/ai_*/lap_*.json",
     "ai_runs/experiments/*/ai_*/lap_*.json",
 )
+ARCHIVE_UNITS = {"ai": (UNITS, COMMON_UNITS), "human": (UNITS, LEGACY_HUMAN_UNITS, HUMAN_UNITS)}
 
 
 def candidates(root):
@@ -35,8 +37,7 @@ def read_lap(path):
         data.update(clock="wall", source="human", level="gheo_interlagos",
                     run_id=path.stem, lap=1, start="recorded", gate=points[0])
     elif (data["schema"] != SCHEMA or data["clock"] != "simulation"
-          or not (data["units"] == UNITS or data["source"] == "human" and data["units"] == HUMAN_UNITS)
-          or data["source"] not in ("ai", "human") or not isinstance(data["lap"], int)
+          or data["units"] not in ARCHIVE_UNITS.get(data["source"], ()) or not isinstance(data["lap"], int)
           or not all(isinstance(data[k], str) for k in ("run_id", "level", "vehicle", "start"))):
         raise ValueError("Unsupported telemetry")
     previous = -1
@@ -143,8 +144,9 @@ class Trajectory:
         self.points = []
         self.previous = None
         self.length = 0.0
+        self.has_signals = False
 
-    def add(self, p, driver=False):
+    def add(self, p):
         if self.previous is not None:
             self.length += distance(p, self.previous)
         self.previous = p
@@ -155,23 +157,24 @@ class Trajectory:
             if projection and "x" in w and "y" in w and math.hypot(w["x"] - p["x"], w["y"] - p["y"]) < 5:
                 status = self.track.limit(w, projection[0])
             surface = w.get("surface") if w.get("load", 0) > 0 else None
-            wheels[name] = dict(x=w.get("x"), y=w.get("y"), surface=surface, limit=status)
-            if driver and number(w.get("wheelSpeed")):
-                wheels[name]["wheelSpeed"] = w["wheelSpeed"]
-        point = dict(x=p["x"], y=p["y"], t=p["t"], v=round(p["v"] * 3.6, 2),
+            wheel = {k: w[k] for k in ("x", "y", "z", "load", *WHEEL_SIGNAL_UNITS) if number(w.get(k))}
+            wheel.update(surface=surface, limit=status)
+            wheels[name] = wheel
+            self.has_signals = self.has_signals or any(k in wheel for k in WHEEL_SIGNAL_UNITS)
+        point = dict(x=p["x"], y=p["y"], z=p["z"], t=p["t"], v=round(p["v"] * 3.6, 2),
                      d=round(self.length, 3), s=round(projection[1], 3) if projection else None,
                      wheels=wheels, gear=p.get("gear"), gearbox=p.get("gearbox"))
-        if driver:
-            point.update(driver_signals(p))
+        readings = signals(p)
+        self.has_signals = self.has_signals or bool(readings)
+        point.update(readings)
         self.points.append(point)
 
 
 def analyse(data, track, threshold=4):
     trajectory = Trajectory(track, data["level"])
-    driver = data["source"] == "human" and data.get("units") == HUMAN_UNITS
     for p in data["path"]:
-        trajectory.add(p, driver)
+        trajectory.add(p)
     result = trajectory.points
     splits = section_times(result, track.length, data["info"]["time_s"]) if trajectory.track else []
     return dict(points=result, gate=data.get("gate"), events=find_events(result, threshold),
-                splits=splits, section=SECTION, driverTelemetry=driver, maxGap=MAX_GAP)
+                splits=splits, section=SECTION, driverTelemetry=trajectory.has_signals, maxGap=MAX_GAP)

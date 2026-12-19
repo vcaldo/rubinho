@@ -199,14 +199,19 @@ function sample(p) {
   $("active").textContent = liveMode ? (watch.follow ? "LIVE" : "Held") : letters[focus];
   $("distance").textContent = p ? p.d.toFixed(1) : "—";
   $("speed").textContent = p ? p.v.toFixed(1) : "—";
+  $("gearBox").hidden = !driverView && !liveMode && !Number.isFinite(p?.gear);
   $("gear").textContent = p?.gear ?? "—";
+  $("position").textContent = Number.isFinite(p?.z) ?
+    "XYZ "+[p.x,p.y,p.z].map(v=>v.toFixed(1)).join(", ")+" m" : "";
   $("wheels").replaceChildren();
-  for (const name of wheelNames) {
-    const w = p?.wheels[name] || {};
+  for (const name of new Set([...wheelNames,...Object.keys(p?.wheels ?? {})])) {
+    const w = p?.wheels?.[name] || {};
     const blank = !p || (liveMode && !lap.wheels);
     const row = element("tr"), limit = w.limit || "unknown";
     row.append(element("td","",name));
-    if (driverView) row.append(element("td","",w.wheelSpeed?.toFixed(1) ?? "—"));
+    if (driverView) row.append(element("td","",w.wheelSpeed?.toFixed(1) ?? "—"),
+      element("td","",w.steerDeg?.toFixed(1) ?? "—"));
+    row.append(element("td","",w.load?.toFixed(0) ?? "—"));
     row.append(element("td",!w.surface ? "unknown" : w.surface === "RUMBLE_STRIP" ? "kerb" : "",blank ? "—" : surface(w.surface)),
       element("td",limit,blank ? "—" : limit[0].toUpperCase()+limit.slice(1)));
     $("wheels").append(row);
@@ -223,7 +228,7 @@ function sample(p) {
   $("trackName").textContent = lap.level.toLowerCase() === "gheo_interlagos" ? "Gheo Interlagos" : lap.level;
   $("trackMeta").textContent = (!track.road.length ? "Reference map missing" : !track.length ?
       "Road guide only · uncalibrated" : lap.clock === "wall" ? "MotionSim · wall time" :
-      lap.vehicle + " · " + car + (p.gearbox ? " · "+p.gearbox : "") + (!liveMode && !driverView && p.gear ? " · G"+p.gear : ""));
+      lap.vehicle + " · " + car + (p.gearbox ? " · "+p.gearbox : ""));
   for (const l of laps) for (const e of l.events) {
     e.row.classList.toggle("current",l===lap && e.index<=index && index<e.end);
   }

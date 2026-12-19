@@ -10,9 +10,9 @@ const plots = [
     {key:"parkingbrake", name:"Handbrake", color:"#f8ce72", off:true}
   ]},
   {id:"steering", legend:"steeringSeries", series:[
-    {key:"steeringInput", name:"Driver input", color:"#8fceff"},
-    {key:"steeringApplied", name:"Applied", color:"#61dec1", off:true},
-    {key:"steeringDeg", name:"Wheel", color:"#c8a7ff", off:true}
+    {key:"steeringInput", name:"Driver input", color:"#8fceff", off:true},
+    {key:"steeringApplied", name:"Applied", color:"#61dec1"},
+    {key:"steeringDeg", name:"Steering wheel", color:"#c8a7ff", off:true}
   ]},
   {id:"forces", legend:"forceSeries", series:[
     {key:"gLong", name:"Longitudinal", color:"#61dec1"},
@@ -77,6 +77,9 @@ function signalText(field,value) {
 
 function drawSignals() {
   plottedLap=laps[focus];
+  const raw=$("rawPedals");
+  raw.disabled=!plottedLap.points.some(p=>plots[0].series.some(s=>Number.isFinite(p[s.key+"Input"])));
+  if (raw.disabled) $("pedalMode").value="";
   for (const plot of plots) {
     const steering=plot.id==="steering", pedals=plot.id==="pedals";
     for (const s of plot.series) {

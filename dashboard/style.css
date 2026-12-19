@@ -220,8 +220,11 @@ body:not(.withSignals) .driver { display:none }
 .assists b { font-weight:500; color:#e4e9ef }
 .assists .intervening { color:#ffd16b }
 .withSignals .detail th:first-child { width:14% }
-.withSignals .detail th:nth-child(2) { width:20% }
+.withSignals .detail th:nth-child(2),.withSignals .detail th:nth-child(3),
+.withSignals .detail th:nth-child(4) { width:14% }
+.withSignals .detail th:last-child { width:20% }
 .withSignals .detail td,.withSignals .detail th { padding-block:4px }
+#position:empty { display:none }
 .withSignals .detail .heading { padding-block:9px 6px }
 .withSignals #mapHint { display:none }
 .withSignals .layers { gap:8px 14px; padding:8px 14px }
