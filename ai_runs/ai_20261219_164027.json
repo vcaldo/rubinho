@@ -2,7 +2,7 @@
   "date": "2026-12-19T16:40:27",
   "label": "lap mode, sem v, 1a corrida",
   "mode": "lap",
-  "level": "gheo_interlagos",
+  "levedashbl": "gheo_interlagos",
   "vehicle": "sunburst2",
   "lap_file": "lap_20261219_143312.json",
   "recorded_lap_s": 127.895,

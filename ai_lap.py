@@ -38,6 +38,10 @@ RUN_TIMEOUT = 900.0             # give up on a run after this long (s)
 REQUEST_TIMEOUT = 20.0          # longest wait for one answer from the game (s)
 POLL_SECONDS = 1.0              # time between progress checks (s)
 SCRIPT_SPACING = 3.0            # distance between the recorded points sent to the AI (m)
+SEAM_LENGTH = 60.0              # approach to smooth before the finish line (m)
+SEAM_MAX_ANGLE = 5.0            # largest approach heading difference from the exit on a straight (degrees)
+SEAM_MAX_SHIFT = 2.0            # largest lateral correction allowed on the straight (m)
+SEAM_RADIUS_LENGTH = 60.0       # distance along the route on each side of the finish line (m)
 MAX_START_DISTANCE = 1000.0     # the car is farther than this from the lap: wrong level (m)
 SAMPLE_STEP = 3                 # use every Nth point of the recorded lap (about 1 m apart) when finding the car on it
 
@@ -137,7 +141,7 @@ def load_lap(path):
 # ---- Recorded lap -> points for the AI to drive
 
 def script_from_lap(lap):
-    """The lap thinned to about SCRIPT_SPACING m between points. Speeds are left out on purpose: the AI chooses them."""
+    """Thin the recorded lap to about SCRIPT_SPACING m between points."""
     points = []
     for point in lap["path"]:
         if not points or math.dist((point["x"], point["y"]), (points[-1]["x"], points[-1]["y"])) >= SCRIPT_SPACING:
@@ -150,8 +154,76 @@ def script_from_lap(lap):
     return points
 
 
-def lua_points(points):
-    """Lua table body for the points: {x=..,y=..,z=..}, the first one with dir and up when the lap has them."""
+def smooth_seam(points):
+    """Align the closing segment with the exit on a finish straight, keeping the start and all heights."""
+    # Measure distance back along the first segment and lateral offset from its extension.
+    first, second = points[:2]
+    dx, dy = first["x"] - second["x"], first["y"] - second["y"]
+    length = math.hypot(dx, dy)
+    dx, dy = dx / length, dy / length
+
+    def project(point):
+        x, y = point["x"] - first["x"], point["y"] - first["y"]
+        return x * dx + y * dy, y * dx - x * dy
+
+    distance, offset = project(points[-1])
+    end = distance
+    if not 0 < end < SEAM_LENGTH:
+        raise McpError("--smooth-seam needs a final point just before the line")
+
+    tail = []
+    for i in range(len(points) - 2, 1, -1):
+        back, side = project(points[i])
+        angle = math.atan2(side - offset, back - distance)
+        if abs(math.degrees(angle)) > SEAM_MAX_ANGLE:
+            raise McpError("--smooth-seam needs a straight approach to the finish")
+        if distance >= SEAM_LENGTH:
+            # The segment just outside the window gives the incoming tangent.
+            slope = (side - offset) / (back - distance)
+            break
+        tail.append((distance, offset))
+        distance, offset = back, side
+    else:
+        raise McpError("the recorded lap is too short for --smooth-seam")
+
+    span = distance - end
+    result = points.copy()
+    # Cubic Hermite interpolation from zero offset and slope at the last point
+    # to the recorded offset and slope at the first untouched point upstream.
+    for i, (back, side) in enumerate(tail, 1):
+        t = (back - end) / span
+        target = t * t * ((3 - 2 * t) * offset + (t - 1) * span * slope)
+        shift = target - side
+        if abs(shift) > SEAM_MAX_SHIFT:
+            raise McpError(f"--smooth-seam would move a point by more than {SEAM_MAX_SHIFT:g} m")
+        p = points[-i]
+        result[-i] = dict(p, x=p["x"] - dy * shift, y=p["y"] + dx * shift)
+    return result
+
+
+def seam_radius_scales(points, peak):
+    """Taper the radius multiplier to 1 along both sides of the closed route."""
+    def xyz(p):
+        return p["x"], p["y"], p["z"]
+
+    scales = {0: peak}
+    for indices in (range(1, len(points)), range(len(points) - 1, 0, -1)):
+        previous = points[0]
+        distance = 0.0
+        for i in indices:
+            distance += math.dist(xyz(previous), xyz(points[i]))
+            if distance >= SEAM_RADIUS_LENGTH:
+                break
+            # Smoothstep has zero slope at the line and at the edge of the window.
+            t = 1 - distance / SEAM_RADIUS_LENGTH
+            scale = 1 + (peak - 1) * (t * t * (3 - 2 * t))
+            scales[i] = max(scales.get(i, 1), scale)  # shorter arc if the two windows overlap
+            previous = points[i]
+    return scales
+
+
+def lua_points(points, radius_scales=None):
+    """Send only coordinates, initial orientation and optional radius multipliers."""
     def vector(v):
         return "{x=%.6f,y=%.6f,z=%.6f}" % (v["x"], v["y"], v["z"])
     items = []
@@ -159,6 +231,8 @@ def lua_points(points):
         fields = "x=%.3f,y=%.3f,z=%.3f" % (point["x"], point["y"], point["z"])
         if i == 0 and "dir" in point and "up" in point:
             fields += ",dir=" + vector(point["dir"]) + ",up=" + vector(point["up"])
+        if radius_scales and i in radius_scales:
+            fields += f",radiusScale={radius_scales[i]}"
         items.append("{" + fields + "}")
     return ",".join(items)
 
@@ -247,13 +321,19 @@ def run(args):
     if not check["vehicle"]:
         raise McpError("there is no car: spawn one on the track first")
     points = prepare_lap(lap, check)
+    if args.smooth_seam:
+        points = smooth_seam(points)
+    scales = seam_radius_scales(points, args.seam_radius_scale) if args.seam_radius_scale else None
 
     if client.lua(INSTALL.format(source=lua_string(LAPLAB.read_text(encoding="utf-8")))) != "true":
         raise McpError("the game did not load lapLab.lua; see beamng.log")
-    route = client.lua_json(SET_SCRIPT.format(points=lua_points(points)))
+    route = client.lua_json(SET_SCRIPT.format(points=lua_points(points, scales)))
     if "error" in route:
         raise McpError(f"could not set the route: {route['error']}")
-    print(f"{check['vehicle']} on {check['level']}: {len(points)} points, {route['length']:.0f} m, the recorded line "
+    line = "the recorded line with a smoothed seam" if args.smooth_seam else "the recorded line"
+    if scales:
+        line += f", peak seam radius {args.seam_radius_scale:g}x over {SEAM_RADIUS_LENGTH:g} m each side"
+    print(f"{check['vehicle']} on {check['level']}: {len(points)} points, {route['length']:.0f} m, {line} "
           f"(recorded lap {lap['info']['distance_m']:.0f} m, {lap_name}).\n"
           f"AI aggression {args.aggression:g}, racing {'on' if args.racing else 'off'}.")
 
@@ -289,6 +369,11 @@ def run(args):
         "top_speed_kmh": round(state["topSpeed"] * 3.6, 1),
         "damage": round(state["damage"], 1),
     }
+    if args.smooth_seam:
+        result["settings"]["smooth_seam"] = True
+    if scales:
+        result["settings"]["seam_radius_scale"] = args.seam_radius_scale
+        result["settings"]["seam_radius_length_m"] = SEAM_RADIUS_LENGTH
     args.dir.mkdir(parents=True, exist_ok=True)
     file = args.dir / datetime.now().strftime("ai_%Y%m%d_%H%M%S.json")
     file.write_text(json.dumps(result, indent=2), encoding="utf-8")
@@ -304,9 +389,20 @@ def aggression_value(text):
     return value
 
 
+def seam_radius_value(text):
+    value = float(text)
+    if not math.isfinite(value) or value <= 1:
+        raise argparse.ArgumentTypeError("must be a finite multiplier greater than 1")
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description="Time the BeamNG AI on a recorded circuit through MCP.")
     parser.add_argument("--lap", type=Path, help="recorded lap to drive (default: fastest in laps/)")
+    parser.add_argument("--smooth-seam", action="store_true",
+                        help=f"smooth the last {SEAM_LENGTH:g} m into the first segment on a finish straight")
+    parser.add_argument("--seam-radius-scale", type=seam_radius_value, metavar="FACTOR",
+                        help=f"multiply the AI point radius at the line (>1), tapering over {SEAM_RADIUS_LENGTH:g} m each side")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the game's MCP port")
     parser.add_argument("--laps", type=int, default=DEFAULT_LAPS,
                         help="laps to drive and time; the last one is the result (at least 2)")

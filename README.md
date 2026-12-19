@@ -124,6 +124,8 @@ The script sends `lapLab.lua` to the game with the `run_lua` tool, so the game a
 | Option | Default | Purpose |
 |---|---|---|
 | `--lap` | fastest in `laps/` | Recorded lap to drive |
+| `--smooth-seam` | off | Smooth the last 60 m of a finish straight into the first segment |
+| `--seam-radius-scale FACTOR` | off | Increase the AI point radius at the line by a factor greater than 1, tapering over 60 m on each side |
 | `--laps` | `2` | Laps to time; the last one is the result (at least 2) |
 | `--aggression` | `0.9` | AI aggression, from `0.3` (calm) to `1` (limit of traction) |
 | `--no-racing` | off | Turn the AI's racing mode off |
@@ -147,4 +149,29 @@ Each run is saved as `ai_YYYYMMDD_HHMMSS.json`:
 
 The numbers above are only an example. `route_length_m` is the length of the straight lines between the points, so it differs a little from the recorded lap's `distance_m`. The script stops if the car is more than 1000 m from the lap: it was probably driven on another level. `mode` is always `lap`. Files in `ai_runs/` without `gearbox` were written before the gearbox was fixed to `realistic`, so do not compare them with newer runs without saying so. The two oldest files also have no `mode`: they come from a `road` mode that was removed (the AI drove the level's road nodes with its own line; see git history).
 
-`ai_lap.py` has not been verified in the real game yet; see `TODO.md`.
+### Testing the join on the finish straight
+
+The car can cross the same line at slightly different lateral positions on consecutive laps. Closing the recorded path onto its first point can then create two sharp turns on a straight. To test whether this makes the AI brake, use the same car and settings for both runs on Gheo Interlagos.
+
+```powershell
+python -B ai_lap.py --lap laps/lap_20261219_143312.json
+python -B ai_lap.py --lap laps/lap_20261219_143312.json --smooth-seam
+```
+
+After thinning the points, `--smooth-seam` adjusts only lateral positions in the last 60 m on an in-memory copy. A cubic curve matches the incoming direction at the start of the adjustment and lines up the closing segment with the first segment. The first point, `dir`, `up`, elevations, point count and timing method stay the same. The AI still chooses its speeds. The option requires a straight approach within 5 degrees of the exit and rejects shifts over 2 m.
+
+Smoothed runs have `settings.smooth_seam` set to `true` in the result. A missing field means smoothing was off. Watch the speed near both crossings and compare `rolling_lap_s` and damage. The effect on braking still needs to be checked in BeamNG. See `TODO.md` for the other live checks.
+
+### Testing a wider radius at the line
+
+To see whether extra lateral room reduces steering corrections or braking, compare the baseline above with this run using the same car and settings.
+
+```powershell
+python -B ai_lap.py --lap laps/lap_20261219_143312.json --seam-radius-scale 2
+```
+
+In BeamNG 0.41, the default script point radius is the vehicle's initial width in meters. A factor of 2 doubles that radius at the first point, which the AI reuses on each lap. The multiplier follows a smooth cubic curve on both sides of the line. It drops to 1.5 at 30 m and returns to the default at 60 m, measured along the route including the closing segment. Points outside that window use the game's default.
+
+The radius option leaves the coordinates, AI speed choice and timing method unchanged. You can also combine it with `--smooth-seam` to calculate the radius along the smoothed line. Only runs with the radius option record `settings.seam_radius_scale` and `settings.seam_radius_length_m` (distance on each side). Check the effect on braking in BeamNG and compare rolling lap time and damage.
+
+Run `python -B -m unittest discover -s tests -v` to check both experiments offline.

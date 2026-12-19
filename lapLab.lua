@@ -129,7 +129,7 @@ end
 
 -- Route from recorded points, for the AI to drive as given: the recorded line only. The AI chooses its own speeds,
 -- so the points carry none (a v on a point would force the AI to that speed there). points = one lap, in driving
--- order, as {x, y, z}; the first one may also carry dir and up (the car's forward and up directions), which the game
+-- order, as {x, y, z} with an optional radiusScale. The first one may carry dir and up, which the game
 -- uses to put the car on it. The finish line is across the first
 -- point, along its dir. Returns the number of points and the length of the lap in m, or nil and the reason.
 local function setScript(points)
@@ -174,6 +174,23 @@ local function placeAtStart(backDist)
   return 'ok'
 end
 
+local function driveCommand(args)
+  if not (args.script and args.script[1].radiusScale) then
+    return 'ai.driveUsingPath(' .. serialize(args) .. ')'
+  end
+  -- The vehicle VM knows the default radius. The loop reuses point 1 and ignores the closing duplicate.
+  return 'local args = ' .. serialize(args) .. '\n' .. [[
+    local width = obj:getInitialWidth()
+    for _, point in ipairs(args.script) do
+      if point.radiusScale then
+        point.r = width * point.radiusScale
+        point.radiusScale = nil
+      end
+    end
+    ai.driveUsingPath(args)
+  ]]
+end
+
 -- opts: { laps=2, aggression=0.9, racing=true, label='...', params={turnForceCoef=4, ...} }
 -- laps = number of laps timed. The car starts behind the line, so lap 1 begins almost from standstill and
 -- every later lap is a rolling lap. The AI is given one lap more than that (see noOfLaps below); when the
@@ -210,7 +227,7 @@ local function start(opts)
   -- 'arcade' and saves only if nothing is saved yet. Then set ours once the AI has started. The game restores
   -- the saved mode itself when the AI stops. Commands to one vehicle run in the order they were queued.
   veh:queueLuaCommand('if controller.mainController then ai.saveGearboxMode() end')
-  veh:queueLuaCommand('ai.driveUsingPath(' .. serialize(args) .. ')')
+  veh:queueLuaCommand(driveCommand(args))
   veh:queueLuaCommand("if controller.mainController then controller.mainController.setGearboxMode('" .. GEARBOX .. "') end")
 
   run = {

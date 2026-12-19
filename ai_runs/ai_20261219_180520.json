@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-19T18:05:20",
+  "label": "",
+  "mode": "lap",
+  "level": "gheo_interlagos",
+  "vehicle": "sunburst2",
+  "lap_file": "lap_20261219_143312.json",
+  "recorded_lap_s": 127.895,
+  "gearbox": "realistic",
+  "settings": {
+    "laps": 2,
+    "aggression": 0.9,
+    "racing": true,
+    "seam_radius_scale": 2.0,
+    "seam_radius_length_m": 60.0
+  },
+  "laps_s": [
+    142.4,
+    136.073
+  ],
+  "rolling_lap_s": 136.073,
+  "script_points": 1248,
+  "route_length_m": 4246.7,
+  "top_speed_kmh": 16100.0,
+  "damage": 0
+}

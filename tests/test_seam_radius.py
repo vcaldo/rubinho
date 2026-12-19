@@ -1,0 +1,74 @@
+"""Offline checks for the radius profile and the script sent to lapLab."""
+import argparse
+import contextlib
+import io
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import ai_lap
+
+
+class SeamRadiusTests(unittest.TestCase):
+    def test_distance_follows_both_arcs_including_closing_segment(self):
+        # A bend after 15 m and unequal sample spacing rule out straight-line and index distances.
+        xyz = [(0, 0, 0), (15, 0, 0), (15, 15, 0), (15, 45, 0),
+               (-60, 0, 0), (-30, 0, 0), (-15, 0, 0)]
+        points = [dict(x=x, y=y, z=z) for x, y, z in xyz]
+        self.assertEqual(ai_lap.seam_radius_scales(points, 2),
+                         {0: 2, 1: 1.84375, 2: 1.5, 5: 1.5, 6: 1.84375})
+
+    def test_invalid_factors(self):
+        for value in ("-1", "0", "0.5", "1", "nan", "inf"):
+            with self.subTest(value=value), self.assertRaises(argparse.ArgumentTypeError):
+                ai_lap.seam_radius_value(value)
+
+    def test_cli_with_and_without_smoothing(self):
+        path = ai_lap.LAPS_DIR / "lap_20261219_143312.json"
+        _, lap = ai_lap.load_lap(path)
+        points = ai_lap.script_from_lap(lap)
+        for smooth in (False, True):
+            line = ai_lap.smooth_seam(points) if smooth else points
+            baseline = ai_lap.SET_SCRIPT.format(points=ai_lap.lua_points(line))
+            for wider in (False, True):
+                with self.subTest(smooth=smooth, wider=wider):
+                    argv = ["ai_lap.py", "--lap", str(path)]
+                    if smooth:
+                        argv.append("--smooth-seam")
+                    if wider:
+                        argv.extend(["--seam-radius-scale", "2"])
+                    script, result = self.simulate(argv, points[0])
+                    self.assertNotIn("v=", script)
+                    self.assertNotIn("t=", script)
+                    settings = dict(laps=2, aggression=0.9, racing=True)
+                    if smooth:
+                        settings["smooth_seam"] = True
+                    if wider:
+                        settings.update(seam_radius_scale=2, seam_radius_length_m=60)
+                        self.assertIn(",radiusScale=2.0}", script.split("},{", 1)[0] + "}")
+                        self.assertIn(",radiusScale=", script.rsplit("},{", 1)[-1])
+                        self.assertEqual(script.count("radiusScale="), 33)
+                        script = re.sub(r",radiusScale=[0-9.]+", "", script)
+                    self.assertEqual(script, baseline)
+                    self.assertEqual(result["settings"], settings)
+                    self.assertEqual(result["gearbox"], "realistic")
+                    self.assertEqual(result["rolling_lap_s"], 101.5)
+
+    def simulate(self, argv, start):
+        with patch.object(sys, "argv", argv), patch.object(ai_lap, "McpClient") as client, \
+                patch.object(Path, "mkdir"), patch.object(Path, "write_text") as write, \
+                contextlib.redirect_stdout(io.StringIO()):
+            game = client.return_value
+            game.lua_json.side_effect = [
+                dict(vehicle="test", level="test", pos=start),
+                dict(length=4246.7),
+                dict(status="finished", laps=[110, 101.5], gearbox="realistic",
+                     topSpeed=50, damage=0, t=211.5, speed=40),
+            ]
+            game.lua.side_effect = ["true", "ok", "ok"]
+            ai_lap.main()
+            write.assert_called_once()
+            return game.lua_json.call_args_list[1].args[0], json.loads(write.call_args.args[0])
