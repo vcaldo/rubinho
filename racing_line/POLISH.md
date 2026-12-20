@@ -129,3 +129,34 @@ python -B -m racing_line.joint
 ```
 
 The [pilot log](../experiments/primary-joint/pilot.json) records the filter lengths from 23 to 5 m, finite differences from 60 to 6 mm, step sizes from 0.30 to 0.04 m and all 80 line-search trials. Ten moves with a maximum cumulative shift of 0.198 m changed the score from 126.287 to 126.233 s. The direct nominal forecast gained 0.157 s but the relaxed one gained only 0.035 s. Even the combined improvement fell well short of the paired local search on the same parent (126.039 s). We retained this diagnostic offline.
+
+## Measured effects of moving the submitted points
+
+All six screens completed both timed laps without damage. Each rolling lap qualified. The two savings columns compare a proposal with its own single measured parent screen. The predicted saving subtracts the final 55/45 score from that parent's initial score. The observed saving uses their two official rolling clocks. These figures describe search behavior only.
+
+| Screen | Parent | Predicted saving (s) | Measured saving (s) | Clock (s) | Estimated support (m) | Measured support (m) | Minimum whole tyres |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| polish-exit | preview-exit | +0.734 | −0.066 | 126.801 | 0.2224 | 0.1260 | 0 |
+| polish-protected | preview-exit | +0.663 | +0.201 | 126.534 | 0.4026 | 0.2913 | 2 |
+| polish-inset | preview-inset | +0.285 | −0.068 | 126.768 | 0.2227 | 0.1975 | 0 |
+| polish-high | preview-inset-high | +0.248 | −0.066 | 126.634 | 0.2850 | 0.2217 | 0 |
+| polish-low | preview-inset-low | +0.278 | +0.027 | 126.707 | 0.2801 | 0.2677 | 2 |
+| polish-blend | blend-preview | +0.283 | +0.067 | 126.568 | 0.2205 | 0.1461 | 0 |
+
+All six predictions overstated the gain. The mean overstatement was 0.399 s. The score underestimated the measured clock by 0.618 s on average. The translation approximation overestimated the minimum wheel support by 0.064 m on average. A hard-surface tyre can overlap a painted edge while no tyre is wholly inside under [the stricter diagnostic](DRIVING.md). Four screens reached that condition. They all retained support under the common rule. The two candidates with the highest measured support kept at least two whole tyres inside throughout their screens.
+
+Two screens on the same parent illustrate the problem. A 0.734 s predicted improvement for `polish-exit` concealed a 0.108 s loss in the first left. The first 90% throttle sample following the minimum moved from 305 to 323 m. The downhill sweep also acquired 0.334 s of braking. At 2,188 m, support fell from about 0.878 m on the nearest parent frame to 0.126 m. The controller's approach into the corner differed enough to make simple translation unreliable.
+
+The guarded `polish-protected` gained 0.159 s of its 0.201 s advantage in the downhill left alone. Its minimum there rose from 86.9 to 91.1 km/h in fifth and its brake exposure fell from 3.599 to 2.899 s. The two variants differ in both motion and spacing, so this single comparison cannot isolate the effect of internal subdivisions. The fastest measured screen entered the fresh validation first.
+
+The [retrospective spring calculation](../experiments/primary-polish/spring-errors.json) reduced mean absolute error from 0.839 to 0.776 s for the nominal forecast. Relaxation alone left a larger error than the combined score. The [screening report](../experiments/primary-screens.md) compares all measured primary proposals with the same section boundaries and exposure checks.
+
+## Selection validation
+
+The first ranked script, `polish-protected`, has 316 submitted points. Its [six independent validation starts](../experiments/primary-polish/validation/polish-1.json) all completed without an exit or damage. The three seam clocks were 137.503, 137.540 and 137.580 s. The three candidate clocks were 126.605, 126.534 and 126.499 s. Their medians were **137.540 and 126.534 s**, saving **11.006 s (8.002%)**. The target was 89.401000 s.
+
+The [13 section medians](../experiments/primary-polish/sectors-polish-1.md) all improved. The largest saving, 1.523 s, came through the double right. The candidate kept a 106.5 km/h median minimum there, compared with 91.6 km/h on the reference. Brake use in that group increased from 1.94 to 2.23 s. Across the whole lap, the median time at or above 10% brake fell from 22.87 to 20.50 s. Near-full throttle stayed close at 73.87 and 73.77 s. Neutral time fell from 2.35 to 1.60 s. Peak speed remained about 180 km/h.
+
+The [tyre check](../experiments/primary-polish/tyres.csv) found at least two whole loaded tyres inside on every candidate frame. The smallest support was 0.2953 m near 3,089 m. The car also put loaded tyres on grass for 1.200 to 1.401 s per rolling lap, on the outside of the approach to T4 and on the climb after T12. The [measured guide](../experiments/primary-polish/drive.html) shows those frames.
+
+This was the lowest eligible candidate median in the six selection studies, 0.034 s below the v5 median. Their [sampling intervals](../experiments/timing-resolution.csv) overlap. We retained the exact script under the [predeclared rule](CONFIRMATION.md) for a new comparison with no further selection.

@@ -118,24 +118,41 @@ schedules and for local adjustments to rounded XY nodes. The [approach-based spa
 uses the racing planner's estimated distance threshold, the measured parent's projected speed and a
 wheel-support estimate to choose point spacing. Its output remains geometry only.
 
+The [v5 combination study](BLEND.md) cuts this recording's own measured screens into four
+blocks near long acceleration zones. It scores assignments using observed times, model
+forecasts and changes of entry speed. A quintic weight with flat first and second derivatives
+at both ends joins the requested paths. The combined polygon must pass both the painted-edge
+test and a wheel projection before driving. A good parent block can lose time on a new approach
+even when its interior coordinates remain identical.
+
+The [v6 refinement](POLISH.md) moves small groups of points along or across a measured primary
+polygon. It charges 55% of the time estimated after modeling internal path smoothing and
+45% of a three-scenario score on the submitted polygon. It rejects large losses in either
+component, tests the rounded geometry and predicts the minimum supporting tyre margin by
+translating the parent's observed wheel evidence. One guarded version also limits potential
+chord subdivision. These are screening filters. Only the simulator decides the order of the
+eligible candidates.
+
 | Primary study | Validated line | Seam median (s) | Candidate median (s) | Gain |
 | --- | --- | ---: | ---: | ---: |
 | Geometry v1 | pace | 137.471 | 128.537 | 6.499% |
 | Controller response v2 | exit-pace | 137.507 | 127.266 | 7.448% |
 | Variable spacing and local refinement v3 | direct-power | 137.468 | 127.335 | 7.371% |
 | Approach-based spacing v4 | preview-inset-high | 137.506 | 126.601 | 7.931% |
+| Combining blocks v5 | blend-preview | 137.503 | 126.568 | 7.953% |
+| Local refinement v6 | polish-protected | 137.540 | 126.534 | 8.002% |
 
-Every series in the table has three eligible rolling laps per line. The final candidate saves
-10.905 s and has 322 submitted points. In its [sector comparison](../experiments/primary-preview/sectors-preview-1.md),
+Every series in the table has three eligible rolling laps per line. The v4 candidate saved
+10.905 s and had 322 submitted points. In its [sector comparison](../experiments/primary-preview/sectors-preview-1.md),
 the largest measured sector saving was 1.540 s through the double right. The minimum median speed
 through the right switchback rose from 60.1 to 83.3 km/h. The representative trace for the
 [driving reference](../experiments/primary-preview/drive.html) comes from the validation series.
 
-The 35% cutoff for this comparison was 89.378900 s. The [conditional feasibility calculation](../experiments/primary-preview/envelope.json)
+The 35% cutoff for v4 was 89.378900 s. The [conditional feasibility calculation](../experiments/primary-preview/envelope.json)
 returned a 92.647 s lower bound with window-average speed capped at 52 m/s and window-average
-acceleration at 15 m/s^2. The 15 eligible traces in the final study crossed all 365 analysis gates.
-Their maxima on the same windows were 50.074 m/s and 9.271 m/s^2. With the 52 m/s assumption, the
-cutoff requires a window-acceleration allowance of at least 17.286 m/s^2 in that model. These
+acceleration at 15 m/s². The 15 eligible traces in that study crossed all 365 analysis gates.
+Their maxima on the same windows were 50.074 m/s and 9.271 m/s². With the 52 m/s assumption, the
+cutoff requires a window-acceleration allowance of at least 17.286 m/s² in that model. These
 are empirical and conditional limits. They quantify the gap under the fixed car and AI controls.
 
 ## How precisely can one tell two fast candidates apart?
@@ -185,6 +202,13 @@ describes the potential saving **if** every fastest section could be retained. T
 allows jumps in speed, position, gear and steering at each boundary, and rewards measurement
 noise. It helps explain the return from block combinations. It cannot certify a time, constrain
 an entirely new shape or change which line enters validation.
+
+Across 32 primary screens the fastest full clock was 126.534 s. Taking the best of 13 groups
+separately gave 126.015 s using 12 changes of start. Using 43 sections of roughly 100 m
+gave 125.493 s. With 215 sections of roughly 20 m the sum fell to 124.769 s, but required
+156 changes. Even that artificial sequence was over 35 seconds above the primary screening
+cutoff. Moving from one measured proposal to another in smaller pieces offered little
+prospect of meeting the requested reduction.
 
 ## External reference outcome
 
