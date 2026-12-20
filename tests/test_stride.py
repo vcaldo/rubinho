@@ -64,3 +64,15 @@ class CountTests(unittest.TestCase):
         for group in groups:
             self.assertGreater(len(group.top),1)
             self.assertTrue(all(math.isclose(c.score,0.,abs_tol=1.e-10) for c in group.top))
+
+    def test_scenario_calibrations_are_separate(self):
+        old = horizon.Settings(power=.95, braking=.92)
+        new = horizon.Settings(power=.94, braking=1.025)
+        with patch.object(stride.drive_fit,"load",return_value=(0,old)), \
+                patch.object(stride.brake_fit,"load",return_value=(1,new)):
+            initial, model = stride.settings(None, "stride-hard")
+            second, altered = stride.settings(None, "stop-rapid")
+            self.assertEqual((initial,second), (0,1))
+            self.assertEqual(model[0], old)
+            self.assertEqual([s.braking for s in model], [.92]*3)
+            self.assertEqual([s.braking for s in altered], [1.025,1.20,1.08])

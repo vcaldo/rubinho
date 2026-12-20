@@ -226,7 +226,7 @@ and throttle response. The [mesh study](MESH.md) varies both position and point 
 The [sector study](SCOUT.md) tests eight local changes per start and measures the price
 of a difference in entry speed before combining them on a new continuous line.
 The best rolling time in each numbered search still needs a new alternating comparison.
-The 32 observations above stay fixed as a training set. Passing `--extension explore` to
+The original power model keeps its 32 training observations. The [stopping and local residual study](RESIDUAL.md) adds the 25 eligible primary search laps through wave 8 for later models. Passing `--extension explore` to
 `racing_line.tradeoffs` adds eligible later screens to the descriptive tables only.
 
 ## External reference outcome

@@ -153,7 +153,7 @@ simulator. Complete the reserved slot using the v5 screens before starting v6.
 | [v5 block combinations](BLEND.md) | Four measured sections drawn only from primary v2–v4 screens | `experiments/primary-blend` |
 | [v6 local refinement](POLISH.md) | Lateral and longitudinal moves on v4 and v5 screens | `experiments/primary-polish` |
 | [Independent confirmation](CONFIRMATION.md) | Identical file from the lowest validated median across v1–v6 | `experiments/primary-confirm` |
-| [Adaptive primary search](ADAPTIVE.md) | Numbered waves, [simulation models](ROLLOUT.md), [mesh changes](MESH.md) and [sector combinations](SCOUT.md) using only primary search feedback | `experiments/primary-explore` |
+| [Adaptive primary search](ADAPTIVE.md) | Numbered waves, [simulation models](ROLLOUT.md), [mesh changes](MESH.md), [sector combinations](SCOUT.md) and [local correction](RESIDUAL.md) using only primary search feedback | `experiments/primary-explore` |
 
 Use the original manifest and a different work folder per study. All later primary studies reuse
 the initial three reference IDs only for screening. Each comparison has separate alternating

@@ -8,15 +8,16 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import ai_lap
-from . import approach, bench, campaign, density, drive_fit, explore, generate, geometry as geo
+from . import approach, bench, brake_fit, campaign, density, drive_fit, explore, generate, geometry as geo
 from . import horizon, kerb, mesh, preview, profile, rollout, scout, solver, spacing
 
 VERSION = "interlagos-primary-stride-1"
+V_STOP = "interlagos-primary-stride-2"
 WIDTHS = (0.15, 0.28, 0.40, 0.56, 0.74, 1.2, 1.8, 2.6, 4.2)  # m chord sag sample
 RATIOS = (0.94, 1.05, 1.20, 1.42, 1.60, 1.80, 1.91, 2.1, 2.4, 2.9, 3.8, 5.)  # approach fractions
 MINIMUM = 3.35  # m lower bound on spacing prescribed before rounding
 LONG = 68.  # m maximum chord spacing only for the offline sensitivity test
-MAXIMUM = 23.8  # m maximum submitted chord under the verified mesh policy
+MAXIMUM = 23.8  # m maximum desired spacing before count and phase adjustment
 GATE = 35.  # m of geometry reserved at the timing gate
 BAND = 0.018  # m gap to the nominal support threshold during fine checks
 SEED = 68731  # fixed start for all random choices
@@ -82,6 +83,29 @@ DESIGNS = {
     "stride-rapid": Search(94711, "mesh-flow", support=0.098, force=1.35),
     "stride-guard": Search(83516, "grip-entry-wide", support=0.21, fast=False),
 }
+STOPPING = {
+    "stop-base": Search(141179, "grip-flow", iterations=96, batch=52),
+    "stop-rapid": Search(31719, "mesh-flow", support=0.11, iterations=132, batch=50, force=1.30),
+    "stop-safe": Search(73119, "grip-entry-wide", support=0.215, hinge=0.48, iterations=112, batch=50),
+    "stop-turn": Search(44013, "mesh-turn", support=0.093, fast=False, iterations=112, batch=48),
+}
+DESIGNS.update(STOPPING)
+
+
+def settings(root, name):
+    """Preserve the previous studies and compare a stopping-aware search."""
+    if name in STOPPING:
+        motor,p = brake_fit.load(root)
+        # A faster speed response and a less responsive scenario flank the central forecast.
+        return motor, [p, replace(p,fps=30,threshold=.994,width=.35,braking=1.20,
+                                  power=.98,look=1.95,response=.26,rise=.19,shift=.155),
+                       replace(p,fps=45,threshold=.975,width=.29,feedback=1.35,braking=1.08,
+                               power=.925,look=1.25,response=.34,rise=.28,shift=.19)]
+    motor,p = drive_fit.load(root)
+    return motor,[p,replace(p,fps=30,threshold=1.,width=.35,response=.28),
+                  replace(p,fps=47,threshold=.985,width=.31,look=1.5,response=.34,feedback=1.)]
+
+
 COUNT_RANGE = (0.50, 1.34)  # interval length relative to the predicted limit in local resampling
 KEEP = 14  # diverse survivors per local population
 EDGE = 0.02  # minimum separation in the diversity metric
@@ -263,9 +287,11 @@ class Group:
         return Proposal(self.parent.nodes,generation=step,features=self.parent.features)
 
 
-def local_search(exe, motor, scenarios, parent, groups, options):
+def local_search(exe, motor, scenarios, parent, groups, options, correction=None):
     first = rollout.predict(exe,motor,scenarios,[dict(route=horizon.route([p.xyz for p in parent]))],rollout.TRACE)
     baseline = [r[0] for r in first]
+    if correction:
+        correction.start(horizon.route([p.xyz for p in parent]),baseline,groups)
     for step in range(1,options.iterations+1):
         for phase in (groups[::2],groups[1::2]):
             trials = {g.span:[g.try_move(step) for _ in range(options.batch)] for g in phase}
@@ -278,6 +304,8 @@ def local_search(exe, motor, scenarios, parent, groups, options):
                 clocks.append(mapping)
                 cases.append(dict(route=horizon.route(pts)))
             results = rollout.predict(exe,motor,scenarios,cases,rollout.TRACE)
+            if correction:
+                correction.prepare(cases,results)
             for g in phase:
                 span = g.span
                 initial = [span.times(r) for r in baseline]
@@ -286,6 +314,8 @@ def local_search(exe, motor, scenarios, parent, groups, options):
                     values = [pred[j]["samples"][b][0]-pred[j]["samples"][a][0] for pred in results]
                     trial.models = tuple(v-u for u,v in zip(initial,values,strict=True))
                     trial.score = mesh.score(values,initial,options.hinge)
+                    if correction:
+                        trial.score += correction.sector(j,span)
                 ranked = sorted(g.top+trials[span],key=lambda t:t.score)
                 g.top = varied(ranked)
                 g.progress.append(dict(best_s=g.top[0].score,worst_s=ranked[-1].score,retained=len(g.top)))
@@ -294,17 +324,21 @@ def local_search(exe, motor, scenarios, parent, groups, options):
     return [r["estimated_s"] for r in baseline]
 
 
-def screen(name,manifest,tag):
+def screen(name,manifest,tag,correction=None):
     """Check all final arcs individually and retest the best complete combinations."""
-    spec = DESIGNS[name]
+    spec = correction.spec if correction else DESIGNS[name]
     _,work = explore.setup(manifest,tag)
     source,course,_,points,path,info = approach.context(manifest,work,spec.parent)
     if not info["eligible"]:
         raise ValueError("Check primary source eligibility")
     original = ai_lap.load_lap(source)[1]
-    motor,params = drive_fit.load(manifest.parent)
-    scenarios = [params,replace(params,fps=30,threshold=1.,width=.35,response=.28),
-                 replace(params,fps=47,threshold=.985,width=.31,look=1.5,response=.34,feedback=1.)]
+    if correction:
+        motor,scenarios = correction.configure(manifest.parent,course)
+        version = correction.version
+    else:
+        motor,scenarios = settings(manifest.parent,name)
+        version = V_STOP if name in STOPPING else VERSION
+    params = scenarios[0]
     fp = approach.Footprint(course,points,path)
     base = mesh.Mesh(mesh.Recipe(spec.seed,spec.parent,cap=spec.cap,support=spec.support),course,points,fp,params)
     curve = preview.Curve(points,motor,course,profile.Profile(course,path))
@@ -313,7 +347,7 @@ def screen(name,manifest,tag):
         raise ValueError("Protect the original placement")
     groups = [Group(base,s,spec,i,curve) for i,s in enumerate(spans)]
     parent = base.start.nodes
-    log = dict(version=VERSION,parent=info,settings=asdict(spec),scenarios=[asdict(x) for x in scenarios],
+    log = dict(version=version,parent=info,settings=asdict(spec),scenarios=[asdict(x) for x in scenarios],
                tested=spec.batch*spec.iterations*2,arcs=[],trials=[],selected=None)
 
     def verify(changes):
@@ -328,7 +362,9 @@ def screen(name,manifest,tag):
     print("Searching", name, spec.parent)
     chosen = None
     with horizon.binary() as exe:
-        log["baseline_s"] = local_search(exe,motor,scenarios,parent,groups,spec)
+        log["baseline_s"] = local_search(exe,motor,scenarios,parent,groups,spec,correction)
+        if correction:
+            log["response"] = correction.prior
         for group in groups:
             artifact = dict(span=asdict(group.span),progress=group.progress,rejected=dict(group.stats),pool=[])
             log["arcs"].append(artifact)
@@ -354,10 +390,13 @@ def screen(name,manifest,tag):
             except (ai_lap.McpError,ValueError) as err:
                 trial["rejected"] = str(err)
                 return None
-            forecasts = rollout.predict(exe,motor,scenarios,[dict(route=horizon.route(line["path"]))])
+            route = horizon.route(line["path"])
+            forecasts = rollout.predict(exe,motor,scenarios,[dict(route=route)],rollout.TRACE if correction else 0)
             times = [f[0]["estimated_s"] for f in forecasts]
             trial.update(model_s=times,cost_s=mesh.score(times,log["baseline_s"],spec.hinge),
                          count=len(line["path"]),support_m=line["kerb_target"]["overlap_m"])
+            if correction:
+                trial["cost_s"] += correction.total(route,[r[0] for r in forecasts],trial)
             return line
         # Boundary speeds and shift times couple neighboring arcs. Test each swap on the full lap.
         picks = [0]*len(groups)
@@ -375,7 +414,7 @@ def screen(name,manifest,tag):
                     picks,chosen,log["selected"] = proposal,data,last
     campaign.freeze(work/"offline"/(name+".json"),log)
     if chosen:
-        chosen["stride"] = dict(version=VERSION,parent=info,settings=asdict(spec),selected=log["selected"])
+        chosen["stride"] = dict(version=version,parent=info,settings=asdict(spec),selected=log["selected"])
         generate.save(work/"lines"/(name+".json"),chosen)
         print("Change",round(log["selected"]["cost_s"],3), "s")
     else:
