@@ -1,0 +1,152 @@
+"""Resume adaptive, primary-only geometry screens and seal the list before validation."""
+import argparse
+import re
+from pathlib import Path
+from types import SimpleNamespace
+
+import ai_lap
+from . import archive, bench, campaign, confirmation, control, evidence, followup, generate, study
+
+NAME = "primary-explore"
+SERIES = "explore"
+VERSION = "interlagos-primary-adaptive-1"
+DEFAULT = Path("experiments/samples.json")
+
+
+def setup(manifest, tag=SERIES):
+    if not re.fullmatch(r"[a-z][a-z0-9-]*", tag) or tag in ("confirm", "preview", "dev", "polish", "blend"):
+        raise ValueError("Use a new primary study name")
+    entry = confirmation.primary(manifest)
+    work = manifest.parent / ("primary-" + tag)
+    entry["work"] = work.as_posix()
+    return entry, work
+
+
+def policy(manifest):
+    return dict(version=VERSION, manifest_sha256=bench.digest(manifest.read_bytes()),
+                primary_sha256=confirmation.primary(manifest)["input_sha256"],
+                target_ratio=evidence.TARGET, reference="Original three initial seam starts, counted once",
+                search="Adaptive primary work only. Freeze ordered waves before driving. One start per new script.",
+                validation="Close search before validation. Fastest eligible screen, earliest ID breaks ties. "
+                "Alternate seam first. Finish at pair boundary after three eligible rolling starts per line. "
+                "Only advance to the next eligible screen if the previous comparison is inconclusive.",
+                minimum_per_line=evidence.MIN_RUNS, max_validation_per_line=campaign.MAX_VALIDATION)
+
+
+def fingerprint(work, key, source, course):
+    if not re.fullmatch(r"[a-z][a-z0-9-]*", key) or key in ("base", "seam"):
+        raise ValueError("Use a unique candidate name")
+    file = work / "lines" / (key + ".json")
+    line = bench.read(file)
+    if line["schema"] != generate.SCHEMA or line["source_sha256"] != bench.digest(source.read_bytes()):
+        raise ValueError("Line source or schema changed")
+    paint = generate.geometry_check(line, ai_lap.load_lap(source)[1], course)
+    if paint != line["minimum_stripe_m"]:
+        raise ValueError("Line clearance changed")
+    script = ai_lap.lua_points(ai_lap.script_from_lap(line))
+    return dict(line=key, script_sha256=bench.digest(script.encode()),
+                file_sha256=bench.digest(file.read_bytes()), paint_m=paint)
+
+
+def waves(manifest, tag=SERIES, names=()):
+    entry, work = setup(manifest, tag)
+    source = Path(entry["input"])
+    course = archive.calibration(Path(entry["parent_work"]))
+    directory = work / "waves"
+    frozen = work / "policy.json"
+    if names:
+        if (work / "finalists.json").exists() or (work / "sealed.json").exists():
+            raise ValueError("Search is closed")
+        campaign.freeze(frozen, policy(manifest))
+    if bench.read(frozen) != policy(manifest):
+        raise ValueError("Adaptive policy changed")
+    visited = set()
+    order = []
+    digests = []
+    records = evidence.records(work) if (work / "protocol.json").exists() else []
+    searches = [r for r in records if r["stage"] == "search"]
+    for number, p in enumerate(sorted(directory.glob("*.json")), 1):
+        wave = bench.read(p)
+        if p.name != f"{number:03d}.json" or wave["previous"] != digests:
+            raise ValueError("Out-of-order adaptive wave")
+        if wave["prior"] != [r["id"] for r in searches[:len(order)]]:
+            raise ValueError("Wrong set of earlier measured starts")
+        for item in wave["scripts"]:
+            key = item["line"]
+            if key in order or item["script_sha256"] in visited:
+                raise ValueError("Duplicate adaptive entry")
+            if fingerprint(work, key, source, course) != item:
+                raise ValueError(f"Geometry changed for {key}")
+            visited.add(item["script_sha256"])
+            order.append(key)
+        digests.append(bench.digest(p.read_bytes()))
+    if names:
+        if any(r["stage"] not in ("search", "reference") for r in records):
+            raise ValueError("Cannot amend a validation")
+        if [r["line"] for r in searches] != order:
+            raise ValueError("Complete earlier waves before adding more")
+        entries = []
+        for key in names:
+            item = fingerprint(work, key, source, course)
+            if key in order or item["script_sha256"] in visited:
+                raise ValueError("Duplicate proposal")
+            visited.add(item["script_sha256"])
+            order.append(key)
+            entries.append(item)
+        campaign.freeze(directory / f"{len(digests)+1:03d}.json",
+                        dict(previous=digests, prior=[r["id"] for r in searches], scripts=entries))
+    if not order:
+        raise ValueError("First prepare and freeze at least one candidate")
+    for row in searches:
+        if (row["line"] not in order or row["script_sha256"] !=
+                fingerprint(work, row["line"], source, course)["script_sha256"]):
+            raise ValueError("Measured script differs from plan")
+    return entry, course, order
+
+
+def run(manifest, port, tag=SERIES, finish=False):
+    entry, course, order = waves(manifest, tag)
+    work = Path(entry["work"])
+    ctx = SimpleNamespace(work=work, lap=Path(entry["input"]), port=port)
+    seal = work / "sealed.json"
+    if finish or seal.exists():
+        campaign.freeze(seal, dict(order=order, waves=[bench.digest(p.read_bytes())
+                              for p in sorted((work / "waves").glob("*.json"))]))
+        return study.drive(entry, course, port, manifest, order, tag)
+    ctx.expected_protocol = campaign.fixed_protocol(campaign.preflight(ctx, ctx.lap, manifest.parent))
+    followup.initial_evidence(entry, ctx.expected_protocol)
+    rows = evidence.index(work, course)
+    control.verify(work, ctx.lap, rows)
+    decisions = bench.read(work / "search.json") if (work / "search.json").exists() else {}
+    study.check_order(rows, order, tag)
+    if any(r["stage"] not in ("reference", "search") for r in rows):
+        raise ValueError("Cannot reopen a validation")
+    campaign.persist_state(work, phase="search")
+    for key in order:
+        if (not any(r["line"] == key for r in rows)
+                or not (work / "diagnostics" / (key + ".json")).exists()):
+            campaign.screen(ctx, course, rows, key,
+                            lambda k=key: bench.read(work / "lines" / (k + ".json")), decisions)
+    study.check_order(rows, order, tag)
+    control.verify(work, ctx.lap, rows)
+    campaign.pack_and_export(work, rows)
+    print(f"Finished {len(order)} scheduled screens. Search remains open.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, default=DEFAULT)
+    parser.add_argument("--tag", default=SERIES)
+    parser.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
+    parser.add_argument("action", choices=("plan", "check", "run"))
+    parser.add_argument("--finish", action="store_true", help="Seal the search and start or resume fresh validation")
+    parser.add_argument("names", nargs="*")
+    args = parser.parse_args()
+    if args.action == "run":
+        if args.names:
+            parser.error("Plan names first")
+        run(args.manifest, args.port, args.tag, args.finish)
+    else:
+        if bool(args.names) != (args.action == "plan") or args.finish:
+            parser.error("Specify new names only for plan. Use --finish only with run.")
+        print(waves(args.manifest, args.tag, args.names)[2])
