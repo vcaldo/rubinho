@@ -171,6 +171,8 @@ def render(folder, rows, repeat, series=()):
     links = "[First-pass comparison](comparison.md)"
     if repeat:
         links += " · [Repeat comparison](response/comparison.md)"
+    if (folder / "primary-screens.md").exists():
+        links += " · [Screen times and tyre margins](primary-screens.md)"
     if any(row["study"] == confirmation.NAME for row in series):
         explanation = (
             "The primary row reports a fresh confirmation of the [fixed geometry](primary-confirm/choice.json). "
@@ -226,7 +228,8 @@ def render(folder, rows, repeat, series=()):
                 work = Path(r["geometry"]).parent
                 suffix = r["series"].removeprefix("validation-")
                 choices = (("Section gains", f"sectors-{suffix}.md"), ("Timing and control data", f"sectors-{suffix}.csv"),
-                           ("Validation clocks", f"validation/{suffix}.json"), ("Speed budget", "speed-budget.json"),
+                           ("Validation clocks", f"validation/{suffix}.json"), ("Tyre evidence", "tyres.csv"),
+                           ("Speed budget", "speed-budget.json"),
                            ("Motion bounds", "envelope.json"))
                 reports = [link(label, work / path) for label, path in choices if (work / path).is_file()]
                 if reports:

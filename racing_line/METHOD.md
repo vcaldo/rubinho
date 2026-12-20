@@ -138,6 +138,29 @@ Their maxima on the same windows were 50.074 m/s and 9.271 m/s^2. With the 52 m/
 cutoff requires a window-acceleration allowance of at least 17.286 m/s^2 in that model. These
 are empirical and conditional limits. They quantify the gap under the fixed car and AI controls.
 
+## Diagnosing the remaining opportunity
+
+The [screening report](../experiments/primary-screens.md) uses eligible primary search starts only.
+Each geometry has a measured rolling clock, brake and power exposure, largest absolute lateral
+tracking error, smallest wheel overlap and a count of the minimum whole tyres inside at once.
+The [driving notes](DRIVING.md) describe the separate soft-ground and whole-tyre checks.
+These reveal different compromises even between lines within a few tenths of each other.
+
+To estimate how much time is represented by the faster sections already observed,
+`tradeoffs.minima` splits each complete trace three ways. One split uses the 13 corner groups.
+For nominal intervals of 100 or 20 m, divide the reference length by the rounded interval count
+to avoid a short final section. Project each recorded XY frame onto that reference.
+`diagnose.durations` linearly interpolates time between the two frames spanning each forward
+crossing, then subtracts consecutive crossing times modulo the rolling duration. It rejects
+missing crossings or interval sums that disagree with the original duration.
+
+For each fixed interval j, let tᵢⱼ be its measured time on screen i. Sum minᵢ tᵢⱼ over j.
+Subtract this sum from the interval total of the fastest complete screen. The difference
+describes the potential saving **if** every fastest section could be retained. That calculation
+allows jumps in speed, position, gear and steering at each boundary, and rewards measurement
+noise. It helps explain the return from block combinations. It cannot certify a time, constrain
+an entirely new shape or change which line enters validation.
+
 ## External reference outcome
 
 All five selected BeamLap replays completed the 12-start reference budget without an eligible

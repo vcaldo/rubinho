@@ -158,13 +158,16 @@ external table, the wheel maps and the final comparisons from local evidence, us
 python -B -m racing_line.campaign --manifest experiments/samples.json report
 python -B -m racing_line.excursions --manifest experiments/samples.json
 python -B -m racing_line.footprint --manifest experiments/samples.json
+python -B -m racing_line.tradeoffs --manifest experiments/samples.json
 python -B -m racing_line.results --manifest experiments/samples.json --confirmation --audit
 ```
 
 Use `comparison.csv` for transfer of the v1 procedure. The [final index](../experiments/validated.md)
 and [CSV](../experiments/validated.csv) combine the fixed-line primary confirmation with the per-source
 external outcomes. The [series CSV](../experiments/primary-studies.csv) retains the separate
-selection measurements. The [driving instructions](DRIVING.md) explain offline playback,
+selection measurements. The [screening report](../experiments/primary-screens.md) compares elapsed time,
+support and surface contact for the primary search attempts. Its separate interval table uses no
+validation times or external laps. The [driving instructions](DRIVING.md) explain offline playback,
 braking, throttle and the wheel close-ups.
 
 ## Local archives

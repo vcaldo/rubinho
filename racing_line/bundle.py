@@ -18,7 +18,8 @@ JOURNALS = ("lines", "runs", "offline", "diagnostics", "validation", "response")
 COMPARISON = ("comparison.csv", "comparison.json", "comparison.md", "excursions.csv")
 INDEX = {
     ROOT: (*COMPARISON, "game-conditions.json", "input-audit.json", "integrity.json", "optimizer-plan.json",
-           "primary-studies.csv", "reference-limits.csv", "reference-limits.md", "reference-map.html",
+           "primary-studies.csv", "primary-screens.md", "primary-screens.csv", "section-minima.csv",
+           "reference-limits.csv", "reference-limits.md", "reference-map.html",
            "samples.json", "unique-starts.csv", "validated.csv", "validated.md"),
     ROOT / "board-survey": ("plan.json", "inputs.json", "survey.md", "survey.csv"),
     ROOT / "response": (*COMPARISON, "plan.json"),
