@@ -97,20 +97,50 @@ The original reference had one speed bin with usable full-throttle second-gear m
 
 Collect windows lasting at least 0.225 s, at least 0.105 s apart. Require one engaged gear with clutch release below 0.035, brake below 0.02 and speed at most 49.25 m/s over the window and the previous 0.23 s. Interpolate five equally spaced pedal readings with each assumed delay from 0 to 0.22 s. Demand at least 60% mean throttle for all those delays. The resulting 16,322 overlapping windows include 447 in second gear, 3,006 in third, 5,585 in fourth and 7,284 in fifth. They are repeated, correlated measurements on the same circuit.
 
-For start speed v, end speed w, duration h and elevation change z, take mean speed m = (v + w)/2 and grade-corrected acceleration a = (w ? v)/h + 9.81 z/(mh). Fit one table F per gear with linear interpolation every 2 m/s over the ranges in `REGIONS`. Estimate
+For start speed v, end speed w, duration h and elevation change z, take mean speed m = (v + w)/2 and grade-corrected acceleration a = (w − v)/h + 9.81 z/(mh). Fit one table F per gear with linear interpolation every 2 m/s over the ranges in `REGIONS`. Estimate
 
 ```text
-a ? F(m) + b (pedal ? 1) ? c mean((gLat / 0.90)?)
+a ≈ F(m) + b (pedal − 1) − c mean((gLat / 0.90)²)
 ```
 
-The two additional coefficients reduce bias from partial power and lateral load. Prevent a negative lateral loss coefficient by refitting with c fixed to zero if necessary. This was necessary in second gear. Use five weighted least-squares passes. After the first pass, downweight errors above 0.28 m/s? in inverse proportion to their size. Add four prior observations per speed knot from the original calibration, 12 per coefficient and a smoothness cost of 12 times the sum of squared second differences of the table. Choose the pedal delay minimizing the equally weighted mean absolute error across gears. This selected 0.070 s. The fitted full-throttle second-gear value at 17 m/s was 4.55 m/s?.
+The two additional coefficients reduce bias from partial power and lateral load. Prevent a negative lateral loss coefficient by refitting with c fixed to zero if necessary. This was necessary in second gear. Use five weighted least-squares passes. After the first pass, downweight errors above 0.28 m/s² in inverse proportion to their size. Add four prior observations per speed knot from the original calibration, 12 per coefficient and a smoothness cost of 12 times the sum of squared second differences of the table. Choose the pedal delay minimizing the equally weighted mean absolute error across gears. This selected 0.070 s. The fitted full-throttle second-gear value at 17 m/s was 4.55 m/s².
 
 Only the full-throttle table enters the moving-window simulation. The fitted delay aligns observations to the pedal and does not add a second lag to the planned speed response. With the new table we refit the power, lateral loss, rise, fall, response, braking, shift and lookahead parameters using the same combined loss and up to three sweeps. The power multiplier moved from 0.980 to 0.955, the modeled fractional lateral loss from 0.12 to 0.16 and the equivalent shift interruption from 0.14 to 0.16 s. The remaining selected settings stayed unchanged.
 
-The average absolute time error fell from 0.179 to 0.170 s in training. In the 25 later screens of waves 1?8, excluded from fitting, it fell from 0.498 to 0.458 s and the average absolute speed error fell from 0.344 to 0.293 m/s. The fitted clocks remained optimistic by 0.425 s on average. These results were already known before specifying this fit. We therefore also saved [advance predictions](../experiments/primary-explore/offline/drive-forecasts.json) for the ten [sector alternatives](SCOUT.md) before any of them ran. The predictions refer to the exact generated files. No power or pedal information is submitted to the AI.
+The average absolute time error fell from 0.179 to 0.170 s in training. In the 25 later screens of waves 1–8, excluded from fitting, it fell from 0.498 to 0.458 s and the average absolute speed error fell from 0.344 to 0.293 m/s. The fitted clocks remained optimistic by 0.425 s on average. These results were already known before specifying this fit. We therefore also saved [advance predictions](../experiments/primary-explore/offline/drive-forecasts.json) for the ten [sector alternatives](SCOUT.md) before any of them ran. The predictions refer to the exact generated files. No power or pedal information is submitted to the AI.
 
 ```powershell
 python -B -u -m racing_line.drive_fit fit
 python -B -u -m racing_line.drive_fit check --wave 8
 python -B -u -m racing_line.drive_fit predict
+```
+
+## Detecting fictitious gains under braking
+
+The first [multi-sector proposal](SCOUT.md), `scout-01`, made the weakness of the power fit clear. At the end of the approach to the Senna S, the simulation put the car about 2 m/s above the controller's planned speed, while the car in the game was already within 0.1 m/s of that plan. The same issue appeared at Bico de Pato. For a normalized lateral demand L the forward model limits braking to b × 9.81 × (1 − 0.50 L²) m/s². When b is too low, a script can earn a simulated gain by approaching a slow turn with too little speed reduction. Treat this as a model defect. No brake, throttle or speed commands are sent to the car.
+
+[brake_fit.py](brake_fit.py) keeps the measured power table and recalibrates the moving-window dynamics. Use only the 32 original primary search laps and 25 eligible screens from the first eight adaptive waves. Exclude all validations, reference clocks and the later screens. This change was motivated by observations in wave 10, so waves 9 and 10 serve as a retrospective check. The four stride proposals were generated with the earlier model. [Both sets of estimates](../experiments/primary-explore/offline/brake-forecasts.json) were frozen before their starts.
+
+Project the measured path and each script onto the same track coordinate. Interpolate each clock at the eight fixed gates in [SCOUT.md](SCOUT.md) and check that the durations, including the wrap across the start line, sum to the lap time. Interpolate the measured speed and brake at each script vertex. For each configuration compute the following averages, giving one vote to each lap.
+
+* T is the mean absolute lap error in seconds.
+* A is the sum of the eight mean absolute sector errors. C is the same sum after subtracting the median signed error of each sector. This prevents a consistent location bias from obscuring discrimination between shapes at that location.
+* V is the mean absolute speed error in m/s. D restricts the calculation to points where measured brake input is at least 0.12. Average the errors within each lap first.
+
+Minimize 0.36 T + 0.40 C + 0.15 A + 0.4 V + 0.6 D. These are engineering weights, with implicit seconds per m/s for the last two terms. Initialize b at 1.10. Try each value of each parameter grid in the order stored in `SETTINGS`, keeping the previous value on ties. End on an unchanged sweep or after three sweeps. [The calibration file](../experiments/primary-explore/offline/brake-fit.json) retains all tested scores, the input identities, the prior settings by hash and the per-lap errors. In addition to b = 1.025, the main changes are a power multiplier of 0.94 and an equivalent shift loss of 0.08 s. The fitted settings describe the numerical approximation. They have no direct interpretation as measured physical parameters.
+
+| Calibration on 57 search laps | T (s) | C (s) | A (s) | V (m/s) | D (m/s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Measured power | 0.296 | 0.465 | 0.777 | 0.282 | 0.267 |
+| Change b to 1.10 only | 0.268 | 0.455 | 0.805 | 0.273 | 0.210 |
+| Joint fit | 0.255 | 0.439 | 0.758 | 0.271 | 0.213 |
+
+For the full sequence use the following commands. The first pair can run once the stride geometries exist. Check the original power forecasts after wave 10 and the braking forecasts after wave 11. The forecast comparisons include completed clocks and their eligibility flags, independently of the eligibility filter for calibration.
+
+```powershell
+python -B -u -m racing_line.brake_fit fit
+python -B -u -m racing_line.brake_fit predict
+python -B -u -m racing_line.brake_fit check --first 9 --last 10
+python -B -m racing_line.brake_fit assess-drive
+python -B -m racing_line.brake_fit assess-brake
 ```
