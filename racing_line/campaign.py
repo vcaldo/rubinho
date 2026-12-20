@@ -330,21 +330,31 @@ def report(samples, output):
     print("\n".join(lines), flush=True)
 
 
+def plan_for(manifest_path):
+    """Compute the exact v1 run settings and file hashes without contacting BeamNG."""
+    module_dir = Path(__file__).parent
+    files = ("optimize.py", "generate.py", "geometry.py", "pace.py", "solver.py", "limits.py", "evidence.py")
+    return json.loads(json.dumps(
+        dict(primary=optimize.specification(optimize.PRIMARY), external=optimize.specification(optimize.EXTERNAL),
+             source_manifest_sha256=bench.digest(manifest_path.read_bytes()),
+             optimizer_sources={name: bench.digest((module_dir / name).read_bytes()) for name in files},
+             telemetry_sha256=bench.digest(Path(telemetry.__file__).read_bytes()),
+             ai_driver_sha256=bench.digest(Path(ai_lap.__file__).read_bytes()),
+             reference_starts_max=MAX_REFERENCE, validation_starts_max=MAX_VALIDATION)))
+
+
+def verify_plan(path):
+    if bench.read(path.parent / "optimizer-plan.json") != plan_for(path):
+        raise ValueError("Check the original optimizer, collector and manifest before resuming")
+
+
 def run(args, manifest, directory):
     primary = next(e for e in manifest["samples"] if e["group"] == "primary")
     common = fixed_protocol(preflight(args, Path(primary["input"]), directory))
     course = track.load_track()
     if not course.sections:
         raise ValueError(f"Missing or incompatible track mod at {track.DEFAULT_MOD}")
-    module_dir = Path(__file__).parent
-    files = ("optimize.py", "generate.py", "geometry.py", "pace.py", "solver.py", "limits.py", "evidence.py")
-    freeze(directory / "optimizer-plan.json", json.loads(json.dumps(
-        dict(primary=optimize.specification(optimize.PRIMARY), external=optimize.specification(optimize.EXTERNAL),
-             source_manifest_sha256=bench.digest(args.manifest.read_bytes()),
-             optimizer_sources={name: bench.digest((module_dir / name).read_bytes()) for name in files},
-             telemetry_sha256=bench.digest(Path(telemetry.__file__).read_bytes()),
-             ai_driver_sha256=bench.digest(Path(ai_lap.__file__).read_bytes()),
-             reference_starts_max=MAX_REFERENCE, validation_starts_max=MAX_VALIDATION))))
+    freeze(directory / "optimizer-plan.json", plan_for(args.manifest))
     for entry in manifest["samples"]:
         if not entry["eligible"] or args.only not in ("all", entry["group"], entry["id"]):
             continue
@@ -376,7 +386,7 @@ def main():
     parser.add_argument("--manifest", type=Path, default=Path("experiments/samples.json"))
     parser.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
     parser.add_argument("--only", default="all", help="all, primary, external, or a sample ID")
-    parser.add_argument("action", choices=("run", "report"))
+    parser.add_argument("action", choices=("run", "report", "check-plan"))
     args = parser.parse_args()
     manifest = bench.read(args.manifest)
     if manifest["schema"] != SCHEMA:
@@ -388,7 +398,10 @@ def main():
     if args.only not in ("all", "primary", "external", *(e["id"] for e in entries)):
         raise ValueError(f"Unknown sample {args.only}")
     directory = args.manifest.parent
-    if args.action == "report":
+    if args.action == "check-plan":
+        verify_plan(args.manifest)
+        print("Verified the original optimizer, collector and cohort plan")
+    elif args.action == "report":
         report(entries, directory)
     else:
         run(args, manifest, directory)

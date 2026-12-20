@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from . import bench, bundle
+from . import bench, bundle, campaign
 
 ARCHIVES = ("Interlagos-reference.zip", "Interlagos-study.zip")
 LOCAL = (Path("RESUME.md"), Path("CAMPAIGN_ACTIVE.local.md"), Path("ai_runs/example.json"),
@@ -95,13 +95,47 @@ def check_copy(origin, target, make=False):
         raise ValueError("Backup checksum file differs")
 
 
+def originals(files):
+    """Match local raw duplicates to the archived copies without trusting their names alone."""
+    starts, raw_files = 0, 0
+    public_hashes = {digest(f) for f in files.values() if f.suffix.lower()==".beamlap"}
+    for f in files.values():
+        if f.suffix != ".zip" or f.parent.name != "evidence":
+            continue
+        folder = f.parents[1]/"raw"/f.stem
+        if not folder.exists():
+            continue
+        if folder.is_symlink() or folder.resolve()!=Path.cwd()/folder:
+            raise ValueError("Check local raw folder")
+        raw = {p.relative_to(folder).as_posix():p for p in folder.rglob("*") if p.is_file()}
+        with zipfile.ZipFile(f) as z:
+            if sorted(z.namelist()) != sorted(raw):
+                raise ValueError(f"Different raw members in {f.stem}")
+            for name,p in raw.items():
+                if p.is_symlink() or p.resolve()!=Path.cwd()/p or p.read_bytes()!=z.read(name):
+                    raise ValueError(f"Raw copy differs in {f.stem}")
+                raw_files += 1
+        starts += 1
+    # Public inputs are sometimes used twice under the survey and the selection tree.
+    count = 0
+    for study in ("beamlap", "board-survey"):
+        for p in (bundle.ROOT/study/"inputs").glob("replay-*.beamlap"):
+            if p.is_symlink() or p.resolve()!=Path.cwd()/p or digest(p) not in public_hashes:
+                raise ValueError("Check the sanitized replay directory")
+            count += 1
+    print(f"Matched {raw_files} original files from {starts} starts and {count} local public inputs")
+    return starts, raw_files, count
+
+
 def audit(origin, target=None, make=False):
     tracked = policy()
+    campaign.verify_plan(bundle.MANIFEST)
     small, full = bundle.reference(), bundle.study_files()
     if any(p.as_posix() not in full for p in tracked):
         raise ValueError("Tracked study material missing from the full archive")
     for name, files in zip(ARCHIVES, (small, full), strict=True):
         match(origin/name, files)
+    originals(full)
     if target is not None:
         check_copy(origin, target, make)
 

@@ -100,6 +100,17 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(row["gain_pct"], 10)
         self.assertEqual(row["best_exit_gain_pct"], 80)
 
+    def test_frozen_optimizer_and_collector_bytes_match_the_versioned_plan(self):
+        manifest = Path(__file__).resolve().parents[1] / "experiments" / "samples.json"
+        with patch.object(campaign, "preflight") as live:
+            campaign.verify_plan(manifest)
+            tampered = campaign.plan_for(manifest)
+            tampered["optimizer_sources"]["generate.py"] = "changed"
+            with patch.object(bench, "read", return_value=tampered):
+                with self.assertRaisesRegex(ValueError, "optimizer"):
+                    campaign.verify_plan(manifest)
+            live.assert_not_called()
+
     def test_candidate_ranking_and_budget_are_frozen_by_group(self):
         rows = [attempt(0, "smooth", 140, "search"), attempt(1, "pace", 25, "search", valid=False),
                 attempt(2, "tracked", 135, "search"), attempt(3, "seam", 99)]

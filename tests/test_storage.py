@@ -62,3 +62,17 @@ class StorageTests(unittest.TestCase):
         with patch.object(storage, "git_paths", side_effect=[[], [Path("raw.beamlap")]]):
             with self.assertRaisesRegex(ValueError, "local-only"):
                 storage.policy()
+
+    def test_raw_copy_match_requires_identical_content(self):
+        import zipfile
+        z = Path("series/evidence/id.zip")
+        z.parent.mkdir(parents=True)
+        f = Path("series/raw/id/time.json")
+        f.parent.mkdir(parents=True)
+        f.write_bytes(b"{}")
+        with zipfile.ZipFile(z, "x") as archive:
+            archive.write(f, "time.json")
+        self.assertEqual(storage.originals({"key":z}), (1,1,0))
+        f.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            storage.originals({"key":z})

@@ -40,7 +40,7 @@ if ($LASTEXITCODE) { throw "Extraction failed" }
 Set-Location -LiteralPath $fresh
 ```
 
-In the new workspace restore the public samples as below. The [v1 plan](../experiments/optimizer-plan.json) checks exact code and input hashes. The game conditions are frozen on the first new preflight. Use the same line endings for every subsequent live start. A new measurement gets new start IDs, clocks, tracking errors and possibly different adaptive choices. Recomputing the original numerical results requires the original local evidence.
+Check the original plan with `python -B -m racing_line.campaign --manifest experiments/samples.json check-plan`. This offline command checks the exact optimizer, manifest, driver and telemetry fingerprints without starting the simulator. In the new workspace restore the public samples as below. The [v1 plan](../experiments/optimizer-plan.json) checks exact code and input hashes. The game conditions are frozen on the first new preflight. Use the same line endings for every subsequent live start. A new measurement gets new start IDs, clocks, tracking errors and possibly different adaptive choices. Recomputing the original numerical results requires the original local evidence.
 
 ## Prepare the recordings and simulator
 

@@ -67,6 +67,24 @@ class Target:
         return d
 
 
+def inspection_copy(line):
+    """Split only for the frozen v1 checker. Keep the same sub-metre probe locations."""
+    points = line["path"]
+    work = []
+    for p, q in zip(points, points[1:]+points[:1]):
+        work.append(p)
+        length = abs(geo.xy(q)-geo.xy(p))
+        if length > LONG_CHORD + 0.1:
+            raise ValueError("Excessive chord length")
+        if length > generate.MAX_SPACING:
+            # One existing probe becomes the join. For n=floor(length)+1 and any
+            # 0<k<n the checker samples k segments on a length of k*length/n.
+            count = int(length)+1
+            ratio = (count//2)/count
+            work.append({key:p[key]+ratio*(q[key]-p[key]) for key in "xyz"})
+    return dict(line, path=work)
+
+
 def check(line, original, course):
     """Keep the original validation for all other proposals and all existing studies."""
     if "kerb_target" not in line:
@@ -85,7 +103,7 @@ def check(line, original, course):
         if request["mesh"] != MESH:
             raise ValueError("Check variable spacing version")
         # Inspect the complete straight segments at the same density, including the closing chord.
-        generate.geometry_check(line, original, target, limit=LONG_CHORD)
+        generate.geometry_check(inspection_copy(line), original, target)
     else:
         generate.geometry_check(line, original, target)
     return round(target.minimum, 3)

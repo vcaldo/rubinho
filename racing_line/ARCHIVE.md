@@ -18,6 +18,7 @@ The root [.gitignore](../.gitignore) covers BeamLap exports, generated AI output
 ```powershell
 git ls-files --cached --ignored --exclude-standard
 git ls-files -- experiments
+python -B -m racing_line.campaign --manifest experiments/samples.json check-plan
 python -B -m racing_line.storage --policy-only
 ```
 
@@ -33,7 +34,7 @@ python -B -m racing_line.storage --copy-to $copy
 python -B -m racing_line.storage --check-copy $copy
 ```
 
-The [storage command](storage.py) checks the source files against each internal digest, the membership of the two delivery archives, tracked study records, the separate files and their external SHA-256 list. It accepts a matching existing copy and refuses a changed file, a hard link or a destination inside the repository. Run it immediately after an export. If code or reports have since changed, verify the previous ZIP against that copy's `SHA256SUMS.txt` and extract into an unused directory for offline inspection. The earlier goal has a separate pair under `experiments/exports/goal-35`.
+The [storage command](storage.py) checks the source files against each internal digest, raw start files against their archived copies, the membership of the two delivery archives, tracked study records, the separate files and their external SHA-256 list. It accepts a matching existing copy and refuses a changed file, a hard link or a destination inside the repository. Run it immediately after an export. If code or reports have since changed, verify the previous ZIP against that copy's `SHA256SUMS.txt` and extract into an unused directory for offline inspection. The earlier goal has a separate pair under `experiments/exports/goal-35`.
 
 An ignored file has no special protection. The local second copy survives loss of the working directory but is on the same physical drive in this example. Protection from drive loss requires another storage device. The full ZIP includes the primary human recording. Keep it private. There is no need to publish or push the archives.
 

@@ -99,3 +99,7 @@ For example [chord_check.py](chord_check.py) compared `chord-brake` at full disp
 python -B -u -m racing_line.chord chord-short chord-equal chord-long chord-flex chord-angle chord-forward chord-exit chord-brake chord-power chord-guard
 python -B -m racing_line.chord_check
 ```
+
+## Compatibility with the frozen source fingerprints
+
+The original v1 checker limits ordinary chords to 16 m. A transient extension added an optional argument to its function, which changed the file digest even for ordinary candidates. The original source is restored byte for byte. [kerb.inspection_copy](kerb.py) now passes the checker a temporary inspection copy for mesh proposals. It rejects a chord longer than the mesh allowance and divides a segment longer than 16 m at one of the original probe positions. For chord length d and probe count n = floor(d) + 1, the first part ends after k = floor(n/2) probes, at fraction k/n. Its length lies strictly between k ? 1 and k. The original checker places exactly k probes there and n ? k in the remaining part. The probe positions, order and linear height interpolation agree up to floating-point rounding. The AI receives the original proposed vertices, with no inspection points added. Both the frozen v1 plan and the prior adaptive script hashes can be rechecked offline.

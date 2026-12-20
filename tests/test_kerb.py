@@ -28,12 +28,12 @@ class KerbTests(unittest.TestCase):
 
     def test_long_chords_require_explicit_mesh_provenance(self):
         extension = dict(version=kerb.VERSION, overlap_m=0.22, mesh=kerb.MESH)
-        line = {"kerb_target": extension}
+        line = {"kerb_target": extension, "path": []}
         with patch.object(kerb, "Target", return_value=self.proposal):
             with patch.object(kerb.generate, "geometry_check") as inspect:
                 self.proposal.minimum = 0.02
                 self.assertEqual(kerb.check(line, {}, self.map), 0.02)
-                inspect.assert_called_once_with(line, {}, self.proposal, limit=kerb.LONG_CHORD)
+                inspect.assert_called_once_with(line, {}, self.proposal)
             extension["mesh"] = "unknown"
             with self.assertRaisesRegex(ValueError, "version"):
                 kerb.check(line, {}, self.map)
@@ -84,6 +84,31 @@ class KerbTests(unittest.TestCase):
         result, = widen.corridor([row], [feedback], widen.Option())
         self.assertAlmostEqual(result.right + solver.EDGE["grass"], -5.85)
         self.assertAlmostEqual(result.left - solver.EDGE["kerb"], 6 - (0.23 + 0.08 + 0.55 - 0.6))
+
+
+class InspectionTests(unittest.TestCase):
+    def test_long_chord_inspection_preserves_locations_without_changing_script(self):
+        import math
+        import copy
+        for length in (16.01, 17., 18., 19.2, 20.999, 22.8, 24., 24.099):
+            vertices = [dict(x=0., y=0., z=8.), dict(x=length, y=0., z=15.), dict(x=length/2,y=5.,z=10.)]
+            data = dict(path=vertices)
+            before = copy.deepcopy(data)
+            sample = kerb.inspection_copy(data)["path"]
+            self.assertEqual(data, before)
+            self.assertEqual(len(sample),4)
+            self.assertEqual(sample[0],vertices[0])
+            coordinates = []
+            for p,q in zip(sample,sample[1:3]):
+                size = int(math.hypot(q["x"]-p["x"], q["y"]-p["y"]))+1
+                self.assertLess(size,17)
+                for j in range(size):
+                    coordinates.append(p["x"]+(q["x"]-p["x"])*j/size)
+            self.assertEqual(len(coordinates),int(length)+1)
+            for i,v in enumerate(coordinates):
+                self.assertAlmostEqual(v,length*i/len(coordinates),places=11)
+        with self.assertRaises(ValueError):
+            kerb.inspection_copy(dict(path=[dict(x=v,y=0,z=0) for v in (0.,25.,12.)]))
 
 
 if __name__ == "__main__":
