@@ -77,6 +77,7 @@ class OnlineModelTests(unittest.TestCase):
     def test_driver_recovers_an_interrupted_wave_without_replaying_finished_starts(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)
+            (folder/"protocol.json").touch()
             arena.campaign.freeze(folder/"reference.json",dict(threshold_s=9.))
             log = dict(through=1,number=1,prefix="arena",pilot=False,version=arena.VERSION,
                        final=False,selected={"c":dict(script_sha256="hash")})

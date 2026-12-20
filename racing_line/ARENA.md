@@ -57,3 +57,5 @@ For the full sequence choose the exact cutoff of the previous study. The followi
 python -B -u -m racing_line.arena --through 15 --round 1
 python -B -u -m racing_line.arena --through 15 --drive --until 8 --final
 ```
+
+At the [recorded stop](CHECKPOINT.md), only the pilot had run. Wave 11 of the original search was incomplete. There is no live arena campaign to resume. To keep a later search separate from a sealed study, pass `--tag arena --anchor-tag explore` and set `--through` to the last completed parent wave. This reads only the parent's reference and search records, leaves its validation untouched and starts a distinct wave history in `experiments/primary-arena`. The two histories must be included separately in any later audit. The split-directory pilot reproduced the original log and all six geometry hashes offline. The live multi-generation driver has not been exercised in this campaign.

@@ -223,13 +223,22 @@ def initial(work, rows, through):
     return parent["line"],{s["script_sha256"] for s in earlier}
 
 
+def history(folder):
+    if not (folder/"protocol.json").is_file():
+        if any((folder/"runs").glob("*.json")):
+            raise ValueError("Missing protocol for an existing journal")
+        return []
+    return [r for r in evidence.records(folder) if r["stage"]=="search"]
+
+
 class Experiment:
-    def __init__(self,manifest,tag,prefix,through,number,pilot=False):
+    def __init__(self,manifest,tag,prefix,through,number,pilot=False,anchor=None):
         _, self.folder = explore.setup(manifest,tag)
         self.number,self.prefix,self.pilot = number,prefix,pilot
-        self.rows = [r for r in evidence.records(self.folder) if r["stage"]=="search"]
-        name,self.seen = initial(self.folder,self.rows,through)
-        self.source,self.course,_,self.points,path,info = approach.context(manifest,self.folder,name)
+        origin = explore.setup(manifest,anchor)[1] if anchor else self.folder
+        self.rows = history(self.folder)
+        name,self.seen = initial(origin,history(origin),through)
+        self.source,self.course,_,self.points,path,info = approach.context(manifest,origin,name)
         if not info["eligible"]:
             raise ValueError("Missing eligible anchor")
         self.original = ai_lap.load_lap(self.source)[1]
@@ -402,53 +411,58 @@ class Experiment:
                 generate.save(self.folder/"lines"/(name+".json"),line)
 
 
-def batch(manifest, tag, prefix, through, number, *, pilot=False, final=False):
+def batch(manifest, tag, prefix, through, number, *, pilot=False, final=False, anchor=None):
     if (not prefix.isascii() or not prefix.isalpha() or not prefix.islower()
             or min(through,number)<1 or number>99 or final and number==1):
         raise ValueError("Check the study name, cutoff and round")
-    study = Experiment(manifest,tag,prefix,through,number,pilot)
+    study = Experiment(manifest,tag,prefix,through,number,pilot,anchor)
     names = list(study.propose(final))
     study.save()
     print("Selected"," ".join(names))
     return names
 
 
-def drive(manifest, tag, prefix, through, stop, port, combine=False):
+def drive(manifest, tag, prefix, through, stop, port, combine=False, anchor=None):
     """Continue missing starts and prepare each new batch only after its predecessors."""
     _,folder = explore.setup(manifest,tag)
     if not 1 <= stop <= 98 or through < 1:
         raise ValueError("Check measurement budget")
     if not prefix.isalpha() or not prefix.isascii() or not prefix.islower():
         raise ValueError("Use lowercase letters for the group")
-    _,_,order = explore.waves(manifest,tag)
+    origin = explore.setup(manifest,anchor)[1] if anchor else folder
+    offset = 0 if origin!=folder else through
+    order = []
+    if offset or any((folder/"waves").glob("*.json")):
+        _,_,order = explore.waves(manifest,tag)
     if (folder/"sealed.json").exists():
         raise ValueError("Use explore run to resume validation")
-    limit = bench.read(folder/"reference.json")["threshold_s"]
+    limit = bench.read(origin/"reference.json")["threshold_s"]
     for number in range(1,stop+1+int(combine)):
         final = number>stop
         path = folder/"offline"/f"{prefix}-{number:02d}.json"
-        wave = folder/"waves"/f"{through+number:03d}.json"
+        wave = folder/"waves"/f"{offset+number:03d}.json"
         if path.exists() and wave.exists():
             log = bench.read(path)
             names = list(log["selected"])
             if (log["through"]!=through or log["number"]!=number or log["prefix"]!=prefix or log["pilot"]
-                    or log["version"]!=VERSION or log["final"]!=final):
+                    or log["version"]!=VERSION or log["final"]!=final
+                    or origin!=folder and log["parent"]["work"]!=origin.as_posix()):
                 raise ValueError("Check existing online generation")
             items = bench.read(wave)["scripts"]
             if [(s["line"],s["script_sha256"]) for s in items]!=[
                     (n,log["selected"][n]["script_sha256"]) for n in names]:
                 raise ValueError("Conflicting wave in this generation")
         else:
-            if len(list((folder/"waves").glob("*.json")))!=through+number-1:
+            if len(list((folder/"waves").glob("*.json")))!=offset+number-1:
                 raise ValueError("Another study followed the cutoff")
-            names = batch(manifest,tag,prefix,through,number,final=final)
+            names = batch(manifest,tag,prefix,through,number,final=final,anchor=anchor)
             if not names:
                 if final:
                     print("All final combinations already measured")
                     return
                 raise ValueError("No new online geometries")
             _,_,order = explore.waves(manifest,tag,names)
-        records = [r for r in evidence.records(folder) if r["stage"]=="search"]
+        records = history(folder)
         if ([r["line"] for r in records]!=order or
                 not all((folder/"diagnostics"/(n+".json")).is_file() and
                         (folder/"evidence"/(r["id"]+".zip")).is_file()
@@ -469,6 +483,7 @@ if __name__=="__main__":
     parser.add_argument("--manifest",type=Path,default=explore.DEFAULT)
     parser.add_argument("--tag",default=explore.SERIES)
     parser.add_argument("--prefix",default=DEFAULT_GROUP)
+    parser.add_argument("--anchor-tag",help="read the initial search parent from a separate adaptive study")
     parser.add_argument("--through",type=int,required=True)
     parser.add_argument("--round",type=int,default=1)
     parser.add_argument("--port",type=int,default=ai_lap.DEFAULT_PORT)
@@ -480,6 +495,7 @@ if __name__=="__main__":
     if args.drive:
         if args.pilot or args.round!=1:
             parser.error("Use --drive with --until instead of --pilot or a specific generation")
-        drive(args.manifest,args.tag,args.prefix,args.through,args.until,args.port,args.final)
+        drive(args.manifest,args.tag,args.prefix,args.through,args.until,args.port,args.final,args.anchor_tag)
     else:
-        batch(args.manifest,args.tag,args.prefix,args.through,args.round,pilot=args.pilot,final=args.final)
+        batch(args.manifest,args.tag,args.prefix,args.through,args.round,pilot=args.pilot,
+              final=args.final,anchor=args.anchor_tag)
