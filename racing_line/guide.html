@@ -67,6 +67,14 @@ aside .bar{border-bottom:1px solid var(--line)}
 #jumps small{display:block;color:var(--muted);font-size:11px}
 #jumpBrake{color:var(--orange)}
 #jumpPower{color:var(--mint)}
+#section{border-top:1px solid var(--line);padding:13px 16px}
+#section p{font-size:13px;line-height:1.55}
+#sectionShift{font-size:21px;font-weight:600;letter-spacing:-.02em}
+#inspect{margin-top:11px;width:100%;text-align:left;font-size:13px}
+#inspect.active{border-color:var(--mint);color:var(--mint)}
+#inspect small{display:block;font-size:12px}
+#contacts{padding-top:8px;font-size:12px;color:var(--muted)}
+#wheelInfo{font-size:12px;color:var(--muted);padding:8px 16px;background:#121a1d}
 footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:anywhere}
 #print{display:none}
 @media(max-width:1050px){.shell{grid-template-columns:minmax(0,1fr) 288px}.metrics{grid-template-columns:repeat(4,1fr)}.pedals{grid-column:1/-1}.bench{gap:12px}.bench b{font-size:20px}.bench div{padding-left:10px}}
@@ -94,6 +102,7 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
           <div class="controls"><button id="fit">Whole lap</button><button id="prev" title="Previous corner" aria-label="Previous corner">‹</button><button id="focus">Corner</button><button id="next" title="Next corner" aria-label="Next corner">›</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></div>
         </div>
         <div class="map-wrap"><canvas id="map" tabindex="0" aria-label="Circuit map. Click to inspect the measured trajectory. Arrow keys step through the lap."></canvas></div>
+        <div id="wheelInfo" class="mono" hidden></div>
         <div class="caption"><span>Click to inspect · Drag to pan · Scroll to zoom</span><span>Dashed white edges mark uncertain pit sections</span></div>
         <div class="metrics">
           <div class="metric"><small>Reference m</small><b id="station"></b></div>
@@ -120,6 +129,13 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
         <button id="jumpLow">Min speed<small id="lowAt"></small></button>
         <button id="jumpPower">Power<small id="powerAt"></small></button>
       </div>
+      <div id="section" class="mono" hidden>
+        <small id="sectionTitle">Section medians</small>
+        <div id="sectionShift"></div>
+        <p id="sectionTimes"></p>
+        <button id="inspect"><span>Inspect tightest tyre support</span><small id="support"></small></button>
+        <div id="contacts"></div>
+      </div>
     </aside>
   </div>
   <table id="print"></table>
@@ -128,6 +144,7 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
   <p id="provenance"></p>
   <p>Distances follow the dashboard's painted-strip midpoint. The timing gate is marked on the map. Speeds, gears and pedals are observations from one simulation lap. The target contains geometry only.</p>
   <p>Select a turn to zoom the map and chart. Jump to the first brake, minimum speed or return to power. Use [ and ] to switch corners, left and right arrows to step 1 m or Shift + arrow to step 10 m. Print this page for a corner sheet.</p>
+  <p id="supportNote" hidden>Section medians use all eligible validation laps and may not sum to the lap median. The tyre view shows the lowest support in this section of the displayed candidate lap. Support is the greatest overlap of a loaded hard-surface tyre with the paint boundary. At pit branches the stricter whole-tyre rule applies. Dots mark wheel centres, with symbols enlarged for clarity.</p>
 </footer>
 <script id="data" type="application/json">__RUBINHO_DATA__</script>
 <script>
@@ -201,6 +218,10 @@ function focusRange() {
 
 function drawMap() {
   const {ctx,w,h} = surface("map");
+  const inspect=mode==="wheels" && data.details?.[turn]?.tightest;
+  $("wheelInfo").hidden=!inspect;
+  $("inspect").classList.toggle("active",Boolean(inspect));
+  if(inspect) camera={x:inspect.x,y:inspect.y,z:Math.min(38,w/13,h/11)};
   if(mode === "fit") camera = frame(rails.flat(),w,h,35);
   if(mode === "focus") {
     const [a,b] = focusRange();
@@ -276,12 +297,31 @@ function drawMap() {
     ctx.beginPath();ctx.roundRect(px-16,py-10,32,20,5);ctx.fill();
     ctx.fillStyle=turn===i?"#10211f":"#e6eeef";ctx.fillText(t.number,px,py);
   });
-  const [x,y]=screen(point(samples[station]));
-  const [x1,y1]=screen(point(samples[(station+N-3)%N]));
-  const [x2,y2]=screen(point(samples[(station+3)%N]));
-  ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(y2-y1,x2-x1));
-  ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-8,-8);ctx.lineTo(-5,0);ctx.lineTo(-8,8);ctx.closePath();
-  ctx.lineWidth=3;ctx.strokeStyle="#121a1d";ctx.stroke();ctx.fillStyle="#fff";ctx.fill();ctx.restore();
+  if(inspect) {
+    // The projected centres belong to the exact frame, independent of slider rounding.
+    ctx.save();ctx.font="600 11px Segoe UI, sans-serif";ctx.textAlign="center";
+    for(const [name,wx,wy,surface] of inspect.wheels) {
+      const [x,y]=screen([wx,wy]);
+      ctx.fillStyle=surface==="ASPHALT"?mint:(surface?orange:"#9eacb2");
+      ctx.strokeStyle="#121a1d";ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fill();ctx.stroke();
+      const dx=x-w/2,dy=y-h/2, length=Math.hypot(dx,dy)||1;
+      const tx=x+22*dx/length,ty=y+22*dy/length;
+      ctx.fillStyle="#101618";ctx.fillRect(tx-10,ty-8,20,16);
+      ctx.fillStyle="#fff";ctx.fillText(name,tx,ty);
+    }
+    ctx.restore();
+    put("wheelInfo","Candidate at "+inspect.s.toFixed(2)+" m · "+inspect.t.toFixed(3)+" s · "+
+        (inspect.pit?"Pit corridor":inspect.outside+" tyre"+(inspect.outside===1?"":"s")+" fully out")+
+        " · Green asphalt / orange other / grey unloaded");
+  } else {
+    const [x,y]=screen(point(samples[station]));
+    const [x1,y1]=screen(point(samples[(station+N-3)%N]));
+    const [x2,y2]=screen(point(samples[(station+3)%N]));
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(y2-y1,x2-x1));
+    ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-8,-8);ctx.lineTo(-5,0);ctx.lineTo(-8,8);ctx.closePath();
+    ctx.lineWidth=3;ctx.strokeStyle="#121a1d";ctx.stroke();ctx.fillStyle="#fff";ctx.fill();ctx.restore();
+  }
   const bar=[1,2,5,10,20,50,100,200,500].find(m=>m*z>=44) || 500;
   ctx.fillStyle="#e1e9e9";ctx.fillRect(15,h-16,bar*z,2);ctx.textAlign="left";
   ctx.fillText(bar+" m",15,h-26);
@@ -290,8 +330,9 @@ function drawMap() {
 
 function drawChart() {
   const {ctx,w,h} = surface("chart");
-  const detailed = mode === "focus";
-  const [a,b] = detailed ? focusRange() : [0,N-1];
+  const detailed = mode === "focus" || mode === "wheels";
+  const [a,b] = mode==="wheels" ? [Math.max(0,station-60),Math.min(N-1,station+60)] :
+      detailed ? focusRange() : [0,N-1];
   const visible = samples.slice(a,b+1);
   const x = s=>58 + (w-78)*(s-a)/(b-a);
   chartArea={x0:58,width:w-78,a,b};
@@ -352,7 +393,34 @@ const buttons=turns.map((t,i)=>{
   return b;
 });
 
-function select(s) {
+function sectionDetails(){
+  const entry=data.details?.[turn];
+  $("section").hidden=$("supportNote").hidden=!entry;
+  if(!entry) return;
+  const {base,candidate,tightest:f}=entry, saving=base-candidate;
+  put("sectionTitle","T"+turns[turn].number+" · Section medians");
+  put("sectionTimes", "Seam "+base.toFixed(3)+" s  ·  Line "+candidate.toFixed(3)+" s");
+  put("sectionShift", Math.abs(saving).toFixed(3)+" s "+(saving>0?"faster":saving<0?"slower":"difference"));
+  $("sectionShift").style.color=saving>0?mint:saving<0?orange:"#a9b9ba";
+  $("inspect").hidden=$("contacts").hidden=!f;
+  if(!f) return;
+  put("support",f.support.toFixed(3)+" m at "+f.s.toFixed(1)+" m"+(f.pit?" · Pit rule":""));
+  const names=new Map();
+  for(const [name,,,surface] of f.wheels) {
+    const label=surface==="RUMBLE_STRIP"?"kerb":(surface || "unloaded").toLowerCase();
+    if(!names.has(label)) names.set(label,[]);
+    names.get(label).push(name);
+  }
+  put("contacts",[...names].map(([label,tyres])=>tyres.join(" + ")+" "+label).join(" · "));
+  $("inspect").onclick=()=>{
+    mode="wheels";
+    const t=turns[turn];
+    select(Math.min(N-1,t.end-1,Math.max(t.start,Math.round(f.s))),true);
+  };
+}
+
+function select(s,inspect=false) {
+  if(mode==="wheels" && !inspect) mode="focus";
   station=(Math.round(s)+N)%N;
   turn=turns.findIndex(t=>station>=t.start && station<t.end);
   if(turn<0) turn=turns.length-1;
@@ -396,6 +464,7 @@ function select(s) {
     "<p>Section low of <strong>"+t.speed_kmh.toFixed(1)+" km/h</strong> at <strong>"+distance(t.slow_m)+
     "</strong>, "+position+".</p><p>"+(t.power_m===null?"Throttle stayed below 90% after the low.":
     "Throttle at least 90% at <strong>"+distance(t.power_m)+"</strong> at or after the low.")+"</p>";
+  sectionDetails();
   drawMap();drawChart();
 }
 
@@ -406,7 +475,7 @@ function coords(e) {
 function zoom(factor, x=$("map").clientWidth/2, y=$("map").clientHeight/2) {
   const scale=Math.max(.15,Math.min(40,camera.z*factor));
   const delta=1/camera.z-1/scale;
-  const resetRange=mode==="focus";
+  const resetRange=mode==="focus" || mode==="wheels";
   camera.x+=(x-$("map").clientWidth/2)*delta;
   camera.y-=(y-$("map").clientHeight/2)*delta;
   camera.z=scale;mode="manual";drawMap();
@@ -423,7 +492,7 @@ $("map").onpointermove=e=>{
   const [x,y]=coords(e);
   if(Math.hypot(x-dragging.x,y-dragging.y)<4) return;
   dragging.moved=true;
-  const resetRange=mode==="focus";
+  const resetRange=mode==="focus" || mode==="wheels";
   mode="manual";
   if(resetRange) drawChart();
   camera.x=dragging.cx-(x-dragging.x)/camera.z;

@@ -64,6 +64,28 @@ function check(width, height) {
     assert.equal(e.station.textContent, t.slow_m);
     assert.ok(e.chartRange.textContent.includes("T" + t.number));
     assert.ok(e.seek.max-e.seek.min < payload.samples.length/2);
+    const section = payload.details?.[i];
+    if(section){
+      assert.equal(e.section.hidden,false);
+      assert.ok(e.sectionTimes.textContent.includes(section.base.toFixed(3)));
+      assert.ok(e.sectionTimes.textContent.includes(section.candidate.toFixed(3)));
+      assert.ok(e.sectionShift.textContent.includes(Math.abs(section.base-section.candidate).toFixed(3)));
+      const f=section.tightest;
+      if(f){
+        assert.ok(e.support.textContent.includes(f.support.toFixed(3)));
+        e.inspect.onclick();
+        assert.equal(e.wheelInfo.hidden,false);
+        assert.ok(e.wheelInfo.textContent.includes(f.s.toFixed(2)+" m"));
+        assert.ok(Math.abs(e.station.textContent-f.s)<1);
+        assert.ok(e.station.textContent>=e.seek.min && e.station.textContent<=e.seek.max);
+        for(const [name] of f.wheels) assert.ok(e.contacts.textContent.includes(name));
+        handlers.keydown({key:"ArrowRight",preventDefault() {}});
+        assert.equal(e.wheelInfo.hidden,true);
+        button.onclick();
+      }
+    }else{
+      assert.equal(e.section.hidden,true);
+    }
     const chart = { currentTarget:e.chart, clientX:58+(width-78)/2,clientY:100,pointerId:1 };
     const mid = Math.round((e.seek.min+e.seek.max)/2);
     e.chart.onpointerdown(chart);

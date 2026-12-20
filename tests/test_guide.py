@@ -1,0 +1,55 @@
+"""The guide exposes the same wheel rule and clocks as the measured comparison."""
+import unittest
+
+from racing_line import guide, limits, profile
+
+
+class Loop:
+    length = 4310
+
+    @classmethod
+    def locate(cls, x, y):
+        return 0, x % cls.length
+
+    @staticmethod
+    def clearance(x, y, i):
+        return 4 - abs(y)
+
+
+def lap(period, risk=None):
+    points = []
+    for i, x in enumerate(range(0, Loop.length + 1, 5)):
+        wheels = {}
+        if risk == x:
+            for name in limits.WHEELS:
+                y = 3.875 if name.endswith("R") else 5.2
+                wheels[name] = dict(x=x, y=y, load=1, width=0.2,
+                                    surface="ASPHALT" if y < 4 else "RUMBLE_STRIP")
+        points.append(dict(x=x, y=4, t=period * i, wheels=wheels))
+    return dict(info=dict(time_s=points[-1]["t"]), path=points)
+
+
+class GuideTests(unittest.TestCase):
+    def test_section_medians_and_displayed_contact_use_different_evidence(self):
+        actual = lap(0.10, 2715)
+        series = [("base", lap(p)) for p in (0.12, 0.13, 0.11)]
+        series.extend([("candidate", lap(0.09, 2700)), ("candidate", actual), ("candidate", lap(0.11))])
+        data = guide.details(Loop, actual, series)
+        self.assertEqual(len(data), len(profile.SECTORS))
+        self.assertAlmostEqual(sum(d["base"] for d in data), 0.12 * Loop.length / 5)
+        self.assertAlmostEqual(sum(d["candidate"] for d in data), 0.10 * Loop.length / 5)
+        self.assertIsNone(data[0]["tightest"])
+        turn = data[8]
+        frame = turn["tightest"]
+        self.assertEqual(frame["s"], 2715)
+        self.assertAlmostEqual(frame["support"], 0.225)
+        self.assertEqual(frame["outside"], 2)
+        self.assertEqual(len(frame["wheels"]), 4)
+        self.assertFalse(frame["pit"])
+        self.assertAlmostEqual(turn["base"] - turn["candidate"], 1.08)
+
+    def test_missing_diagnostic_crossing_keeps_the_rest_of_the_guide(self):
+        actual, base = lap(0.10, 2715), lap(0.12)
+        del base["path"][68:76]
+        self.assertEqual(guide.details(Loop, actual, [("base", base), ("candidate", actual)]), [])
+        self.assertEqual(guide.details(Loop, actual, []), [])
