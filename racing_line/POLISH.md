@@ -1,0 +1,66 @@
+# Small changes to a measured polygon
+
+The [approach study](PREVIEW.md) gained more than half a second on several primary screens by changing point density. The [four-block experiment](BLEND.md) tests whether the best corner groups from those runs can work together. This experiment takes the next step on a single measured submission. Keep its knot count and decide *where* to move a knot, both across the road and along the curve. Evaluate every proposed move on two representations of what the AI might drive.
+
+## Data used by the search
+
+Take one eligible primary **search** start from `primary-preview` or `primary-blend`. Load the submitted polygon, the rolling samples including the wheel observations, the common painted track calibration and the existing primary engine fit. Check the original file, parent script and telemetry hashes. No other recording supplies a path, speed observation or fitted parameter. All time estimates below are offline. The live script still contains positions and the original placement orientation only.
+
+## Why use two predictions?
+
+One estimate prices the rounded coordinates we can send. Another includes a model of internal path relaxation. Optimizing one alone can reward an abrupt change that the other predictor smooths away, or cause a new long chord to split just before a braking point. [The direct estimate](DEVELOPMENT.md) combines three power, curvature and braking scenarios plus a curvature roughness penalty. [The relaxed estimate](PREVIEW.md#a-forecast-made-before-the-preview-screens) uses sixteen relaxation steps, possible midpoint insertion and eight further steps before computing the nominal time. They share the same underlying speed model and can both be wrong in the same place.
+
+[`polish.score`](polish.py) gives a slight preference to the relaxed model.
+
+```text
+score = 0.55 × relaxed time + 0.45 × direct score
+```
+
+All terms are in seconds. Use a proposed move only if it reduces the score by at least 0.002 s and neither component gets worse by more than 0.014 s relative to the current accepted polygon. This is a local rule. It can miss combinations whose first step would make a lap slower.
+
+## How a knot moves
+
+The pressure to optimize the point spacing is strongest near a corner. An abrupt change in spacing there can also change the curvature forecast several knots away. Use a smooth profile centered at c metres of horizontal arc length, with half-width w, peak displacement d and knot station s.
+
+```text
+u = (s − c) / w
+displacement = d (1 − u²)³     when |u| < 1
+displacement = 0              elsewhere
+```
+
+For each pass, start at w + 20 m and advance in steps of w/2. Keep the end of the support at least 20 m clear of the closing gate. Try both signs at the current center. Among accepted moves take the smaller score and break ties in favor of the negative sign. If neither passes, retain the current line.
+
+- A lateral move in [`direct.shift`](direct.py) uses the left normal to the normalized angle bisector of the two neighboring chords. Fix this frame at the start of the pass. Preserve height.
+- A longitudinal move in `polish.slide` adds the displacement to each affected knot's station on the current periodic curve. Evaluate XY by cubic Hermite interpolation and height by linear interpolation. Recompute that curve after each accepted change. This redistributes the knots and changes the rounded chord geometry between them.
+
+Round every changed coordinate to millimetres. Both move types preserve the gate. The six passes below progress from broad edits affecting corner entry and exit to adjustments of a few knots.
+
+| Pass | Type | Half-width (m) | Peak displacement in either direction (m) |
+| ---: | --- | ---: | ---: |
+| 1 | Across | 84 | 0.48 |
+| 2 | Across | 54 | 0.26 |
+| 3 | Along | 64 | 2.20 |
+| 4 | Across | 34 | 0.14 |
+| 5 | Along | 42 | 1.15 |
+| 6 | Across | 24 | 0.07 |
+
+## Limits and forecasts
+
+Reject any spacing that Rubinho would thin or that exceeds the geometry limit. Require forward projection, the original placement and at least 0.01 m sampled paint clearance. Translate the strongest observed wheel overlap on every measured frame using the [parent footprint](PREVIEW.md#measured-wheel-reserve). Restrict the lateral change there to 1.10 m relative to the original parent. The default overlap floor is 0.22 m. This only forecasts support. Differences in steering, tyre load, kerb contact or runoff surface can invalidate the translation.
+
+The v6.1 option `--guarded` additionally rejects a proposal if the relaxed model inserted any point, or if any chord exceeds 99% of its estimated subdivision threshold on either the predicted or the measured approach speed. This includes the unmodified parent. For example, on `preview-exit` the default search predicted 125.873 s after relaxation with two inserted midpoints. Requiring 0.40 m reserve and enabling the guard predicted 125.933 s, with no inserted points. A small nominal time difference motivated testing both. Actual track eligibility and ranking use measured evidence alone.
+
+## Reproduction
+
+Run at repository root with the archived primary screens and the environment in [REPRODUCE.md](REPRODUCE.md). Each offline command logs both signs at every step including all rejections in `experiments/primary-polish/offline` and writes the reusable result in `lines`. The two `preview-exit` refinements contrast the footprint and subdivision constraints. The next two test different approach lines derived from `direct-regular` and `direct-power`.
+
+```powershell
+python -B -m racing_line.polish --parent preview-exit polish-exit
+python -B -m racing_line.polish --parent preview-exit --guarded --floor 0.40 polish-protected
+python -B -m racing_line.polish --parent preview-inset polish-inset
+python -B -m racing_line.polish --parent preview-inset-high --guarded --floor 0.28 polish-high
+```
+
+[`polish_study.replay`](polish_study.py) reconstructs the winner of every move from the log. It checks the proposal schedule, cost acceptance, resulting polygon and initial and final forecasts, along with the final geometry, contact and guarded subdivision checks. The plan records the full log hash per proposal and the submitted script hash, and refuses repeated scripts. Regenerate the logs in a separate workspace to repeat the computation of all rejected alternatives independently.
+
+The [shared runner](study.py) inherits only the three initial seam references. It drives one independent start per shortlisted geometry, ranks eligible rolling times with start ID as the tiebreaker and enters fresh alternating validation. Each complete pair starts with the seam. Finish at the first pair boundary with at least three eligible laps per side. The cap is six pairs per finalist. Advance in rank only when the earlier comparison was inconclusive. Keep all original attempts. The target still compares the unrounded candidate median with 0.65 times the fresh baseline median.

@@ -80,6 +80,8 @@ python -B -m racing_line.results --manifest experiments/samples.json --extra-pri
 
 Use the recorded validation suffix if it differs from `blend-1`. Rebuilding a frozen study requires its original telemetry. A fresh simulator run generates different IDs and may produce different parents or choose a different assignment. Use an independent campaign root for fresh experiments and preserve the original evidence.
 
+The [next primary experiment](POLISH.md) tests small lateral and longitudinal changes to one measured geometry at a time.
+
 ## Other timing hypotheses
 
 We also explored two changes to the polygon inside braking and acceleration zones. Reproduce the offline records with `python -B -m racing_line.spacing_checks`. Neither diagnostic uses a validation trajectory.
