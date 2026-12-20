@@ -30,6 +30,13 @@ def lap(period, risk=None):
 
 
 class GuideTests(unittest.TestCase):
+    def test_timing_line_uses_placement_even_when_the_next_chord_differs(self):
+        first = dict(x=1.2417, y=19.2382, z=2.3, dir=dict(x=.79999998, y=.60000003, z=0),
+                     up=dict(x=0, y=0, z=1))
+        path = [first, dict(x=10.4, y=20.1, z=2.9)]
+        self.assertEqual(guide.gate(path), [1.242, 19.238, .8, .6])
+        self.assertIsNone(guide.gate(path[1:]))
+
     def test_section_medians_and_displayed_contact_use_different_evidence(self):
         actual = lap(0.10, 2715)
         series = [("base", lap(p)) for p in (0.12, 0.13, 0.11)]

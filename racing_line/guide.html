@@ -261,8 +261,8 @@ function drawMap() {
     }
   }
   ctx.setLineDash([]);
-  const gate=paths[1][0], next=paths[1][1];
-  const vx=next[0]-gate[0],vy=next[1]-gate[1],L=Math.hypot(vx,vy);
+  const gate=data.gate || paths[1][0], next=paths[1][1];
+  const vx=gate[2] ?? next[0]-gate[0],vy=gate[3] ?? next[1]-gate[1],L=Math.hypot(vx,vy);
   stroke(ctx,[-17.5,17.5].map(t=>[gate[0]-t*vy/L,gate[1]+t*vx/L]),"#f7f5de",2/z,[],false);
   if($("showHuman").checked) stroke(ctx,paths[0],blue,1.8/z,[3/z,3/z]);
   if($("showBase").checked) stroke(ctx,paths[3],"#9eacb2",1.6/z);

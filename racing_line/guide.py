@@ -22,6 +22,14 @@ def pedal(point, name):
     return round(point[name] * 100) if name in point else None
 
 
+def gate(path):
+    """Use the direction and precision of the Lua script for the displayed timing line."""
+    origin = ai_lap.script_gate(path)
+    if "dir" not in origin:
+        return None
+    return [origin["x"], origin["y"], round(origin["dir"]["x"], 6), round(origin["dir"]["y"], 6)]
+
+
 def payload(track, source, candidate, measured, base, result):
     recorded = profile.Profile(track, measured["path"])
     control = profile.Profile(track, base["path"])
@@ -31,7 +39,7 @@ def payload(track, source, candidate, measured, base, result):
         samples.append([round(p["x"] * SCALE), round(p["y"] * SCALE), round(p["v"] * 3.6, 1),
                         round(b["v"] * 3.6, 1), p.get("gear"), pedal(p, "brake"), pedal(p, "throttle"),
                         round(p["lateral"], 2), b.get("gear"), pedal(b, "brake"), pedal(b, "throttle")])
-    return dict(sections=track.sections, outlines=track.outlines, scale=SCALE,
+    return dict(sections=track.sections, outlines=track.outlines, scale=SCALE, gate=gate(candidate["path"]),
                 source=points(source["path"]), target=points(candidate["path"]),
                 driven=points(measured["path"]), baseline=points(base["path"]), samples=samples, turns=list(recorded.corners()),
                 time=measured["info"]["time_s"], id=measured["run_id"], base_id=base["run_id"],
