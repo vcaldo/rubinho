@@ -64,3 +64,17 @@ python -B -m racing_line.polish --parent preview-inset-high --guarded --floor 0.
 [`polish_study.replay`](polish_study.py) reconstructs the winner of every move from the log. It checks the proposal schedule, cost acceptance, resulting polygon and initial and final forecasts, along with the final geometry, contact and guarded subdivision checks. The plan records the full log hash per proposal and the submitted script hash, and refuses repeated scripts. Regenerate the logs in a separate workspace to repeat the computation of all rejected alternatives independently.
 
 The [shared runner](study.py) inherits only the three initial seam references. It drives one independent start per shortlisted geometry, ranks eligible rolling times with start ID as the tiebreaker and enters fresh alternating validation. Each complete pair starts with the seam. Finish at the first pair boundary with at least three eligible laps per side. The cap is six pairs per finalist. Advance in rank only when the earlier comparison was inconclusive. Keep all original attempts. The target still compares the unrounded candidate median with 0.65 times the fresh baseline median.
+
+## A rejected alternative on the same knots
+
+We also tried moving every lateral coordinate simultaneously, with the original [joint speed and geometry solver](METHOD.md) applied directly to the 322 already spaced knots of `preview-inset-high`. This avoids solving at 4 m and resampling afterward. Each center is the submitted XY point. Its lateral axis is the left normal to the tangent through that point. Height and the first and last 20 m of the loop are fixed. The previous [headroom barrier](RESPONSE.md) and the same three-scenario and relaxed scores apply.
+
+[`sparse.solve`](sparse.py) tries five combinations of maximum offset, grip, power, bending cost and headroom with a small 0.05 m endpoint clearance. Every new polygon needed more than the permitted corrections to satisfy the paint and wheel filters. One gave a combined score of 126.073 s against the parent's 126.287 s, but its unconstrained geometry went 0.349 m beyond the sampled paint and projected a 0.701 m support deficit. The requested line and the projected contact need independent checks.
+
+A second version charges the support limit at each measured station to both ends of its enclosing submitted chord. It reserves 0.25 m overlap on the observed side. At intervals shorter than a metre along each chord, it also limits both ends by the remaining paint margin minus 0.03 m. A minimum opening of 0.002 m keeps the barrier well defined on an active edge. Check the actual rounded result again. We repeated the initial five settings and added seven, varying the assumed power by up to 30% above nominal. The best constrained score was 126.315 s, worse than its starting geometry. None of these trials entered the simulator.
+
+```powershell
+python -B -m racing_line.sparse --parent preview-inset-high
+```
+
+The [17-trial log](../experiments/primary-polish/sparse-preview-inset-high.json) preserves the input IDs, parameters in the order above, score components, polygon hashes and exclusions. These are exploratory predictions. The geometry comparisons still use only independent BeamNG starts.
