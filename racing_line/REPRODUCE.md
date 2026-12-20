@@ -19,7 +19,7 @@ No external model, weights or GPU runtime is used. The solvers use short one-dim
 
 ## Choose between replaying the evidence and running a new experiment
 
-The original workspace includes measured starts and the plans derived from their IDs. Keep this workspace for resumption and offline verification. Do not copy its study plans into a new experiment. For a fresh measurement of the same cohort, start in a different directory with the source, calibration and advance input decisions. The following PowerShell exports tracked files from the chosen revision without any attempt logs or private exports. Git is only needed for this export.
+The original workspace includes measured starts and the plans derived from their IDs. Keep this workspace for resumption and offline verification. Do not copy its study plans into a new experiment. For a fresh measurement of the same cohort, start in a different directory with the source, calibration and advance input decisions. The following PowerShell uses Git to export tracked files from the chosen revision without any attempt logs or private exports.
 
 ```powershell
 $fresh = Join-Path (Split-Path -Parent $PWD.Path) "rubinho-replication"
@@ -166,3 +166,16 @@ and [CSV](../experiments/validated.csv) combine the fixed-line primary confirmat
 external outcomes. The [series CSV](../experiments/primary-studies.csv) retains the separate
 selection measurements. The [driving instructions](DRIVING.md) explain offline playback,
 braking, throttle and the wheel close-ups.
+
+## Local archives
+
+Run the offline checks above in the original checkout before making portable copies. The small archive needs only Python and the completed study. Creating the full archive also needs Git to list tracked project files. Use this command after the independent confirmation.
+
+```powershell
+python -B -m racing_line.bundle --full
+```
+
+- Open `experiments/exports/Interlagos-reference.zip` for the geometry, interactive map, braking sheet, validation clocks and comparison tables. Extract the files first and open `drive.html`. The table paths refer to the full workspace. Omit `--full` to create only this archive.
+- Keep `experiments/exports/Interlagos-study.zip` private. It contains the original human recording, source code, numerical map, plans, saved candidate files, reports, per-start ZIPs and the public inventory. Only the sanitized public replay files are included for BeamLap. Each must match its expected path, replay ID, hash, course, direction and numeric eight-column sample format. The collector's original private exports remain outside both archives.
+
+`bundle.py` checks the selected geometry and medians, verifies archived attempts against the unique-start ledger and reopens each output ZIP to check every member. Each copy includes `START-HERE.txt` and `SHA256SUMS.txt`. A changed bundle requires a separate directory such as `--output experiments/exports-2`. To audit the study on another machine, extract it to an unused directory, open PowerShell there and repeat the offline report commands above. Python reads each original start directly from its ZIP. No game installation, MCP server or network connection is required to recheck the archived times and wheel evidence.
