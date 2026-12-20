@@ -2,6 +2,7 @@
 import argparse
 import csv
 import os
+import statistics
 from collections import defaultdict
 from pathlib import Path
 
@@ -12,8 +13,12 @@ FIELDS = (
     "id", "group", "driver", "vehicle", "configuration", "outcome", "study", "series", "candidate", "base_s",
     "candidate_s", "seconds_saved", "gain_pct", "target_met", "base_eligible", "candidate_eligible",
     "validation_exits", "validation_uncertain", "validation_failures", "starts", "all_exits", "all_failures",
-    "uncertain_rolling", "geometry", "geometry_sha256", "guide", "braking_sheet", "reason",
+    "uncertain_rolling", "reference_attempts", "reference_eligible", "reference_median_s",
+    "screening_threshold_s", "geometry", "geometry_sha256", "guide", "braking_sheet", "reason",
 )
+STUDY_FIELDS = ("study", "stage", "line", "confirmed", "attempts", "base_eligible", "candidate_eligible",
+                "base_s", "candidate_s", "seconds_saved", "gain_pct", "threshold_s", "met", "base_clean_s",
+                "candidate_clean_s", "ids", "attempts_csv")
 
 
 def best(rows):
@@ -106,7 +111,48 @@ def selection(entry, alternatives, counts):
     return result
 
 
-def render(folder, rows, repeat):
+def primary_series(folder, primary, choices):
+    """Keep the original paired comparison visible for every finalist in the ledger."""
+    data = bench.read(folder / "integrity.json")
+    paths = dict(choices)
+    series = []
+    for study in data["studies"]:
+        if study["sample"] != primary:
+            continue
+        for result in study["comparisons"]:
+            file = paths[study["study"]] / "attempts.csv"
+            row = dict(study=study["study"], attempts=len(result["ids"]),
+                       base_eligible=len(result["base_clean_s"]), candidate_eligible=len(result["candidate_clean_s"]),
+                       attempts_csv=Path(os.path.relpath(file, folder)).as_posix(), **result)
+            if result["confirmed"]:
+                row["seconds_saved"] = result["base_s"] - result["candidate_s"]
+            for key in ("base_clean_s", "candidate_clean_s", "ids"):
+                row[key] = " ".join(map(str, row[key]))
+            series.append(row)
+    with (folder / "primary-studies.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, STUDY_FIELDS, lineterminator="\n", extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(series)
+    return series
+
+
+def external_summary(rows):
+    group = [r for r in rows if r["group"] == "external"]
+    gains = [r["gain_pct"] for r in group if r.get("gain_pct") is not None]
+    measured = (f"{sum(v > 0 for v in gains)} of {len(gains)} completed comparisons improved, "
+                f"{sum(v == 0 for v in gains)} tied and {sum(v < 0 for v in gains)} regressed. "
+                f"{sum(r.get('target_met') is True for r in group)} reached 35%. "
+                f"The median gain was {statistics.median(gains):.3f}%.") if gains else (
+        "No external comparison was completed. No improvement or 35% result could be confirmed. "
+        "The external median is undefined.")
+    counts = {key: sum(r["outcome"] == key for r in group) for key in ("excluded", "inconclusive", "pending")}
+    return (f"{measured} "
+            f"{counts['inconclusive']} comparisons were inconclusive and {counts['pending']} remain pending. "
+            f"The manifest excludes {counts['excluded']} additional recordings before testing. "
+            "Each completed source gets one vote. Different original cars limit what human times can tell us.")
+
+
+def render(folder, rows, repeat, series=()):
     links = "[First-pass comparison](comparison.md)"
     if repeat:
         links += " · [Repeat comparison](response/comparison.md)"
@@ -144,8 +190,25 @@ def render(folder, rows, repeat):
             if r.get("braking_sheet"):
                 reference += " · " + link("Printable braking points", r["braking_sheet"])
             text += ["", reference]
+    if series:
+        text += ["", "## Primary comparisons", "",
+                 "Each row uses only fresh alternating starts from one series. The [series CSV](primary-studies.csv) "
+                 "preserves the unrounded threshold, clocks and start IDs. The study links lead to the attempt logs.",
+                 "", "| Study | Candidate | Eligible B/C | B (s) | C (s) | Saved (s) | Gain | 35% cutoff (s) |",
+                 "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+        for row in series:
+            cells = [f"[{row['study']}]({row['attempts_csv']})", row["line"],
+                     f"{row['base_eligible']}/{row['candidate_eligible']}"]
+            if row["confirmed"]:
+                cells.extend(f"{row[k]:.3f}" for k in ("base_s", "candidate_s", "seconds_saved"))
+                cells.extend((f"{row['gain_pct']:.3f}%", f"{row['threshold_s']:.6f}"))
+            else:
+                cells.extend(("—", "—", "—", "inconclusive", "—"))
+            text.append("| " + " | ".join(cells) + " |")
+    text += ["", "## External recordings", "", external_summary(rows), ""]
+    for r in rows:
         if r.get("reason"):
-            text += ["", f"**{r['id']}**. {r['reason']}"]
+            text.append(f"- **{r['id']}**. {r['reason']}")
     return "\n".join(text) + "\n"
 
 
@@ -156,19 +219,20 @@ def index(manifest, extra, audit=False):
     entries = bench.read(manifest)["samples"]
     repeat = (folder / "response" / "comparison.json").exists()
     second = {r["id"]: Path(r["work"]) for r in followup.load_cohort(manifest)[1]} if repeat else {}
-    output = []
+    output, series = [], []
     for entry in entries:
         choices = [("v1", Path(entry["work"]))]
         if repeat:
             choices.append(("v2", second[entry["id"]]))
         if entry["group"] == "primary":
             choices.extend((work.name, work) for work in extra)
+            series = primary_series(folder, entry["id"], choices)
         output.append(selection(entry, choices, counts[entry["id"]]))
     with (folder / "validated.csv").open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(output)
-    (folder / "validated.md").write_text(render(folder, output, repeat), encoding="utf-8", newline="\n")
+    (folder / "validated.md").write_text(render(folder, output, repeat, series), encoding="utf-8", newline="\n")
     return output
 
 

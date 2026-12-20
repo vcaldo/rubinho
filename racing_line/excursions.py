@@ -3,6 +3,7 @@ import argparse
 import bisect
 import csv
 import math
+import statistics
 from collections import defaultdict
 from pathlib import Path
 
@@ -89,6 +90,18 @@ def target_offset(course, target, center, normal, station):
     return min(crossings, key=abs, default=None)
 
 
+def repeated_extents(events):
+    """Keep long sequences of exit notifications from overweighting one start."""
+    groups = defaultdict(list)
+    for event in events:
+        groups[event["id"]].append(event)
+    peaks = [max(e["all_tyres_beyond_m"] for e in group) for group in groups.values()]
+    spans = [sum(e["sample_span_m"] for e in group) for group in groups.values()]
+    return dict(least_peak_m=min(peaks, default=None),
+                median_peak_m=round(statistics.median(peaks), 4) if peaks else None,
+                median_sample_span_m=round(statistics.median(spans), 3) if spans else None)
+
+
 def reference_row(entry, events):
     """Keep clock availability, geometric exits and uncertainty separate at the admission stage."""
     root = Path(entry["work"])
@@ -118,7 +131,7 @@ def reference_row(entry, events):
                failures=sum(r["status"] != "finished" for r in refs),
                fastest_clock_s=fastest, exit_groups=", ".join(f"{n} ({len(v)})" for n, v in by_turn.items()),
                deepest_m=None, at_m=None, requested_lateral_m=None, driven_lateral_m=None,
-               tracking_delta_m=None, deepest_id=None, contact_materials=None)
+               tracking_delta_m=None, deepest_id=None, contact_materials=None, **repeated_extents(occurrences))
     if not occurrences:
         return row
     worst = max(occurrences, key=lambda e: e["all_tyres_beyond_m"])
@@ -170,7 +183,19 @@ def reference_report(root, entries, events):
              "[CSV](reference-limits.csv) gives the measured and requested lateral positions at the "
              "worst rolling exit. Positive offsets point left. The delta is driven minus requested. "
              "A missing delta means there was no nearby forward intersection with the script.",
-             "", "A reference needs three eligible rolling starts before any candidate can be tested. "
+             "", "## Repeatability of confirmed exits", "",
+             "For each rolling lap with a confirmed exit, take the deepest four-tyre departure and "
+             "sum the distances between consecutive samples inside each exit. The distance excludes "
+             "uncertain intervals and the gaps between separate events. The table gives equal weight "
+             "to each affected lap. Even a lap with several excursions contributes one observation.",
+             "",
+             "| Sample | Affected laps | Least peak depth (m) | Median peak depth (m) | Median distance outside (m) |",
+             "| --- | ---: | ---: | ---: | ---: |"]
+    for row in rows:
+        if row["with_exit"]:
+            text.append(f"| {row['sample']} | {row['with_exit']} | {row['least_peak_m']:.4f} | "
+                        f"{row['median_peak_m']:.4f} | {row['median_sample_span_m']:.3f} |")
+    text += ["", "A reference needs three eligible rolling starts before any candidate can be tested. "
              "See [the reference maps](reference-map.html) for the four wheel positions and "
              "[all measured exit extents](excursions.csv) for clocks and wheel evidence."]
     (root / "reference-limits.md").write_text("\n".join(text) + "\n", encoding="utf-8", newline="\n")

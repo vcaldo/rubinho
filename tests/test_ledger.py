@@ -68,6 +68,33 @@ class LedgerTests(unittest.TestCase):
         self.assertIs(results.best([incomplete, faster_gain, faster_lap]), faster_lap)
         self.assertIs(results.best([incomplete, dict(outcome="pending")]), incomplete)
 
+    def test_external_gain_counts_sources_once_without_the_primary_or_exclusions(self):
+        samples = [dict(group="external", outcome=status) for status in ("excluded", "inconclusive")]
+        samples.append(dict(group="primary", outcome="improved", gain_pct=45.0, target_met=True))
+        missing = results.external_summary(samples)
+        self.assertIn("median is undefined", missing)
+        samples.extend(dict(group="external", gain_pct=gain, outcome="complete", target_met=gain >= 35)
+                       for gain in (-12, 0, 3, 35))
+        summary = results.external_summary(samples)
+        self.assertIn("2 of 4", summary)
+        self.assertIn("1 reached 35%", summary)
+        self.assertIn("1.500%", summary)
+
+    def test_series_table_keeps_shared_baseline_and_search_outside_the_clocks(self):
+        rows = self.base + [row(3, "new", 70, "search")]
+        for i, t in enumerate([99, 80, 100, 79, 101, 80]):
+            rows.append(row(i+4, "new" if i % 2 else "seam", t, "validation-test"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = dict(sample="main", study="primary", comparisons=ledger.check_comparisons(rows))
+            campaign.freeze(root / "integrity.json", dict(studies=[data]))
+            saved, = results.primary_series(root, "main", [("primary", root / "example")])
+            self.assertEqual(saved["ids"], "4 5 6 7 8 9")
+            self.assertEqual(saved["base_clean_s"], "99 100 101")
+            self.assertEqual(saved["candidate_clean_s"], "80 79 80")
+            self.assertEqual(saved["seconds_saved"], 20)
+            self.assertIn("example/attempts.csv", (root / "primary-studies.csv").read_text(encoding="utf-8"))
+
     def test_repeat_without_any_available_reference_has_no_new_starts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

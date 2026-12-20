@@ -7,6 +7,13 @@ from racing_line import diagnose, evidence, excursions, limits
 
 
 class SectorTests(unittest.TestCase):
+    def test_exit_depth_and_span_are_aggregated_once_per_affected_lap(self):
+        events = [dict(id=k, all_tyres_beyond_m=m, sample_span_m=d)
+                  for k, m, d in (("a", 0.6, 12), ("a", 1.8, 41), ("b", 1.0, 7))]
+        self.assertEqual(excursions.repeated_extents(events),
+                         dict(least_peak_m=1.0, median_peak_m=1.4, median_sample_span_m=30))
+        self.assertIsNone(excursions.repeated_extents([])["median_peak_m"])
+
     def test_target_offset_uses_actual_chord_across_a_large_station_jump(self):
         course = Track([[i, -5, i, 5, 1] for i in range(165)])
         points = [dict(x=80, y=2), dict(x=102, y=4), dict(x=110, y=1)]
