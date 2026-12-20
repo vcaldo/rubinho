@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from dashboard.track import Track
-from racing_line import approach, blend, blend_study, generate, geometry
+from racing_line import approach, blend, blend_study, generate, geometry, spacing_checks
 
 
 def circle(radius, n=1080):
@@ -68,6 +68,23 @@ class BlendTests(unittest.TestCase):
             blend.Curve(self.course, path(685)[::-1])
         with self.assertRaisesRegex(ValueError, "clean"):
             blend.Parent(self.course, None, [], [], dict(eligible=False))
+
+    def test_spacing_trials_preserve_unselected_zones_and_placement(self):
+        source = self.parents["one"].curve
+        unchanged = [None] * len(spacing_checks.DENSITY_ZONES)
+        self.assertEqual(spacing_checks.uniform(source, unchanged), source.points)
+        settings = unchanged[:]
+        settings[2] = 4.5
+        trial = spacing_checks.uniform(source, settings)
+        self.assertGreater(len(trial), len(source.points))
+        self.assertEqual(trial[:180], source.points[:180])
+        self.assertEqual(trial[-200:], source.points[-200:])
+        shifted = spacing_checks.shift(source, {2: 0.6})
+        self.assertEqual(shifted[:180], source.points[:180])
+        self.assertNotEqual(shifted[230], source.points[230])
+        self.assertEqual(shifted[-200:], source.points[-200:])
+        with self.assertRaises(ValueError):
+            spacing_checks.uniform(source, [2] * len(unchanged))
 
     def test_near_a_join_both_footprints_must_pass(self):
         keys = ["two", "one", "one", "one"]

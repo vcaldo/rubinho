@@ -79,3 +79,10 @@ python -B -m racing_line.results --manifest experiments/samples.json --extra-pri
 ```
 
 Use the recorded validation suffix if it differs from `blend-1`. Rebuilding a frozen study requires its original telemetry. A fresh simulator run generates different IDs and may produce different parents or choose a different assignment. Use an independent campaign root for fresh experiments and preserve the original evidence.
+
+## Other timing hypotheses
+
+We also explored two changes to the polygon inside braking and acceleration zones. Reproduce the offline records with `python -B -m racing_line.spacing_checks`. Neither diagnostic uses a validation trajectory.
+
+- **Knot phase** keeps the count fixed. Within each of seven zones, shift the knots of `exit-pace` along its periodic Hermite curve by fractions −0.8 through +0.8 of the neighboring chord, in increments of 0.2. Taper the displacement over 65 m at each end with the same quintic function. Pick the best [relaxed forecast](PREVIEW.md#a-forecast-made-before-the-preview-screens) per zone and check the whole combination. In 63 trials, the selected offsets changed the relaxed prediction from 126.905 s to 126.852 s while the three-scenario score worsened by about 0.002 s. That small and inconsistent signal did not justify a separate live screen. The full log is `phase-diagnostic.json`.
+- **Constant distance through turns** preserves the parent knots on the straights. Inside six zones defined by `DENSITY_ZONES`, pick the parent knots nearest the endpoints. Divide the arc between them into equal distances with a count chosen by rounding its length divided by the requested spacing. Try 11 spacings from 3.8 to 14.9 m on both `exit-pace` and `direct-power`. The [footprint and outline correction](PREVIEW.md) requires 0.24 m projected support and 0.055 m nominal clearance. The relaxed forecasts on `exit-pace` favor 7 m while the direct forecasts favor longer chords. The longest spacing on `direct-power` required excessive correction at 2,703 m and was rejected. See `density-exit-pace.json` and `density-direct-power.json`. These forecasts are sensitive to when the planner splits its input chords.
