@@ -7,7 +7,8 @@ import statistics
 from pathlib import Path
 
 import ai_lap
-from . import bench, diagnose, evidence, limits, profile
+import telemetry
+from . import bench, braking, diagnose, evidence, limits, profile
 
 TEMPLATE = Path(__file__).with_name("guide.html")
 REFERENCE_STEP = 1  # m between samples of the speed chart
@@ -20,6 +21,32 @@ def points(path):
 
 def pedal(point, name):
     return round(point[name] * 100) if name in point else None
+
+
+def timeline(track, path):
+    """Keep actual frame order even where the nearest reference station moves backwards."""
+    if not path or any(any(k not in p for k in ("x", "y", "z", "t", "v", "gear", "brake", "throttle"))
+                       for p in path):
+        return None
+    along = profile.Profile(track, [dict(p, index=i) for i, p in enumerate(path)])
+    ordered = sorted(along.samples, key=lambda p: p["index"])
+    if len(ordered) != len(path):
+        return None
+    length = round(track.length)
+    arclength = 0.0
+    frames = []
+    for i, p in enumerate(ordered):
+        if i:
+            arclength += telemetry.distance(ordered[i - 1], p)
+        frames.append([round(p["t"] * 1000), round(arclength * 10), round(p["s"]) % length,
+                       round(p["v"] * 3.6, 1), p["gear"], pedal(p, "brake"),
+                       pedal(p, "throttle"), round(p["lateral"], 2)])
+    try:
+        zones = [[start, end, profile.SECTORS[bisect.bisect_right(diagnose.GATES, ordered[low]["s"]) - 1][2]]
+                 for start, end, low, _, _ in braking.episodes(ordered)]
+    except ValueError:
+        return None
+    return dict(frames=frames, nearest=[along.at(s)["index"] for s in range(length)], zones=zones)
 
 
 def gate(path):
@@ -101,6 +128,7 @@ def build(folder, source, course, key, series):
         raise ValueError("Wrong human source for the driver's reference")
     data = payload(course, ai_lap.load_lap(source)[1], candidate, measured, base, result)
     if result["base"] == "seam":
+        data["timeline"] = timeline(course, measured["path"])
         chosen_laps = {chosen["id"]: measured, reference["id"]: base}
         actual = (("base" if r["line"] == result["base"] else "candidate",
                    chosen_laps.get(r["id"]) or profile.measured(folder, r)) for r in group if evidence.eligible(r))

@@ -40,6 +40,10 @@ canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--mint)}
 .controls{display:flex;align-items:center;gap:6px}
 .controls button{font-size:13px;font-weight:600;min-width:32px;padding:6px 9px}
 .controls button.active{background:var(--mint);color:var(--bg)}
+#replay:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--line);font-size:13px}
+#play{min-width:64px;color:var(--mint)}
+#elapsed{margin-left:4px;min-width:76px}
+#nextZone{color:var(--orange);font-size:13px;padding:6px 10px}
 .caption{font-size:12px;color:var(--muted);padding:9px 16px;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
 .metrics{padding:14px 18px;display:grid;grid-template-columns:repeat(4,1fr) 1.5fr;gap:15px;border-top:1px solid var(--line)}
 .metric b{font-size:clamp(19px,1.8vw,28px);font-weight:600;display:block;line-height:1.2;white-space:nowrap}
@@ -81,6 +85,7 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
 @media(max-width:820px){header{align-items:flex-start;flex-direction:column;gap:12px}.bench{justify-content:flex-start}.bench div:first-child{padding:0;border:0}.shell{grid-template-columns:minmax(0,1fr)}#turns{grid-template-columns:repeat(2,1fr)}#map{height:48vh;min-height:320px}}
 @media(max-width:560px){#turns{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.legend{font-size:12px;gap:8px}.bench b{font-size:18px}.bench small{font-size:11px}.bar{padding:10px}.caption{font-size:11px}}
 @media print{body{background:white;color:black;font-size:10pt}header,main,footer{padding:5px}header{flex-direction:row}.shell{display:block}.chart-panel,aside,.controls,.metrics,.caption{display:none}#map{height:320px}.panel{border:none}.muted,small,footer,.green,.kicker{color:#243234}.bench b{font-size:16px}#print{display:table;border-collapse:collapse;width:100%;margin-top:10px}th,td{text-align:right;border-bottom:1px solid #ccc;padding:4px}th:first-child,td:first-child{text-align:left}footer{font-size:9pt}}
+@media print{#replay,#replayNote{display:none!important}}
 </style>
 </head>
 <body>
@@ -104,6 +109,15 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
         <div class="map-wrap"><canvas id="map" tabindex="0" aria-label="Circuit map. Click to inspect the measured trajectory. Arrow keys step through the lap."></canvas></div>
         <div id="wheelInfo" class="mono" hidden></div>
         <div class="caption"><span>Click to inspect · Drag to pan · Scroll to zoom</span><span>Dashed white edges mark uncertain pit sections</span></div>
+        <div id="replay" class="mono" hidden>
+          <div class="controls">
+            <button id="restart" title="Start at the recorded gate" aria-label="Start at the recorded gate">↤</button>
+            <button id="play" aria-pressed="false">Play</button>
+            <button id="rate" title="Playback speed">1×</button>
+            <span id="elapsed"></span>
+          </div>
+          <button id="nextZone" title="Jump to the next sustained brake application"></button>
+        </div>
         <div class="metrics">
           <div class="metric"><small>Reference m</small><b id="station"></b></div>
           <div class="metric"><small>Speed km/h</small><b id="speed" class="green"></b></div>
@@ -144,6 +158,7 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
   <p id="provenance"></p>
   <p>Distances follow the dashboard's painted-strip midpoint. The timing gate is marked on the map. Speeds, gears and pedals are observations from one simulation lap. The target contains geometry only.</p>
   <p>Select a turn to zoom the map and chart. Jump to the first brake, minimum speed or return to power. Use [ and ] to switch corners, left and right arrows to step 1 m or Shift + arrow to step 10 m. Print this page for a corner sheet.</p>
+  <p id="replayNote" hidden>Play follows recorded frames in simulation time. The orange button jumps to the next sustained brake application, using the same episodes as the printable brake sheet. Its distance follows the driven path. After the last zone, the countdown continues through the gate into a repeat of this lap.</p>
   <p id="supportNote" hidden>Section medians use all eligible validation laps and may not sum to the lap median. The tyre view shows the lowest support in this section of the displayed candidate lap. Support is the greatest overlap of a loaded hard-surface tyre with the paint boundary. At pit branches the stricter whole-tyre rule applies. Dots mark wheel centres, with symbols enlarged for clarity.</p>
 </footer>
 <script id="data" type="application/json">__RUBINHO_DATA__</script>
@@ -174,6 +189,70 @@ const paths = ["source", "target", "driven", "baseline"].map(k => data[k].map(po
 const rails = [0,2].map(j => sections.map(r => [r[j],r[j+1]]));
 let station = turns[0].slow_m, turn = 0, mode = "fit", camera, dragging;
 let chartArea;
+const loop=data.timeline;
+let cursor=0, playing=false, speed=1, animationId, lastTick, phase;
+
+function signals(){
+  const b=samples[station];
+  if(!loop) return b;
+  const f=loop.frames[cursor];
+  return [...data.driven[cursor],f[3],b[3],...f.slice(4),...b.slice(8)];
+}
+
+function pause(){
+  if(!playing) return;
+  playing=false;
+  cancelAnimationFrame(animationId);
+  put("play","Play");
+  $("play").setAttribute("aria-pressed",false);
+}
+
+function go(i){
+  if(mode==="manual") mode="fit";
+  select(loop.frames[i][2],false,i);
+}
+
+function tick(now){
+  if(!playing) return;
+  if(lastTick!==null) phase+=(now-lastTick)*speed;
+  lastTick=now;
+  let i=cursor;
+  while(i+1<loop.frames.length && loop.frames[i+1][0]<=phase) i++;
+  if(i!==cursor) go(i);
+  if(i===loop.frames.length-1) pause();
+  else animationId=requestAnimationFrame(tick);
+}
+
+function updateReplay(){
+  if(!loop) return;
+  const frame=loop.frames[cursor], last=loop.frames[loop.frames.length-1];
+  put("elapsed",time(frame[0]/1000));
+  const button=$("nextZone");
+  button.hidden=!loop.zones.length;
+  if(button.hidden) return;
+  const [i,,turnId]=loop.zones.find(([start])=>start>cursor) || loop.zones[0];
+  const destination=loop.frames[i];
+  const seconds=(destination[0]-frame[0]+(i<=cursor?last[0]:0))/1000;
+  const metres=(destination[1]-frame[1]+(i<=cursor?last[1]:0))/10;
+  put("nextZone","Next brake · T"+turnId+" in "+Math.round(metres)+" m · "+seconds.toFixed(1)+" s");
+  button.onclick=()=>{pause();mode="focus";go(i);};
+}
+
+if(loop){
+  $("replay").hidden=$("replayNote").hidden=false;
+  $("restart").onclick=()=>{pause();mode="fit";go(0);};
+  $("rate").onclick=()=>{speed=speed===1 ? .5 : speed===.5 ? .25 : 1;put("rate",speed+"×");};
+  $("play").onclick=()=>{
+    if(playing){pause();return;}
+    go(cursor===loop.frames.length-1 ? 0 : cursor);
+    playing=true;
+    phase=loop.frames[cursor][0];lastTick=null;
+    put("play","Pause");
+    $("play").setAttribute("aria-pressed",true);
+    animationId=requestAnimationFrame(tick);
+  };
+  document.addEventListener("visibilitychange",()=>{if(document.hidden) pause();});
+}
 
 function surface(id) {
   const el = $(id), ratio = devicePixelRatio || 1, w = el.clientWidth, h = el.clientHeight;
@@ -315,7 +394,7 @@ function drawMap() {
         (inspect.pit?"Pit corridor":inspect.outside+" tyre"+(inspect.outside===1?"":"s")+" fully out")+
         " · Green asphalt / orange other / grey unloaded");
   } else {
-    const [x,y]=screen(point(samples[station]));
+    const [x,y]=screen(point(signals()));
     const [x1,y1]=screen(point(samples[(station+N-3)%N]));
     const [x2,y2]=screen(point(samples[(station+3)%N]));
     ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(y2-y1,x2-x1));
@@ -360,7 +439,7 @@ function drawChart() {
   ctx.fillRect(x(Math.max(a,start)),14,x(Math.min(b,end))-x(Math.max(a,start)),h-40);
   for(const [field,color] of [[3,"#9eacb2"],[2,mint]]){
     stroke(ctx,visible.map((p,i)=>[x(a+i),y(p[field])]),color,field===2?2:1.6,[],false);
-    ctx.beginPath();ctx.arc(x(station),y(samples[station][field]),4,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+    ctx.beginPath();ctx.arc(x(station),y(signals()[field]),4,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
   }
   ctx.textAlign="right";
   for(const [label,field,base,level,color] of [["Throttle",6,10,h-58,mint],["Brake",5,9,h-26,orange]]){
@@ -413,18 +492,23 @@ function sectionDetails(){
   }
   put("contacts",[...names].map(([label,tyres])=>tyres.join(" + ")+" "+label).join(" · "));
   $("inspect").onclick=()=>{
+    pause();
     mode="wheels";
     const t=turns[turn];
-    select(Math.min(N-1,t.end-1,Math.max(t.start,Math.round(f.s))),true);
+    const index=loop?.frames.findIndex(row=>row[0]===Math.round(f.t*1000));
+    select(Math.min(N-1,t.end-1,Math.max(t.start,Math.round(f.s))),true,index>=0 ? index : null);
   };
 }
 
-function select(s,inspect=false) {
+function select(s,inspect=false,frameIndex=null) {
+  if(frameIndex===null) pause();
   if(mode==="wheels" && !inspect) mode="focus";
   station=(Math.round(s)+N)%N;
+  if(loop) cursor=frameIndex ?? loop.nearest[station];
   turn=turns.findIndex(t=>station>=t.start && station<t.end);
   if(turn<0) turn=turns.length-1;
-  const t=turns[turn], p=samples[station];
+  const t=turns[turn], p=signals();
+  updateReplay();
   put("focus","T"+t.number);
   $("focus").setAttribute("aria-label","Zoom to T"+t.number+" · "+t.name);
   if(mode==="focus"){
@@ -473,6 +557,7 @@ function coords(e) {
   return [e.clientX-r.left,e.clientY-r.top];
 }
 function zoom(factor, x=$("map").clientWidth/2, y=$("map").clientHeight/2) {
+  pause();
   const scale=Math.max(.15,Math.min(40,camera.z*factor));
   const delta=1/camera.z-1/scale;
   const resetRange=mode==="focus" || mode==="wheels";
@@ -483,6 +568,7 @@ function zoom(factor, x=$("map").clientWidth/2, y=$("map").clientHeight/2) {
 }
 $("map").onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),...coords(e));};
 $("map").onpointerdown=e=>{
+  pause();
   const [x,y]=coords(e);
   dragging={x,y,cx:camera.x,cy:camera.y};
   $("map").setPointerCapture(e.pointerId);
@@ -549,7 +635,7 @@ $("print").innerHTML="<tr><th>Section</th><th>Brake ≥10%</th><th>Min km/h</th>
     t.speed_kmh.toFixed(1)+"</td><td>"+distance(t.slow_m)+"</td><td>"+gear(t.gear)+"</td><td>"+
     distance(t.power_m)+"</td></tr>").join("");
 window.addEventListener("resize",()=>{drawMap();drawChart();});
-window.addEventListener("beforeprint",()=>{mode="fit";drawMap();});
+window.addEventListener("beforeprint",()=>{pause();mode="fit";drawMap();});
 select(station);
 </script>
 </body>

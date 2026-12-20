@@ -35,7 +35,12 @@ function check(width, height) {
   elements.data.textContent = json;
   const events = { addEventListener(key, callback) { handlers[key] = callback; } };
   const doc = { ...events, getElementById(id) { return elements[id]; }, createElement: element };
-  vm.runInNewContext(code, { document: doc, window: events, devicePixelRatio: 2 }, { timeout: 5000 });
+  let scheduled;
+  const timer={
+    requestAnimationFrame(fn) { scheduled=fn; return 42; },
+    cancelAnimationFrame(id) { assert.equal(id,42); scheduled=null; }
+  };
+  vm.runInNewContext(code, { document: doc, window: events, devicePixelRatio: 2, ...timer }, { timeout: 5000 });
   const e = elements;
   assert.equal(e.turns.children.length, payload.turns.length);
   assert.equal(e.gain.textContent, payload.comparison.gain_pct.toFixed(2) + "%");
@@ -128,6 +133,59 @@ function check(width, height) {
   e.chart.onpointerdown({ ...pointer, currentTarget: e.chart, clientX: width - 20 });
   assert.equal(e.station.textContent, payload.samples.length - 1);
   signals();
+  if(payload.timeline){
+    const {frames,nearest,zones}=payload.timeline;
+    assert.equal(e.replay.hidden,false);
+    assert.equal(frames.length,payload.driven.length);
+    assert.equal(nearest.length,payload.samples.length);
+    for(let i=0;i<nearest.length;i++){
+      const row=frames[nearest[i]], p=payload.samples[i];
+      assert.deepEqual([...payload.driven[nearest[i]],row[3],...row.slice(4)], [...p.slice(0,3),...p.slice(4,8)]);
+    }
+    const at=i=>{
+      const f=frames[i];
+      assert.equal(e.station.textContent,f[2]);
+      assert.equal(e.speed.textContent,f[3].toFixed(1));
+      assert.equal(e.gear.textContent,gear(f[4]));
+      assert.equal(e.brakePct.textContent,pedal(f[5]));
+      assert.equal(e.gasPct.textContent,pedal(f[6]));
+      assert.equal(e.elapsed.textContent,Math.floor(f[0]/60000)+":"+((f[0]%60000)/1000).toFixed(3).padStart(6,"0"));
+    };
+    e.restart.onclick();
+    at(0);
+    e.rate.onclick();
+    assert.equal(e.rate.textContent,"0.5×");
+    e.play.onclick();
+    assert.ok(e.play["aria-pressed"]);
+    scheduled(12000);
+    scheduled(14000);
+    at(frames.findLastIndex(f=>f[0]<=1000));
+    e.play.onclick();
+    assert.ok(!scheduled);
+    e.restart.onclick();
+    let last=0;
+    for(const [begin,,number] of zones){
+      assert.ok(e.nextZone.textContent.includes("T"+number+" in "+Math.round((frames[begin][1]-frames[last][1])/10)+" m"));
+      e.nextZone.onclick();
+      at(begin);
+      last=begin;
+    }
+    if(zones.length){
+      e.nextZone.onclick();
+      at(zones[0][0]);
+    }
+    e.play.onclick();
+    scheduled(100);
+    scheduled(100+frames.at(-1)[0]*2);
+    at(frames.length-1);
+    assert.equal(e.play["aria-pressed"],false);
+    assert.ok(!scheduled);
+    e.play.onclick();
+    at(0);
+    handlers.keydown({ key: "ArrowLeft", preventDefault() {} });
+    assert.equal(e.play["aria-pressed"],false);
+    signals();
+  }
   handlers.resize();
   handlers.beforeprint();
   console.log("Guide logic checked at " + width + " px with " + payload.turns.length + " groups and "

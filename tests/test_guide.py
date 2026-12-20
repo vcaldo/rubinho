@@ -6,6 +6,7 @@ from racing_line import guide, limits, profile
 
 class Loop:
     length = 4310
+    sections = [(0, -4, 0, 4, True)]
 
     @classmethod
     def locate(cls, x, y):
@@ -30,6 +31,21 @@ def lap(period, risk=None):
 
 
 class GuideTests(unittest.TestCase):
+    def test_replay_preserves_time_order_through_a_projection_reversal(self):
+        x = [4308, 4309, 0, 2, 1, 3, 4, 5, 6, 8, 9, 10, 11]
+        path = [dict(x=s, y=0, z=0, t=i / 10, gear=3, v=20, brake=.5 if 3 <= i <= 8 else 0,
+                     throttle=.7) for i, s in enumerate(x)]
+        playback = guide.timeline(Loop, path)
+        self.assertEqual(playback["zones"], [[3, 8, "1"]])
+        self.assertEqual(playback["nearest"][:4], [2, 4, 3, 5])
+        self.assertEqual([frame[2] for frame in playback["frames"]], x)
+        self.assertEqual(playback["frames"][4][3:], [72., 3, 50, 70, 0.])
+        self.assertEqual(playback["frames"][4][1] - playback["frames"][3][1], 10)
+        self.assertEqual(playback["frames"][-1][0], 1200)
+        self.assertIsNone(guide.timeline(Loop, path[:3] + path[10:]))
+        del path[0]["gear"]
+        self.assertIsNone(guide.timeline(Loop, path))
+
     def test_timing_line_uses_placement_even_when_the_next_chord_differs(self):
         first = dict(x=1.2417, y=19.2382, z=2.3, dir=dict(x=.79999998, y=.60000003, z=0),
                      up=dict(x=0, y=0, z=1))
