@@ -49,6 +49,27 @@ class EnvelopeTests(unittest.TestCase):
         self.assertGreater(arc(0), arc(5))
         self.assertEqual(arc(100), 0)
 
+    def test_subdivision_bounds_survive_a_reversal(self):
+        chain = [Gate(45 * i, complex(45 * (i % 2), 0), 1j, 2) for i in range(5)]
+        model = Envelope(chain)
+        distances = model.speed_distances()
+        self.assertEqual(distances[0, 4], 180)
+        self.assertEqual(distances[1, 3], 90)
+        # Two disjoint six-second reversals. Dropping either one saves at most 4.2 s.
+        pair = model.exceptions(distances, 50, 10, 7.7, (4.2,))
+        self.assertEqual(pair["necessary_disjoint_windows"], 2)
+        self.assertAlmostEqual(pair["capped_bound_s"], 12)
+        self.assertEqual(model.exceptions(distances, 50, 10, 7.8, (4.2,))["necessary_disjoint_windows"], 1)
+        self.assertEqual(model.exceptions(distances, 50, 10, 12)["necessary_disjoint_windows"], 0)
+        self.assertTrue(model.exceptions(distances, 50, 10, 3.5)["speed_alone"])
+        intervals = pair["intervals"]
+        self.assertTrue(all(u["end_m"] <= v["start_m"] for u, v in zip(intervals, intervals[1:])))
+        self.assertAlmostEqual(sum(r["capped_s"] for r in intervals), 12)
+        for r in intervals:
+            self.assertLessEqual(r["capped_s"] - r["speed_floor_s"], 4.2 + 1e-10)
+        with self.assertRaises(ValueError):
+            model.exceptions(distances, 50, 10, 4, (0,))
+
     def test_long_turns_do_not_depend_on_the_speed_assumption(self):
         gates = [Gate(0, 300 + 0j, -1j, 1), Gate(300, 0j, 1j, 1), Gate(600, 300 + 0j, 1j, 1)]
         self.assertEqual(Envelope(gates).solve(math.inf, 15)[0], 0)

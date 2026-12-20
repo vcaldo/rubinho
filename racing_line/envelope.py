@@ -25,6 +25,8 @@ BASE_ACCEL = 15.0  # m/s² for the detailed partition
 WIDE_EXTENSION = 5.5  # m beyond each stripe in the clearance sensitivity check
 LONG_SPAN = 1200.0  # m, include whole straights in the speed-independent check
 TURN_ACCEL = 11.0  # m/s² for the speed-independent scenario
+DISCOUNTS = tuple(i / 10 for i in range(1, 39))  # s allowed per interval that violates the acceleration assumption
+CHECKS = (10.0, 11.0, 12.0, 15.0)  # m/s² window acceleration thresholds for counting distinct violations
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,7 @@ class Arc:
 class Envelope:
     def __init__(self, locations, max_span=MAX_SPAN):
         self.gates = locations
+        self.max_span = max_span
         self.arcs = [[] for _ in locations]
         for j, b in enumerate(locations):
             for i in range(j - 1, -1, -1):
@@ -144,6 +147,61 @@ class Envelope:
             else:
                 high = mid
         return high
+
+    def speed_distances(self):
+        """Lower-bound distance inside each arc using any disjoint chain of shorter projections."""
+        distances = {}
+        for i in range(len(self.gates)):
+            best = [0.0] * len(self.gates)
+            for j in range(i + 1, len(self.gates)):
+                if self.gates[j].s - self.gates[i].s > self.max_span:
+                    break
+                best[j] = best[j - 1]
+                for arc in self.arcs[j]:
+                    if arc.start < i:
+                        break
+                    best[j] = max(best[j], best[arc.start] + arc.length)
+                distances[i, j] = best[j]
+        return distances
+
+    def exceptions(self, distances, speed, accel, target, discounts=DISCOUNTS):
+        """How many disjoint windows must exceed accel if speed is respected?"""
+        if not self.gates or not discounts or min(speed, accel, target, *discounts) <= 0:
+            raise ValueError("Require a nonempty gate set and positive limits, times and discounts")
+        if self.solve(speed, math.inf)[0] > target:
+            return dict(speed_mps=speed, acceleration_mps2=accel, speed_alone=True)
+        costs = [[(arc, distances[arc.start, arc.end] / speed, arc.turn / math.sqrt(accel))
+                  for arc in group] for group in self.arcs]
+        strongest, record = -math.inf, None
+        for cap in discounts:
+            best, previous = [0.0] * len(self.gates), [None] * len(self.gates)
+            for j in range(1, len(self.gates)):
+                best[j] = best[j - 1]
+                for arc, floor, turn in costs[j]:
+                    value = max(floor, min(floor + cap, turn))
+                    total = best[arc.start] + value
+                    if total > best[j]:
+                        best[j], previous[j] = total, (arc, floor, value)
+            ratio = (best[-1] - target) / cap
+            if ratio <= strongest:
+                continue
+            intervals, j = [], len(self.gates) - 1
+            while j:
+                if previous[j] is None:
+                    j -= 1
+                    continue
+                arc, floor, cost = previous[j]
+                intervals.append(dict(start_m=self.gates[arc.start].s, end_m=self.gates[j].s,
+                                      via_m=self.gates[arc.via].s if cost > floor else None,
+                                      speed_floor_s=floor, capped_s=cost))
+                j = arc.start
+            strongest = ratio
+            # Do not infer an extra violation from rounding at an integer boundary.
+            count = max(0, math.ceil((best[-1] - target - 1e-8) / cap))
+            record = dict(speed_mps=speed, acceleration_mps2=accel, speed_alone=False,
+                          discount_s=cap, capped_bound_s=best[-1], necessary_disjoint_windows=count,
+                          intervals=intervals[::-1])
+        return record
 
     def partition(self, speed, accel):
         total, chosen = self.solve(speed, accel)
@@ -243,10 +301,30 @@ def analyze(folder, rows, target):
                 no_speed_cap=sensitivity(course, traces, target, EXTENSION, LONG_SPAN, math.inf, TURN_ACCEL))
 
 
+def exceptions(folder, target, series):
+    """Keep the original validation diagnostic intact and link the supplement to its bytes."""
+    path = folder / "envelope.json"
+    original = bench.read(path)
+    if original["series"] != series or original["target_s"] != target:
+        raise ValueError("Select the same measured series as envelope.json")
+    if original["protocol_sha256"] != bench.digest((folder / "protocol.json").read_bytes()):
+        raise ValueError("The protocol differs from the original envelope")
+    model = Envelope(gates(archive.calibration(folder)))
+    distances = model.speed_distances()
+    bounds = [model.exceptions(distances, BASE_SPEED, accel, target) for accel in CHECKS]
+    telemetry.write_json(folder / "exception-bounds.json", dict(
+        envelope_sha256=bench.digest(path.read_bytes()), target_s=target, series=series,
+        assumption="All modeled gates crossed in order, speed bound on every interval.", bounds=bounds))
+    for r in bounds:
+        print(f"At {BASE_SPEED:g} m/s, at least {r.get('necessary_disjoint_windows', 'unknown')} disjoint "
+              f"windows above {r['acceleration_mps2']:g} m/s² required for {target:.6f} s")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--series", help="use the validation baseline of a complete series instead of screening")
+    parser.add_argument("--exceptions", action="store_true", help="supplement an existing envelope for that series")
     args = parser.parse_args()
     rows = evidence.records(args.work)
     target = evidence.reference(rows)["threshold_s"]
@@ -256,6 +334,9 @@ def main():
         if not choice or not (result := evidence.validation(rows, choice, stage))["confirmed"]:
             parser.error("Choose a completed alternating series")
         target = result["threshold_s"]
+    if args.exceptions:
+        exceptions(args.work, target, args.series)
+        return
     data = analyze(args.work, rows, target)
     data["series"] = args.series
     telemetry.write_json(args.work / "envelope.json", data)

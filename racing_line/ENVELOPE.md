@@ -73,3 +73,34 @@ python -B -m unittest discover -s tests -p test_envelope.py -v
 ```
 
 The command reads the raw traces or their portable archives, verifies each rolling file against its journal hash and writes `envelope.json`. Use the directory containing all retained search traces. The results are conditional on ordered crossings, assumed velocity and acceleration limits and the accuracy of sampled positions. An observed maximum does not certify the physical maximum across all possible geometries. Only fresh alternating starts and wheel audits can confirm an improvement.
+
+## Could one exceptional corner be enough?
+
+Keep the ordered gate assumption and a 52 m/s cap on the magnitude of the mean XY velocity in every retained pair. Now allow arbitrarily large window accelerations in some intervals. The question is how many **disjoint** intervals must exceed a given acceleration A for the target to be possible.
+
+An interval with a reversal can have nearly coincident endpoints. It still takes time to reach the middle gate. For each outer pair i,j, `Envelope.speed_distances` computes the strongest sum of nonoverlapping projected distances contained entirely between those gates. Dividing by V gives a speed-only lower bound F. This holds even with unrestricted acceleration.
+
+Let U be the strongest turn bound between i and j at acceleration A. Pick a positive discount c in seconds and assign the interval the capped cost
+
+```text
+C = max(F, min(U, F + c)).
+```
+
+If the relevant acceleration window respects A, the actual duration is at least C. Even if it exceeds A, the actual duration is at least F, which is at least C − c. As before, choose the chain of disjoint intervals with the largest sum S of these costs. With k violations in the selected windows, the rolling duration must be at least S − k c. Reaching T seconds therefore requires k ≥ (S − T) / c. Round that lower bound up, allowing 10⁻⁸ s for arithmetic error. The implementation searches discounts from 0.1 to 3.8 s in 0.1 s increments and records the strongest certificate. The search does not have to find the globally best discount. Every chosen value gives a valid conditional inequality.
+
+For example, the [v2 supplement](../experiments/response/primary/exception-bounds.json) used T = 89.379550 s and obtained the following necessary counts. The last column still allows unlimited acceleration in one fewer interval than required.
+
+| A (m/s²) | Discount c (s) | Capped sum S (s) | Required disjoint windows above A | Minimum time with one fewer (s) |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 2.8 | 101.380 | 5 | 90.180 |
+| 11 | 3.1 | 100.603 | 4 | 91.303 |
+| 12 | 2.8 | 97.680 | 3 | 92.080 |
+| 15 | 2.5 | 92.154 | 2 | 89.654 |
+
+The windows within any one row do not overlap in elapsed time. Adjacent windows may share a boundary gate. Different rows choose different chains, so the counts cannot be added together. The maximum measured window acceleration on **any** of the eligible v2 laps was about 9.20 m/s². The constraint uses changes in average velocity over tens of metres or more. An isolated high accelerometer reading does not satisfy it. Exceeding the speed assumption or missing a modeled gate can invalidate the counts.
+
+Run after the matching envelope command. The new JSON points to the exact original diagnostic by SHA-256 and retains each chosen chain with costs and gate positions.
+
+```powershell
+python -B -m racing_line.envelope --work experiments/response/primary --series response-2 --exceptions
+```
