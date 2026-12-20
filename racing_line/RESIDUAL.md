@@ -107,3 +107,5 @@ For applied throttle fraction u, limit the change between demands to [−F u, F 
 | release-turn | mesh-turn | 1.95 | 0.04 | 1 |
 
 Generate with `python -B -u -m racing_line.release release-base release-rapid release-safe release-turn`. The logged sample lists and predicted acceleration changes are analysis fields. The controller receives only the verified spatial script.
+
+[The online sector search](ARENA.md) uses subsequent independent starts to estimate both the local time change and the remaining uncertainty.
