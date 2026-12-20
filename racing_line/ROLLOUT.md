@@ -56,6 +56,20 @@ python -B -m racing_line.rollout fit
 python -B -m racing_line.rollout check
 ```
 
+The three prospective estimates in order were 126.263, 126.180 and 126.845 s. The measured clocks were 126.500, 126.468 and 127.335 s, in the same ranking. Mean absolute error was 0.338 s. The model was optimistic in each case.
+
+## Constant-radius sensitivity
+
+An isolated curve is a useful diagnostic when selecting between repeated interval changes and deliberate changes at entries or exits. [circles.py](circles.py) generates idealized planar turns with radii of 28, 48, 100 and 147 m. These are mathematical test cases with no other driving data. No circle is used as a path in the game. With seed 741, draw 260 patterns each for periods of two through six chords. Vary interval and radial displacement within the ranges in `draws`. Fit a whole number of periods around each circle. Integrate two consecutive revolutions to allow the car to decelerate from the lead-in. For length L of a single polygon, divide L by the second simulated revolution time. Compare this speed to sqrt(0.90 × 9.81 × L/(2π)), the constant-radius steady speed of a circle with circumference L.
+
+Of 1,300 patterns at each radius, the best average speed ratios over the three [mesh study scenarios](MESH.md) were 0.9964, 0.9983, 0.9939 and 0.9939. No evidence emerged of a systematic steady-state speed advantage from this family. This diagnostic omits bank, grade, steering, the entry transient and competing demands at switches between turns. It is not a bound for the real circuit.
+
+```powershell
+python -B -m racing_line.circles
+```
+
+All 5,200 tests are retained in `experiments/primary-explore/offline/circle-screen.json`.
+
 The fit uses the first six selection studies. The check additionally needs the six named search starts in [ADAPTIVE.md](ADAPTIVE.md). Detailed local results are in `experiments/primary-explore/rollout-fit.json` and `rollout-check.json`. Reproducing model hashes requires LF file endings. Live repetitions can change observations and hence the selected model.
 
 ## A second model with a rolling horizon

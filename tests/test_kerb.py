@@ -26,6 +26,18 @@ class KerbTests(unittest.TestCase):
         self.assertAlmostEqual(self.proposal.clearance(4.85, 0, 0), 0.15)
         self.surface.at.assert_not_called()
 
+    def test_long_chords_require_explicit_mesh_provenance(self):
+        extension = dict(version=kerb.VERSION, overlap_m=0.22, mesh=kerb.MESH)
+        line = {"kerb_target": extension}
+        with patch.object(kerb, "Target", return_value=self.proposal):
+            with patch.object(kerb.generate, "geometry_check") as inspect:
+                self.proposal.minimum = 0.02
+                self.assertEqual(kerb.check(line, {}, self.map), 0.02)
+                inspect.assert_called_once_with(line, {}, self.proposal, limit=kerb.LONG_CHORD)
+            extension["mesh"] = "unknown"
+            with self.assertRaisesRegex(ValueError, "version"):
+                kerb.check(line, {}, self.map)
+
     def test_kerb_only_with_bounded_reach(self):
         self.surface.at.return_value = {"kerb"}
         self.assertGreater(self.proposal.clearance(5.89, 0, 0), 0)

@@ -11,6 +11,8 @@ PAVING = 0.55  # m on an apron adjacent to the stripe
 PAINT_WIDTH = 0.40  # m, small unclassified strip before mapped outside terrain
 HARD_PROBE = 0.48  # m beyond paint to classify a point within that strip
 LOWEST = 0.045  # m of predicted supporting tyre overlap, a search filter
+LONG_CHORD = 24.0  # m, below the estimated high-speed half-second subdivision distance
+MESH = "interlagos-variable-grid-1"
 
 
 class Target:
@@ -60,12 +62,20 @@ def check(line, original, course):
             or request["overlap_m"] < LOWEST):
         raise ValueError("Check proposal version and predicted supporting tyre margin")
     target = Target(course)
-    generate.geometry_check(line, original, target)
+    if "mesh" in request:
+        if request["mesh"] != MESH:
+            raise ValueError("Check variable spacing version")
+        # Inspect the complete straight segments at the same density, including the closing chord.
+        generate.geometry_check(line, original, target, limit=LONG_CHORD)
+    else:
+        generate.geometry_check(line, original, target)
     return round(target.minimum, 3)
 
 
-def line_data(source, original, points, course, recipe, overlap, where):
+def line_data(source, original, points, course, recipe, overlap, where, *, mesh=False):
     request = dict(version=VERSION, overlap_m=overlap, limiting_at_m=where)
+    if mesh:
+        request["mesh"] = MESH
     result = dict(schema=generate.SCHEMA, level=bench.LEVEL, source_file=source.name,
                   source_sha256=bench.digest(source.read_bytes()), recipe=asdict(recipe),
                   info={k: original["info"][k] for k in ("distance_m", "time_s")}, path=points, kerb_target=request)

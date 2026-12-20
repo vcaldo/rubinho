@@ -27,7 +27,7 @@ def resample(path, rows, first, spacing):
     return points
 
 
-def geometry_check(data, original, track):
+def geometry_check(data, original, track, *, limit=MAX_SPACING):
     """Fail before launch if the candidate changes the gate, direction or circuit."""
     points = data["path"]
     if not points or len(ai_lap.script_from_lap(data)) != len(points):
@@ -41,7 +41,7 @@ def geometry_check(data, original, track):
                 or not all(telemetry.finite(p[k]) for k in "xyz")):
             raise ValueError("Expected finite geometry only")
         a, b = geo.xy(p), geo.xy(points[(i + 1) % len(points)])
-        if abs(b - a) > MAX_SPACING + 0.1:
+        if abs(b - a) > limit + 0.1:
             raise ValueError("Excessive chord length")
         # Inspect the actual polygon, including the closing chord, between script points.
         n = int(abs(b - a)) + 1

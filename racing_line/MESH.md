@@ -1,0 +1,36 @@
+# Selecting the polygon and the underlying curve together
+
+Changing the placement of vertices can affect how an AI sees the entry and exit of a turn. In the [fixed spline study](ADAPTIVE.md) three resampled versions of the same curve took 126.500 s (334 points), 126.468 s (337 points) and 127.335 s (923 points). The parent took 126.335 s (316 points). Denser sampling alone did not help. The [constant-radius diagnostic](ROLLOUT.md) also gave little reason to use a single repeating pattern around the whole circuit.
+
+This primary-only extension lets the number, longitudinal position and transverse position of vertices change together. It scores the submitted polygon after millimetre rounding. Only XYZ and the original placement orientation reach the game.
+
+## Local coordinates and movement
+
+[Mesh](mesh.py) constructs a periodic cubic spline through a single eligible primary search. The [spline equations](density.py) match second derivatives at the join. A new point has distance s along the original polygon and displacement u to the left of the spline. Its XY position is the spline position at s plus u times the normalized interpolated normal. Its height comes from the original polygon by linear interpolation at s. Keep the 31 m around placement on either side fixed.
+
+Choose a center knot with a seeded draw. Use two kinds of edits.
+
+1. For a lateral move, take a compact displacement with half-width w between 20 and 156 m. Use (1 − t²)³ inside |t| < 1 and zero elsewhere, with t the signed distance from the center divided by w. For one fifth of the draws multiply by 4t to push the two sides in opposite directions. Decrease the maximum amplitude as the generation number increases.
+2. To redistribute the polygon, select up to sixteen intervals to either side. Keep the end vertices and add or remove up to two intervals, respecting length limits. For the jth interior point with t = j/n, set the fraction of span to t + a sin(πt)/π + b sin(2πt)/(2π). Draw |a| ≤ 0.49 and |b| ≤ 0.27, reducing these limits linearly to 35% by the end. The derivative is positive. Interpolate offsets from the existing local knots to preserve previous lateral edits.
+
+## Checks before and after the search
+
+The fast check precomputes the remaining margin to the projected parent footprint and surface limits. Use stations no more than 1.65 m apart, debit each measured contact to the two neighboring checks, and compare the normal displacement of the **new chord** at that station. Reject intervals of 3.18 m or less. The old 16 m maximum still applies to ordinary scripts. Only explicitly versioned proposals in this study can request up to 24 m. The 23.90 m search cap lies below the 25 m half-second threshold at 50 m/s. Long chords can still be subdivided on approach.
+
+Near a pit branch the closest map station went backwards by about 4.6 m in the `coupled-turn` parent. Its first generation attempt stopped before search. For local jumps of at most 12 m, freeze the neighborhood within 12 m and sort station indices for matching tyre evidence, keeping the script vertices in their original order. Larger jumps stop generation. The final [track projection](generate.py) must still have forward heading along every subsegment and complete exactly one GP circuit.
+
+Every twelfth generation, take a snapshot. Translate the original measured tyre support to the candidate against the actual polygon, correct remaining shortfalls and verify every chord, including closure, at intervals below a metre. The usual [kerb and hard-shoulder limits](kerb.py) apply. The actual lap is always assessed against the same painted track, pit rule and loaded wheel contacts as its reference.
+
+## Evaluating changes
+
+Three [moving-window simulations](ROLLOUT.md) use the same parent engine table. The first is the fitted setting. The second uses 32 Hz, 0.37 m relaxation, unit split multiplier, 0.28 response, 0.10 drive loss and a 0.19 s rising delay. The third uses 29 Hz, 0.34 m relaxation, 1.15 per second near-point feedback toward the nominal line, a 0.985 split multiplier, 0.33 response and 1.5 m front displacement. These are sensitivity scenarios for numerical prediction. None changes the game.
+
+For each model subtract its time on the unchanged parent. Take 75% of the weighted mean of those differences (50%, 30%, 20%) plus 25% of the worst difference. A proposal must improve this cost by at least 0.001 s. Test up to 56 mutations per round. In order of cost, combine successful changes that leave at least 80 m untouched between them and retest each combination. Keep the lowest full-loop score. Repeat for 72 rounds. The journal stores random seeds, model settings, rejected checks by kind, accepted knot positions, simulation values and snapshot results. After corrections, rank snapshots by 84% of the moving-window difference plus 16% of the [earlier density score](ADAPTIVE.md) difference. Only actual wheel-eligible rolling clocks rank the live screen results.
+
+## Reproduction
+
+Run in the repository root with the initial primary campaign, all parent screens, and both fitted models available. The [toolchain and numerical checks](ROLLOUT.md) are shared with the earlier studies. The optimizer is offline.
+
+```powershell
+python -B -u -m racing_line.mesh mesh-count mesh-both mesh-line mesh-turn mesh-flow
+```
