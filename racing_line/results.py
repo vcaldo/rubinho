@@ -25,6 +25,37 @@ def best(rows):
     return blocked[0] if blocked else rows[0]
 
 
+def report_unavailable(manifest):
+    """Resolve repeats that cannot inherit a reference, without opening a game connection."""
+    root, entries = followup.load_cohort(manifest)
+    spec = bench.read(root / "plan.json")
+    if spec != dict(created_utc=spec["created_utc"], **followup.specification(manifest)):
+        raise ValueError("The frozen repeat plan has changed")
+    for entry in entries:
+        if not entry["eligible"] or entry["group"] != "external":
+            continue
+        old, work = Path(entry["parent_work"]), Path(entry["work"])
+        if (work / "campaign-state.json").exists() or (work / "protocol.json").exists():
+            continue
+        original = old / "campaign-state.json"
+        if (not original.exists() or bench.read(original)["phase"] != "blocked"
+                or (old / "reference.json").exists()):
+            continue
+        source = Path(entry["input"])
+        starts = evidence.records(old)
+        if (bench.digest(source.read_bytes()) != entry["input_sha256"] or len(starts) != campaign.MAX_REFERENCE
+                or any(r["stage"] != "reference" or r["line"] != "seam" for r in starts)):
+            raise ValueError(f"Check the original reference budget and source for {entry['id']}")
+        control.verify(old, source, starts)
+        passed = len(evidence.times(starts, "seam"))
+        if passed >= evidence.MIN_RUNS:
+            raise ValueError("An eligible reference must be frozen before reporting the repeat")
+        campaign.persist_state(work, phase="blocked", reason=(
+            f"No initial seam reference. {passed} of {len(starts)} original rolling attempts eligible. "
+            "The repeat permits no new reference attempts."), parent_ids=[r["id"] for r in starts])
+    campaign.report(entries, root)
+
+
 def totals(folder):
     result = defaultdict(lambda: dict(starts=0, all_exits=0, all_failures=0, uncertain_rolling=0))
     with (folder / "unique-starts.csv").open(newline="", encoding="utf-8") as file:
@@ -146,6 +177,10 @@ if __name__ == "__main__":
     parser.add_argument("--manifest", type=Path, default=Path("experiments/samples.json"))
     parser.add_argument("--extra-primary", action="append", type=Path, default=[])
     parser.add_argument("--audit", action="store_true", help="recompute all indexed starts from packed evidence")
+    parser.add_argument("--report-unavailable", action="store_true",
+                        help="report blocked repeats when the original reference budget is exhausted")
     opts = parser.parse_args()
+    if opts.report_unavailable:
+        report_unavailable(opts.manifest)
     for qualified in index(opts.manifest, opts.extra_primary, opts.audit):
         print(f"{qualified['id']} {qualified['outcome']} {qualified.get('geometry', '')}")

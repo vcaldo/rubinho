@@ -1,7 +1,10 @@
 """Independent accounting of the current experiment and repeated screening references."""
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from racing_line import ledger, results
+from racing_line import bench, campaign, followup, ledger, results
 
 
 def row(i, line, time, stage="reference", valid=True):
@@ -64,6 +67,36 @@ class LedgerTests(unittest.TestCase):
         incomplete = dict(screened_s=94, outcome="inconclusive")
         self.assertIs(results.best([incomplete, faster_gain, faster_lap]), faster_lap)
         self.assertIs(results.best([incomplete, dict(outcome="pending")]), incomplete)
+
+    def test_repeat_without_any_available_reference_has_no_new_starts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, old, work = root / "input", root / "initial", root / "repeat"
+            source.write_bytes(b"sample")
+            entry = dict(id="sample", eligible=True, group="external", work=str(work), parent_work=str(old),
+                         input=str(source), input_sha256=bench.digest(source.read_bytes()))
+            campaign.freeze(root / "plan.json", {"created_utc": "test"})
+            campaign.persist_state(old, phase="blocked")
+            starts = [row(i, "seam", 130, valid=False) for i in range(campaign.MAX_REFERENCE)]
+            with patch.object(followup, "load_cohort", return_value=(root, [entry])), \
+                    patch.object(followup, "specification", return_value={}), \
+                    patch.object(results.evidence, "records", return_value=starts), \
+                    patch.object(results.control, "verify"), patch.object(campaign, "report"):
+                manifest = root / "samples.json"
+                for r in starts[:3]:
+                    r["laps"][1]["valid"] = True
+                with self.assertRaisesRegex(ValueError, "must be frozen"):
+                    results.report_unavailable(manifest)
+                for r in starts[:3]:
+                    r["laps"][1]["valid"] = False
+                results.report_unavailable(manifest)
+                state = bench.read(work / "campaign-state.json")
+                self.assertEqual(state["phase"], "blocked")
+                self.assertEqual(state["parent_ids"], [r["id"] for r in starts])
+                self.assertFalse((work / "runs").exists())
+                campaign.persist_state(work, phase="search")
+                results.report_unavailable(manifest)
+                self.assertEqual(bench.read(work / "campaign-state.json")["phase"], "search")
 
 
 if __name__ == "__main__":
