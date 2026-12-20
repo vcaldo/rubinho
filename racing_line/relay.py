@@ -11,7 +11,7 @@ VERSION = "interlagos-primary-relay-1"
 GATES = (57., 452., 1110., 1775., 2155., 2575., 2818., 3075.)  # m along reference
 FADE = 0.095  # inverse seconds of speed difference decay at full throttle
 BRAKE = 8.  # inverse seconds during closed-loop braking
-RESPONSE = 4*0.9*9.81  # m/s? slope of requested positive acceleration vs relative speed
+RESPONSE = 4*0.9*9.81  # m/s² slope of requested positive acceleration vs relative speed
 SAFE = 0.170  # m desired supporting margin in the conservative variant
 
 

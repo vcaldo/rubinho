@@ -10,14 +10,14 @@ from pathlib import Path
 from . import bench, campaign, confirmation, evidence, explore, horizon, power, profile, rollout, scout
 
 VERSION = "interlagos-primary-drive-1"
-G = 9.81  # m/s?
+G = 9.81  # m/s²
 WINDOW = 0.225  # s across a local kinetic energy measurement
 STRIDE = 0.105  # s minimum distance between measurement starts
 MAX_LAG = 0.23  # s, minimum stable-gear history
 LAGS = (0., 0.035, 0.07, 0.10, 0.14, 0.18, 0.22)  # s between pedal and response
 LOW = 0.60  # minimum fraction of applied throttle for estimating drive
 SPEED_LIMIT = 49.25  # m/s, omit limiter contact
-TOLERANCE = 0.28  # m/s? robust regression transition
+TOLERANCE = 0.28  # m/s² robust regression transition
 STEP = 2.0  # m/s per speed interval
 SMOOTH = 12.0  # endpoint-equivalent observations penalizing second differences
 PRIORS = 4.0  # equivalent observations per original speed knot

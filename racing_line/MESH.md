@@ -61,12 +61,12 @@ The first five choices were wave 8. The sixth uses the more conservative `grip-e
 
 | Line | Parent | Predicted change | Measured change | Clock (s) | Minimum overlap (m) | Loaded grass readings |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| mesh-hard | grip-entry | ?0.367 | +0.104 | 126.405 | 0.0393 | 64 |
-| mesh-flow | join-flow | ?0.357 | ?0.134 | 126.102 | 0.1168 | 62 |
-| mesh-turn | coupled-turn | ?0.569 | ?0.193 | 126.353 | 0.0944 | 32 |
-| mesh-line | join-safe | ?0.296 | ?0.035 | 126.300 | 0.0659 | 36 |
-| mesh-early | grip-inset | ?0.468 | +0.044 | 126.501 | 0.0600 | 26 |
-| mesh-sweep | grip-entry-wide | ?0.373 | ?0.201 | 126.235 | 0.1216 | 18 |
+| mesh-hard | grip-entry | −0.367 | +0.104 | 126.405 | 0.0393 | 64 |
+| mesh-flow | join-flow | −0.357 | −0.134 | 126.102 | 0.1168 | 62 |
+| mesh-turn | coupled-turn | −0.569 | −0.193 | 126.353 | 0.0944 | 32 |
+| mesh-line | join-safe | −0.296 | −0.035 | 126.300 | 0.0659 | 36 |
+| mesh-early | grip-inset | −0.468 | +0.044 | 126.501 | 0.0600 | 26 |
+| mesh-sweep | grip-entry-wide | −0.373 | −0.201 | 126.235 | 0.1216 | 18 |
 
 The model overestimated all six improvements. The fastest measured path gained 0.104 s over its parent from 1,130 to 1,820 m, but only 0.030 s on the rest of the lap. The `mesh-early` car was 0.154 s quicker from 3,050 to 4,130 m but lost 0.201 s between 30 and 1,130 m. It helps to measure the sectors independently before combining changes. Unlike a count of frames, exposure in seconds accounts for variable sampling frequency. In particular `mesh-hard` recorded about 48 readings per second and `mesh-flow` about 30. The wheel rule is applied to every recorded frame in both cases.
 
@@ -102,4 +102,18 @@ python -B -m racing_line.chord_check
 
 ## Compatibility with the frozen source fingerprints
 
-The original v1 checker limits ordinary chords to 16 m. A transient extension added an optional argument to its function, which changed the file digest even for ordinary candidates. The original source is restored byte for byte. [kerb.inspection_copy](kerb.py) now passes the checker a temporary inspection copy for mesh proposals. It rejects a chord longer than the mesh allowance and divides a segment longer than 16 m at one of the original probe positions. For chord length d and probe count n = floor(d) + 1, the first part ends after k = floor(n/2) probes, at fraction k/n. Its length lies strictly between k ? 1 and k. The original checker places exactly k probes there and n ? k in the remaining part. The probe positions, order and linear height interpolation agree up to floating-point rounding. The AI receives the original proposed vertices, with no inspection points added. Both the frozen v1 plan and the prior adaptive script hashes can be rechecked offline.
+The original v1 checker limits ordinary chords to 16 m. A transient extension added an optional argument to its function, which changed the file digest even for ordinary candidates. The original source is restored byte for byte. [kerb.inspection_copy](kerb.py) now passes the checker a temporary inspection copy for mesh proposals. It rejects a chord longer than the mesh allowance and divides a segment longer than 16 m at one of the original probe positions. For chord length d and probe count n = floor(d) + 1, the first part ends after k = floor(n/2) probes, at fraction k/n. Its length lies strictly between k − 1 and k. The original checker places exactly k probes there and n − k in the remaining part. The probe positions, order and linear height interpolation agree up to floating-point rounding. The AI receives the original proposed vertices, with no inspection points added. Both the frozen v1 plan and the prior adaptive script hashes can be rechecked offline.
+
+## Measured effect of the additional kerb reach
+
+The five probes finished under the original clock. This table uses metres for the narrowest overlap and seconds for elapsed time. The sign of a rolling change refers to the corresponding search parent. Both uncertain rolling times remain in the journal and are omitted from the ranking.
+
+| Line | Rolling time | Change | Standing overlap | Rolling overlap | Rolling decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| apex-flow | 126.300 | +0.032 | −0.1478 | −0.0798 | Unresolved |
+| apex-safe | 126.332 | −0.003 | −0.0542 | 0.0462 | Eligible |
+| apex-first | 126.401 | −0.056 | −0.0003 | 0.1869 | Eligible |
+| apex-fit | 126.401 | +0.100 | −0.1329 | −0.0936 | Unresolved |
+| apex-risk | 126.468 | +0.167 | 0.1270 | 0.1284 | Eligible |
+
+The two unresolved rolling intervals occurred in Curva do Sol, at 540.02–551.96 m for `apex-flow` and 538.86–551.97 m for `apex-fit`. In each case at least one tyre remained close enough to the edge that the four-wheel departure was unconfirmed. The standing laps of the first four proposals also contained uncertain intervals. The largest displacement cost 0.167 s despite staying eligible. The size of an aim change alone is a poor guide to the car's eventual steering response. None of these five proposals beat the fastest measured parent of the mesh study.

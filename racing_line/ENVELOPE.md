@@ -50,7 +50,7 @@ The JSON includes these three checks.
 
 The [v1 diagnostic](../experiments/interlagos/envelope.json) used all fourteen eligible rolling trajectories on the primary input. All crossed all 365 gates. The largest measured window speed was 50.074 m/s and the largest measured window acceleration was 9.298 m/s². The [screening snapshot](../experiments/interlagos/envelope-screening.json) contains the three earlier reference checks separately.
 
-The v1 validation baseline was 137.471 s, so the 10% target is **123.7239 s**. At the generous assumed limits of 52 m/s and 15 m/s?, the gate inequalities require at least **92.647 s**. The acceleration cap would have to be at least 6.597 m/s? at 52 m/s for these inequalities to allow the revised target. The measured changes of window velocity already exceeded this level. We continued live search.
+The v1 validation baseline was 137.471 s, so the 10% target is **123.7239 s**. At the generous assumed limits of 52 m/s and 15 m/s², the gate inequalities require at least **92.647 s**. The acceleration cap would have to be at least 6.597 m/s² at 52 m/s for these inequalities to allow the revised target. The measured changes of window velocity already exceeded this level. We continued live search.
 
 Two sensitivity checks change one important assumption at a time. Both recompute the interval partition and recheck all fourteen trajectories. All still crossed all gates in order.
 
@@ -88,7 +88,7 @@ C = max(F, min(U, F + c)).
 
 If the relevant acceleration window respects A, the actual duration is at least C. Even if it exceeds A, the actual duration is at least F, which is at least C − c. As before, choose the chain of disjoint intervals with the largest sum S of these costs. With k violations in the selected windows, the rolling duration must be at least S − k c. Reaching T seconds therefore requires k ≥ (S − T) / c. Round that lower bound up, allowing 10⁻⁸ s for arithmetic error. The implementation searches discounts from 0.1 to 3.8 s in 0.1 s increments and records the strongest certificate. The search does not have to find the globally best discount. Every chosen value gives a valid conditional inequality.
 
-For example, the [v2 supplement](../experiments/response/primary/exception-bounds.json) used T = 123.756300 s. At caps of 10, 11, 12 and 15 m/s? the best capped sums were 104.646, 101.692, 99.094 and 92.647 s. **Zero** disjoint violations were required in every case. The revised goal passes this necessary test even at the lowest of the four caps. An individual accelerometer spike does not establish a change in average velocity over an entire window.
+For example, the [v2 supplement](../experiments/response/primary/exception-bounds.json) used T = 123.756300 s. At caps of 10, 11, 12 and 15 m/s² the best capped sums were 104.646, 101.692, 99.094 and 92.647 s. **Zero** disjoint violations were required in every case. The revised goal passes this necessary test even at the lowest of the four caps. An individual accelerometer spike does not establish a change in average velocity over an entire window.
 
 Run after the matching envelope command. The new JSON points to the exact original diagnostic by SHA-256 and retains each chosen chain with costs and gate positions.
 

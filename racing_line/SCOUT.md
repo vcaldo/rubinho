@@ -10,22 +10,22 @@ The table gives station distances in metres on the map reference. For simulation
 
 | Arc | Moving interior (m) | Simulation clock (m) |
 | --- | ---: | ---: |
-| Senna S | 57?452 | 41?558 |
-| Curva do Sol | 452?855 | 405?1,165 |
-| Lago | 1,110?1,745 | 1,075?1,820 |
-| Ferradura | 1,775?2,155 | 1,750?2,190 |
-| Pinheirinho complex | 2,155?2,575 | 2,095?2,600 |
-| Bico de Pato | 2,575?2,818 | 2,530?2,895 |
-| Mergulho | 2,818?3,075 | 2,795?3,114 |
-| Jun??o and climb | 3,075?3,770 | 3,025?4,143 |
+| Senna S | 57–452 | 41–558 |
+| Curva do Sol | 452–855 | 405–1,165 |
+| Lago | 1,110–1,745 | 1,075–1,820 |
+| Ferradura | 1,775–2,155 | 1,750–2,190 |
+| Pinheirinho complex | 2,155–2,575 | 2,095–2,600 |
+| Bico de Pato | 2,575–2,818 | 2,530–2,895 |
+| Mergulho | 2,818–3,075 | 2,795–3,114 |
+| Junção and climb | 3,075–3,770 | 3,025–4,143 |
 
-Each knot has an arc length s along the original polygon and a left offset y in metres. Starting from the original arc or a retained variant, add a pulse to y, s or both. Its support is a half-width of 23, 36, 52, 73, 91, 128 or 180 m, shortened to fit inside the fixed ends. At a normalized distance u inside the pulse use (1 ? u?)?. With 28% probability multiply it by 4u to move opposite sides in opposite directions. Disallow lateral movement above 1.95 m and longitudinal movement above 6.8 m from the original. Use the same periodic interpolation, original height, normal directions, minimum spacing, terrain checks and measured wheel-band checks as the mesh study. The coarse tyre floor is 0.145 m, with a final tolerance of 0.009 m for numerical projection.
+Each knot has an arc length s along the original polygon and a left offset y in metres. Starting from the original arc or a retained variant, add a pulse to y, s or both. Its support is a half-width of 23, 36, 52, 73, 91, 128 or 180 m, shortened to fit inside the fixed ends. At a normalized distance u inside the pulse use (1 − u²)³. With 28% probability multiply it by 4u to move opposite sides in opposite directions. Disallow lateral movement above 1.95 m and longitudinal movement above 6.8 m from the original. Use the same periodic interpolation, original height, normal directions, minimum spacing, terrain checks and measured wheel-band checks as the mesh study. The coarse tyre floor is 0.145 m, with a final tolerance of 0.009 m for numerical projection.
 
 ## Scoring and variation
 
 Four [controller simulations](ROLLOUT.md) predict time differences relative to the parent for each local interval. The first three are the mesh scenarios. The fourth repeats the first with 48 updates per second. Most parent traces contained about 30 observations per second, but the `mesh-hard` rolling trace contained about 48. We use both rates to test sensitivity. The telemetry frequency does not necessarily equal the frequency of every AI calculation. The simulator clock and sampling protocol stay the same.
 
-For each local interval take the weighted mean of the four differences with weights 0.36, 0.24, 0.20 and 0.20. Minimize 73% of this mean plus 27% of the worst difference. Generate 40 variants per arc for 48 generations. The seed of arc j is 39,587 + 673j with j starting at zero. Rank existing and new arcs by score. To retain different shapes take the square root of the mean of ?y? + (0.070 ?s)? over all interior knots. Accept the first arc and add others only when separated from every retained arc. Relax this distance in stages from 0.22 to 0.002 m, starting at 0.14 m after generation 29. Keep at most 24 per arc.
+For each local interval take the weighted mean of the four differences with weights 0.36, 0.24, 0.20 and 0.20. Minimize 73% of this mean plus 27% of the worst difference. Generate 40 variants per arc for 48 generations. The seed of arc j is 39,587 + 673j with j starting at zero. Rank existing and new arcs by score. To retain different shapes take the square root of the mean of Δy² + (0.070 Δs)² over all interior knots. Accept the first arc and add others only when separated from every retained arc. Relax this distance in stages from 0.22 to 0.002 m, starting at 0.14 m after generation 29. Keep at most 24 per arc.
 
 The 3,840 composite proposals test 15,360 local variations before accounting for unchanged retries. After all generations we translated every measured wheel frame and checked the full polygon of each survivor. Of 192 local shapes, 191 passed. One Ferradura proposal reached forbidden terrain near 2,072.9 m. The [saved library](../experiments/primary-explore/offline/scout-library.json) records settings, field names, local predicted differences, coordinates for reconstruction and rejection reasons. The strongest predicted local changes were at Senna (0.212 s), Pinheirinho (0.153 s) and Bico de Pato (0.148 s).
 
@@ -35,12 +35,12 @@ Combine the best verified arcs into `scout-01`. Use the next nine different shap
 
 The windows for local simulation overlap. The **measured** comparison uses eight disjoint intervals between the moving arcs' entry stations, wrapping through the finish line. [relay.py](relay.py) interpolates the times and velocities of the forward crossings on the measured track reference. It checks that the eight times reproduce the recorded rolling clock. It verifies the complete submitted script and the original parent of every choice before considering a combination.
 
-A car arriving faster at a gate may make the next sector look better. Approximate the time saved by one extra m/s at a gate using the original parent's speeds and pedals. At step i, v and w are speeds at two consecutive samples and h is their time difference. Assume that a small speed difference decays with rate r. Use r = 8 per second under braking, 0.095 at full throttle, or 4 ? 0.90 ? 9.81 / v for intermediate power. The last expression approximates the slope of the positive acceleration target near the planned speed. The other rates describe rapid return to the braking profile and a weak reduction in available engine acceleration at higher speeds.
+A car arriving faster at a gate may make the next sector look better. Approximate the time saved by one extra m/s at a gate using the original parent's speeds and pedals. At step i, v and w are speeds at two consecutive samples and h is their time difference. Assume that a small speed difference decays with rate r. Use r = 8 per second under braking, 0.095 at full throttle, or 4 × 0.90 × 9.81 / v for intermediate power. The last expression approximates the slope of the positive acceleration target near the planned speed. The other rates describe rapid return to the braking profile and a weak reduction in available engine acceleration at higher speeds.
 
-Put u = exp(?rh). Work backwards twice around the parent's rolling trace using
+Put u = exp(−rh). Work backwards twice around the parent's rolling trace using
 
 ```text
-credit[i] = (1 ? u) / (r v) + u (v / w) credit[i+1]
+credit[i] = (1 − u) / (r v) + u (v / w) credit[i+1]
 ```
 
 The first term integrates the difference in arrival time over one step. The other term propagates the effect to the following station. The ratio v / w approximates the change from equal-time to equal-position comparisons. Interpolate the resulting coefficient at each gate. The parent values range from 0.027 to 0.043 s per m/s. For a test sector subtract its parent duration, add credit times the entry speed advantage, and subtract credit times the exit advantage. Every correction appears with both signs on the complete lap. The corrected differences sum to the original time difference.
@@ -56,4 +56,20 @@ python -B -u -m racing_line.scout
 python -B -m racing_line.explore plan scout-01 scout-02 scout-03 scout-04 scout-05 scout-06 scout-07 scout-08 scout-09 scout-10
 python -B -u -m racing_line.explore run
 python -B -u -m racing_line.relay
+```
+
+## Varying both positions and counts within sectors
+
+[The stride search](stride.py) begins with a sensitivity test. On the `grip-flow` parent, estimate the tightest approach spacing H at every vertex from the predicted and measured approach speeds. Given a fraction f, a maximum sagitta ε and horizontal curvature k, request a distance of at least 3.35 m and at most the smallest of fH, 68 m and √(8ε/max(|k|, 0.000001)). Integrate reciprocal density and round the total count as in the earlier spacing studies. Sample the resulting stations on a periodic cubic spline with continuous second derivatives. This diagnostic can include very long segments and produces no exported line.
+
+We tried twelve fractions from 0.94 to 5.0 and nine sagittas from 0.15 to 4.2 m. The 108 [predicted effects](../experiments/primary-explore/offline/stride-pilot.json) use the measured power model with the three mesh scenarios. The best setting at 0.94 gave a 0.114 s predicted improvement, 280 vertices and 280–289 predicted planner points. Among the 99 tests at or above 1.05, even the best was 0.361 s slower. The controller adds intermediate positions during the approach, sometimes treating the same curve as a succession of sharp bends.
+
+We then varied the count and position of vertices independently inside each of the eight sectors above. Keep the anchors and the same two simulation batches. Track the new array indices of the unchanged timing positions after every insertion or removal. Reject trials that would change the gate, reverse a chord, exceed the mesh spacing limits, leave the terrain corridor or lose the projected tyre reserve. The full script must still pass the original wheel projection and target checks.
+
+For a full-sector move, try fractions from 0.50 to 1.34 and sagittas from 0.12 to 0.48 m with a hard spacing cap of 23.8 m. Three recipes preferentially use 0.83–0.988. Bias the requested spacing by the change in absolute curvature divided by the sum of neighboring absolute curvatures plus 0.007 per metre. The random multiplier on this change is between −0.24 and 0.24. Vary the sampling phase by up to 0.65 intervals with a sine shape that vanishes at the two fixed endpoints. Other moves redistribute a local subset of knots or make a compact lateral or longitudinal displacement. Test 42 proposals per sector per generation for 72 generations.
+
+Retain at most 14 variants per sector. Measure separation at 15 evenly spaced interior locations. At each one, include the two coordinates on the submitted polygon and 5.5% of the local interval length in the distance calculation. This distinguishes similar curves with different rates of change of heading per vertex. Gradually reduce the minimum RMS distance from 0.32 to 0.02 m. Use the [new power fit](ROLLOUT.md) for all three controller scenarios. The second runs at 30 Hz, with 0.35 m relaxation, unit split threshold and 0.28 response. The third uses 47 Hz, a 0.985 threshold, 0.31 m relaxation, 1.5 m lookahead, 0.34 response and transverse feedback of one per second. Take a weighted mean of local clock changes using the mesh weights. Assign 25% of the objective to the worst change, or 42% for `stride-hard`. Check the first eight survivors of each sector separately and combine the best feasible arcs. Try each retained alternative in turn to reduce the complete predicted clock with the neighboring arcs present.
+
+```powershell
+python -B -u -m racing_line.stride pilot stride-shape stride-hard stride-rapid stride-guard
 ```
