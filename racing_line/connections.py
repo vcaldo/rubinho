@@ -29,6 +29,11 @@ TRIALS = {
     "join-inset": (P, D, A, P, A),
     "join-radius": (P, C, A, P, A),
     "join-wide": (P, A, C, P, C),
+    "join-first": (P, A, A, P, D),
+    "join-flow": (P, A, B, P, D),
+    "join-safe": (P, D, P, P, D),
+    "join-apex": (P, D, D, P, D),
+    "join-drive": (P, C, C, P, D),
 }
 
 

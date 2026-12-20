@@ -1,0 +1,59 @@
+# Estimating the AI response to small changes in geometry
+
+The driver chooses its own speed. The role of the model is to choose **which geometry to test**. All its speeds, times, gear estimates and auxiliary numbers stay outside BeamNG. An independent experiment still needs the two real clocks per start and the wheel audit.
+
+## Inputs and outputs
+
+[`rollout.py`](rollout.py) takes one primary screen at a time. Input coordinates are the actual rounded vertices submitted to the AI. A fourth column in the **offline model only** is the prospective chord length at which the planner may split the path. It comes from the approach distance calculation in [PREVIEW.md](PREVIEW.md) with the static headroom speed estimate. The power table is derived from the initial eligible seam lap closest to the reference median. At integer speeds from 0 to 60 m/s we evaluate [the in-gear interpolation](RESPONSE.md) for each gear, preserving its constant end extrapolation. This is a small table, particularly sparse in second gear.
+
+The model returns a clock in seconds and a count of internal vertices. Trace mode also returns cumulative time, forward speed, planned speed and signed curvature at each original vertex. Error mode compares predicted speeds against measured rolling speeds at the closest common reference stations. It reads these observations only after simulation. They never enter speed planning.
+
+## Resolving turns
+
+[`forecast.rs`](forecast.rs) is a stand-alone approximation. It has no connection to the running game. It uses the geometry response of the local AI build described in [the approach study](PREVIEW.md) as a design guide. It does not duplicate the AI's moving horizon, transient solver state or tyre forces.
+
+1. For a chord unit tangent tᵢ compute the direction change dᵢ = tᵢ − tᵢ₋₁. The stress vector qᵢ = dᵢ |dᵢ| emphasizes large changes. Project 2qᵢ − qᵢ₋₁ − qᵢ₊₁ on the initial local normal. Skip a move when its sign reverses on successive iterations. Clamp the step to ±0.10 m and the total displacement to a calibrated radius. `bend` applies these iterations to the whole circuit.
+2. Split chords whose 3D length exceeds the estimated threshold times a fitted multiplier. Insert one midpoint, then apply a second relaxation with a smaller displacement cap. This approximation cannot predict the exact frame at which subdivision occurs.
+3. For three XY points A, B and C, signed inverse radius is twice the cross product of B − A and C − B divided by |B − A||C − B||C − A|. Compare the next-vertex result with one using the second vertex ahead. When the second is smaller in magnitude, interpolate toward that value by the preview parameter. Smooth with adjacent weights σ² / (σ² + L²), where L is the adjacent chord length. Normalize by one plus both weights. This estimates the curvature used to set speed at each vertex.
+4. With A equal to the fixed 0.9 planning coefficient times 9.81 m/s², the initial squared speed limit is the lesser of 70² and A / |κ|. Start at the tightest turn and propagate allowable speeds backward. The remaining longitudinal acceleration for squared speed w is the square root of max(0, A² − (wκ)²). Add twice chord length times this allowance to the downstream squared speed. Re-evaluate the allowance at the upstream end. If smaller, use that revised speed to evaluate the upstream allowance once more and retain the smaller admissible estimate. Respect each vertex's original limit. This makes the braking decision ahead of the bend, including across closure.
+
+## Simulating forward motion
+
+`forecast` integrates in substeps of at most 1.65 m. The leading eight chords before the timing gate let the speed filter settle. The car starts near its measured fifth-gear limit on the straight. The model interpolates the backward plan a small distance ahead and filters the result by Δt / (τ + Δt). Rising and falling references have separate time constants.
+
+For current speed v, filtered request r and fractional speed error λ, the positive acceleration request is A(1 − v/r) / λ. An increasing request has an additional 0.09 s lag. The maximum available drive comes from the gear table scaled by the power multiplier. Reduce it with the square of normalized lateral demand, deduct the time lost in an upshift or downshift and subtract 9.81 times the elevation change divided by step length. Use the smaller of requested and available acceleration. Above the requested speed, deceleration is proportional to the speed excess, limited by a braking cap reduced at high lateral demand. The small grade correction during braking is an approximation. The original manual driver's RPM thresholds are approximated by speed thresholds in each gear.
+
+Advance squared speed by twice the step length times acceleration. The step duration is twice its length divided by the sum of endpoint speeds. The model limits speed to 50 m/s and sums durations only after the lead-in. It predicts elapsed time along the estimated planner path. It has no explicit steering states, detailed surface friction, brake temperature, elevation-dependent wheel travel or knowledge of future shifts. Physical feasibility and eligibility are evaluated in the real car.
+
+## Calibration and checks
+
+Only the 32 primary search laps in v1–v6 enter the fit. There are no validation starts or recordings from another driver in it. The score is mean absolute lap error in seconds plus 0.45 times mean absolute speed error in m/s. Average speed errors within each start first, giving every start the same weight. `rollout.fit` makes three ordered coordinate sweeps over `VALUES`. Keep the current value on exact ties. The planning coefficient and measured settings remain fixed. The fitted radius and iteration counts are effective parameters of the surrogate.
+
+| Parameter | Selected |
+| --- | ---: |
+| Initial and additional iterations | 120 and 3 |
+| Radius and split multiplier | 0.43 m and 0.96 |
+| Smoothing distance and preview fraction | 1.6 m and 1 |
+| Power multiplier and fractional headroom | 0.98 and 0.31 |
+| Rising and falling lags | 0.25 s and 0.04 s |
+| Braking cap and lateral drive loss | 0.92 g and 0.12 |
+| Upshift interruption and preview distance | 0.14 s and 1.0 m |
+
+| Primary screens | Static clock MAE (s) | Relaxed clock MAE (s) | Fitted clock MAE (s) | Fitted speed MAE (m/s) |
+| --- | ---: | ---: | ---: | ---: |
+| 32 fitting screens | 0.714 | 0.490 | 0.171 | 0.340 |
+| 6 separate interval and kerb screens | 1.529 | 0.851 | 0.381 | 0.399 |
+
+MAE means mean absolute error. Four of the six new clocks were already available when the model was fitted. They informed the decision to investigate smoothing but did not enter the fit. The [six forecasts](../experiments/primary-explore/rollout-predictions.json) were recorded before the final two screens finished. Treat this as a check on separate data with limited prospective evidence. The fitted model predicted 126.028 s for `shoulder-early` and 126.495 s for `shoulder-inset`. Their measured order reversed, at 126.656 s and 126.373 s. This illustrates why small predicted differences alone cannot select a winner.
+
+## Reproduction
+
+Building the optional native model used Rust 1.100.1, commit 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf, Windows x86-64 MSVC target and a working linker. Check with `rustc -Vv`. The standard Rust installation with the matching MSVC build tools is sufficient. No crates, model downloads, GPU runtime or Python packages are needed. Python compiles this model into a temporary directory with `rustc --edition=2021 -O`. Reusing a selected geometry or auditing an existing comparison needs only the Python tools.
+
+```powershell
+python -B -m racing_line.rollout test
+python -B -m racing_line.rollout fit
+python -B -m racing_line.rollout check
+```
+
+The fit uses the first six selection studies. The check additionally needs the six named search starts in [ADAPTIVE.md](ADAPTIVE.md). Detailed local results are in `experiments/primary-explore/rollout-fit.json` and `rollout-check.json`. Reproducing model hashes requires LF file endings. Live repetitions can change observations and hence the selected model.

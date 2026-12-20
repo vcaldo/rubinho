@@ -50,3 +50,81 @@ python -B -m racing_line.widen shoulder-opening shoulder-inset shoulder-late sho
 python -B -m racing_line.explore plan shoulder-opening
 python -B -u -m racing_line.explore run
 ```
+
+## Measured shoulders and new connections
+
+The first four proposed shoulder lines all completed both timed laps. The following clocks are single **search** measurements. The `shoulder-late` alternative was retained offline. It had a less favorable relaxed estimate than `shoulder-early` with less forecast support.
+
+| Line | Rolling (s) | Minimum support (m) | Limiting station (m) |
+| --- | ---: | ---: | ---: |
+| shoulder-opening | 126.535 | 0.0921 | 3,073.44 |
+| shoulder-early | 126.656 | 0.0943 | 3,072.85 |
+| shoulder-inset | 126.373 | 0.2335 | 3,077.46 |
+| shoulder-radius | 126.569 | 0.0686 | 3,072.51 |
+
+Relative to the 126.534 s parent screen, `shoulder-inset` saved about 0.314 s between stations 30 and 1,130 m. It lost 0.095 s over the next 690 m and about 0.211 s between 3,050 and 4,130 m. All four showed the same direction of loss in the latter two ranges. The contact evidence included grass near the approach to T4 and on the climb. Hard-surface support remained at other loaded tyres. Results from the other drivers were never used in this diagnosis.
+
+[`connections.py`](connections.py) uses the [v5 transition](BLEND.md) with a new set of stations. The gates at 890, 1,860, 2,540, 3,110 and 4,160 m separate the approach to the Lake, the central bends, the hairpin and sweep, the final uphill section and the opening section. They are close to junctions where the measured parents have similar position and heading. Test five sets of transition half-widths. Both parents' translated wheel footprints must pass across each connector and 14 m on either side. Require at least 0.065 m projected support, preserve placement and reject any incompatible edge or knot gap. Within each assignment minimize an equal blend of the [fitted response](ROLLOUT.md) and the mean of the earlier static and relaxed scores.
+
+`join-flow` preserved the first section from `shoulder-inset`, the Lake and the climb from `polish-protected`, and the central sections from `shoulder-opening` and `shoulder-early`. Its independent roll was 126.236 s with 0.0462 m of support. Its inputs' separate section times summed to 125.955 s. `join-safe` retained more of the earlier geometry. It ran 126.335 s with a larger 0.2905 m margin. In both cases the continuous connectors changed the approach. A sum of separate timings cannot confirm the effect of a combination.
+
+## Evolving the rounded vertices
+
+[`evolve.py`](evolve.py) starts from a measured eligible screen. Keep the 27 m around either side of placement untouched. For each original knot store a lateral change u and a progress change d. A cubic through the parent positions gives the new XY coordinate at the original arc length plus d. Add u times the normal at the original knot. Heights are interpolated on the parent. Limit d to ±4 m and u to the lesser of the recipe cap and the precomputed support allowances of both adjacent chords. Round positions to the same millimetres used by the game. Keep consecutive lengths between 3.13 and 16 m.
+
+Each of 72 generations draws 72 alternative compact shifts. The seed, probability of a progress move and lateral scale are in `RECIPES`. Each move uses one knot as a center and a width between 22 and 144 m on either side. At normalized distance t use (1 − t²)³ inside the support and zero outside. A fraction of the moves multiply this by 4t to perturb the two sides in opposite directions. The maximum amplitude decreases as the generation number grows.
+
+Each child is scored on the entire loop with three [response scenarios](ROLLOUT.md). The first uses the fitted settings. The next two use 40 and 16 initial bending steps and smaller lateral displacement limits. The robust part of the score uses 60% of the middle model and 40% of the shortest relaxation. A recipe chooses how to blend that with the fitted estimate. Cache subdivision thresholds for nine generations at a time. Also evaluate combinations of improving moves at least 76 m apart. Retain the best score, then refresh all thresholds at the next checkpoint. The final choice checks every checkpoint against the actual rounded target, the local surface allowance and the projected footprint. Recompute the estimates after corrections.
+
+The first four searches tested 21,873 alternative changes before those final checks. The two smallest adjusted model scores were 125.836 s for `evolve-shape` and 125.853 s for `evolve-edge`. The two related proposals, `evolve-guard` and `evolve-model`, were slower on the blended forecast and stayed offline. Generation logs retain all accepted offset changes, model costs, counts and rejection reasons. Deterministic seeds regenerate the rejected perturbations.
+
+## Further commands in order
+
+Run the following after the first two waves. The first six completed primary selection studies and the original primary search inputs must be available. The [model guide](ROLLOUT.md) specifies the optional Rust toolchain for generation.
+
+```powershell
+python -B -m racing_line.explore plan shoulder-early shoulder-inset shoulder-radius
+python -B -u -m racing_line.explore run
+python -B -m racing_line.rollout fit
+python -B -m racing_line.rollout check
+python -B -m racing_line.connections join-mid join-climb join-short join-inset join-first join-flow join-safe join-apex join-radius join-wide join-drive
+python -B -m racing_line.evolve evolve-guard evolve-edge evolve-model evolve-shape
+python -B -m racing_line.explore plan join-flow join-safe evolve-edge evolve-shape
+python -B -u -m racing_line.explore run
+```
+
+The `fit` step can run during the shoulder tests because it reads only the earlier 32 search starts. Wait for the six new probe results before the `check` command. The new connections require eligible parent screens. A failed parent must remain in the journal.
+
+Both selected evolutions slowed the AI. `evolve-edge` recorded 126.946 s and `evolve-shape` recorded 126.596 s. Both qualified. The latter had only 0.0363 m supporting overlap at 3,068 m. Their modeled plans added over 30 vertices to each route. The model underestimated the cost of the new irregularities. Keep the two connection lines in the eligible ranking.
+
+## Separating the planned and achievable speeds
+
+An ideal driver would use the forces available to the car. The AI also needs a difference between the speed it requests and the speed it has achieved in order to accelerate. The [sensitivity experiment](ideal.py) compares a continuous energy solution with a forward simulation of the AI on a polygon from that solution. The first three cases assume 0.90 g for both cornering and braking and multiply the drive curve by 1.08. Reducing the headroom coefficient from 0.33 to 0.20 to zero took the continuous clock from 125.422 to 124.336 to 123.004 s. The corresponding AI estimates rose from 125.857 to 126.052 to 126.279 s. All ten diagnostic polygons exceeded the requested paint allowance somewhere. They were never submitted. None of these estimates establishes a physical performance limit.
+
+### A coupled optimization
+
+[planning.Model](planning.py) augments each lateral offset and normalized vehicle energy e with another unknown q. With A equal to the assumed peak lateral acceleration of the car, e = v²/(2A) and q = r²/(2A), where r is the planner's auxiliary speed. Keep the existing constraints on the car, trajectory cost, travel time and lateral bounds. Use the same smoothed tracking discrepancy and tyre reach as the shoulder proposals. For each station i compute the chord length d to the next station, signed heading change divided by mean adjacent chord length k, and K = (1 − f) kᵢ + f kᵢ₊₁. The forward weight f approximates the longer curvature calculation in the AI.
+
+Let ρ be car grip divided by assumed planner grip, λ the headroom coefficient, β the planner's braking scale and h(x) = (x + sqrt(x² + 0.004²))/2 a smooth positive part. Impose three extra requirements at every station, including the join.
+
+- 0 < qᵢ < 70²/(2A) keeps the auxiliary speeds finite.
+- sqrt(eᵢ/qᵢ) + λρ h((eᵢ₊₁ − eᵢ)/d) < 1 forces extra radius or lower vehicle speed where acceleration is needed.
+- (2ρ qᵢ K)² + (βρ h((qᵢ − qᵢ₊₁)/d))² < 1 reserves steering force where the planner needs to brake.
+
+The two speed curves are only solver variables. They never reach the game. The ellipse depends on a local curvature approximation and cannot capture the full steering, gear, lag and throttle history. These constraints favor a line the controller can accelerate along after a corner. The [rollout](ROLLOUT.md) estimates how the rounded chords would actually drive.
+
+### Numerical solution and choice
+
+Minimize time plus the existing bending penalty and negative log barriers on the slacks. Differentiate the local slacks with respect to the offset and both energies. The original folded ordering groups three variables per station, with a symmetric positive approximation to the Hessian stored in a band of 20 off-diagonal entries. Use a regularized Cholesky solve and backtrack to a feasible decrease. The six `plan-*` first attempts started with uniformly low energies. Their short iteration budget ended far from convergence, so none advanced.
+
+The six `coupled-*` attempts start with the earlier [headroom solver](headroom.py) at 0.90 g lateral and 0.89 g braking. First bound q by the local radius, with 1.8% slack. Start from the tightest bound and walk backwards around the circle. At each station preceding a slower one, solve the quadratic ellipse with its successor fixed. If needed, lower all car energies by 1% at a time until every inequality holds. Include positive second derivative terms from the acceleration hinge. Use the five barrier weights in `WARM`, allowing 40 steps per weight. The [tests](../tests/test_planning.py) check the analytic gradient against central differences and exercise the initialization and the two-profile solve.
+
+Sample six fractions of the approach subdivision threshold with a 0.28 m sagitta limit. Correct projected wheel support and hard-surface limits, then minimize 50% of the fitted clock, 30% of the relaxed clock and 20% of the direct estimate. For wave 5 take the three smallest weighted forecasts across recipes. These are `coupled-entry` (125.939 s), `coupled-launch` (126.058 s) and `coupled-turn` (126.086 s). The remaining profiles stayed offline.
+
+```powershell
+python -B -m racing_line.ideal
+python -B -m racing_line.planning plan-profile plan-drive plan-entry plan-turn plan-balance plan-launch
+python -B -m racing_line.planning coupled-profile coupled-drive coupled-entry coupled-turn coupled-balance coupled-launch
+python -B -m racing_line.explore plan coupled-entry coupled-launch coupled-turn
+python -B -u -m racing_line.explore run
+```
