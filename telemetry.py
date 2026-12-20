@@ -54,10 +54,12 @@ def distance(a, b):
     return math.dist([a[k] for k in "xyz"], [b[k] for k in "xyz"])
 
 
-def read_trace(client, state, first=1, last=None):
+def read_trace(client, state, first=1, last=None, checkpoint=None):
     count = state["samples"] if last is None else last
     trace = []
     for first in range(first, count + 1, CHUNK):
+        if checkpoint:
+            checkpoint()
         size = min(CHUNK, count - first + 1)
         batch = client.lua_json(f"return jsonEncode(extensions.lapLab.readTrace({first}, {size}))")
         if not isinstance(batch, list) or len(batch) != size:

@@ -1,0 +1,24 @@
+Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
+
+1. Extract the entire Rubinho Lap Recorder ZIP. Open the extracted folder.
+2. Get the calibrated Gheo_Interlagos.zip track mod from the person who sent
+   you Rubinho. Use the BeamNG launcher to open your active user folder
+   (Manage User Folder). Put the mod ZIP in its mods folder, still zipped,
+   with the exact name Gheo_Interlagos.zip. Automatic placement looks in
+   %LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods.
+3. Open BeamNG and load Gheo Interlagos in single player (Freeroam). Pick your
+   car and apply your setup. Turn on Options > Advanced > Enable MCP server.
+   Leave the game unpaused. Stop the car and hold the brake.
+4. Double-click Rubinho Lap Recorder.exe. Click Record lap and hold the brake
+   until the window says Ready to drive. Rubinho places your current car at
+   the short start. Check ignition and gear after placement.
+5. Drive in the normal GP direction. The first forward crossing of the yellow
+   timing line starts the clock. Drive one GP lap and cross the line again
+   to save it. If you reset or change cars, start a new attempt.
+6. Click Open recordings folder. The JSON and matching _share.zip are in
+   rubinho-laps on your Desktop. Send the _share.zip. It contains the lap
+   JSON and the saved vehicle configuration. Tell the recipient which car
+   or parts mods you used, if any.
+
+To try again after an error, follow the message in the recorder and stop the
+car before clicking Record lap. Cancel stops the current attempt.

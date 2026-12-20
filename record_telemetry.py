@@ -3,7 +3,7 @@ import argparse
 import math
 import sys
 import time
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext, suppress
 from datetime import datetime
 from pathlib import Path
 
@@ -38,7 +38,7 @@ def show_start(distance, reference):
           f"forward XY ({direction['x']:.3f}, {direction['y']:.3f}).")
 
 
-def spawn_start(client, check, point):
+def spawn_start(client, check, point, desktop=None):
     """Move only the current player car. BeamNG settles the vehicle on the surface."""
     x, y = point["x"], point["y"]
     dx, dy = point["dir"]["x"], point["dir"]["y"]
@@ -57,6 +57,12 @@ if veh:getVelocity():length() > {SPAWN_SPEED} then return 'stop the car first' e
 local pos, dir = vec3({x:.6f}, {y:.6f}, {z:.6f}), vec3({dx:.8f}, {dy:.8f}, 0)
 dir:normalize()
 """
+    verify = pose + f"""
+if veh:getPosition():distance(pos) > {SPAWN_TOLERANCE} then return 'outside start area' end
+if veh:getDirectionVector():dot(dir) < {SPAWN_DOT} then return 'unexpected heading' end
+"""
+    if desktop:
+        desktop.checkpoint()
     answer = client.lua(pose + """
 spawn.safeTeleport(veh, pos, quatFromDir(dir), false, nil, false)
 return 'ok'
@@ -64,32 +70,53 @@ return 'ok'
     if answer != "ok":
         raise ai_lap.McpError(f"Could not position car: {answer}")
     time.sleep(SPAWN_SETTLE)
-    answer = client.lua(pose + f"""
-if veh:getPosition():distance(pos) > {SPAWN_TOLERANCE} then return 'outside start area' end
-if veh:getDirectionVector():dot(dir) < {SPAWN_DOT} then return 'unexpected heading' end
-return 'ok'
-""")
+    confirm = "return 'ok'"
+    if desktop:
+        desktop.checkpoint()
+        confirm = f"return extensions.lapLab.confirmHumanPlacement({desktop.token}, veh:getID())"
+    answer = client.lua(verify + confirm)
     if answer != "ok":
         raise ai_lap.McpError(f"Car moved but placement was not confirmed: {answer}. Recorder off.")
     print(f"Positioned {point['distance_m']:.1f} m before the line.", flush=True)
+    return verify
 
 
 @telemetry.vehicle_session()
-def record(args, spawn_distance=None):
+def record(args, spawn_distance=None, desktop=None):
     if args.reference is not None:
         name, lap = ai_lap.load_lap(args.reference)
     client, check = ai_lap.connect(args.port, args.request_timeout)
     if check["level"].lower() != "gheo_interlagos":
         raise ai_lap.McpError("load Gheo Interlagos in single player")
     points = ai_lap.prepare_lap(lap, check) if args.reference is not None else None
+    with ExitStack() as cleanup:
+        if desktop:
+            desktop.checkpoint()
+            cleanup.callback(stop_desktop, client, desktop.token)
+            ai_lap.install_extension(client)
+        record_session(args, spawn_distance, client, check, points,
+                       name if args.reference is not None else GP_REFERENCE, desktop)
+
+
+def stop_desktop(client, token):
+    # A lost reply can follow an arm. Stop only the run owned by this attempt.
+    with suppress(ai_lap.McpError, ValueError, OSError):
+        client.lua(f"if extensions.lapLab then return extensions.lapLab.stopHuman({token}) end")
+
+
+def record_session(args, spawn_distance, client, check, points, name, desktop):
+    verify = ""
     if spawn_distance is not None:
-        spawn_start(client, check, start_point(spawn_distance, points))
+        if desktop:
+            desktop.status("positioning")
+        verify = spawn_start(client, check, start_point(spawn_distance, points), desktop)
         if args.laps is None:
             print("Recorder off. Use --laps to record after placement.")
             return
     if args.reference is None:
-        name, gate = GP_REFERENCE, GP_GATE
-        ai_lap.install_extension(client)
+        gate = GP_GATE
+        if not desktop:
+            ai_lap.install_extension(client)
         direction = gate["dir"]
         answer = client.lua(f"return extensions.lapLab.setHumanGate({gate['x']}, {gate['y']}, "
                             f"{gate['z']}, {direction['x']}, {direction['y']}, {GP_LENGTH})")
@@ -98,18 +125,31 @@ def record(args, spawn_distance=None):
     else:
         ai_lap.install(client, points)
         gate = {k: points[0][k] for k in ("x", "y", "z", "dir") if k in points[0]}
+    if desktop:
+        desktop.checkpoint()
+        desktop.status("setup")
     vehicle = save_vehicle_config(client, check)
+    if desktop:
+        desktop.vehicle_saved(client, vehicle)
     session = nullcontext() if getattr(args, "no_live", False) else Session(
         "human", check=check, gate=gate, total=args.laps)
     with session as preview:
-        capture(args, name, client, check, gate, preview, vehicle)
+        if desktop:
+            capture(args, name, client, check, gate, preview, vehicle, desktop=desktop, verify=verify)
+        else:
+            capture(args, name, client, check, gate, preview, vehicle)
 
 
-def capture(args, name, client, check, gate, preview, vehicle):
-    answer = client.lua(f"""
+def capture(args, name, client, check, gate, preview, vehicle, *, desktop=None, verify=""):
+    token = f", {desktop.token}" if desktop else ""
+    checkpoint = desktop.checkpoint if desktop else None
+    if checkpoint:
+        checkpoint()
+    answer = client.lua(verify + f"""
 if be:getPlayerVehicleID(0) ~= {check['vehicle_id']:d} then return 'player vehicle changed' end
-extensions.lapLab.setShowRoute(true)
-return extensions.lapLab.arm({args.laps or 0:d})
+local result = extensions.lapLab.arm({args.laps or 0:d}{token})
+if result == 'ok' then extensions.lapLab.setShowRoute(true) end
+return result
 """)
     if answer != "ok":
         raise ai_lap.McpError(f"could not arm recorder: {answer}")
@@ -120,7 +160,7 @@ return extensions.lapLab.arm({args.laps or 0:d})
         nonlocal saved
         for index in range(saved, len(state["laps"])):
             first, last = state["cuts"][index:index + 2]
-            trace = telemetry.read_trace(client, state, first, last)
+            trace = telemetry.read_trace(client, state, first, last, checkpoint=checkpoint)
             lap = dict(cuts=[1, len(trace)], laps=[state["laps"][index]])
             data, = telemetry.split_laps(trace, lap, check, "human", run_id, name, gate)
             data.update(vehicle, lap=index + 1, entry=outlap.crossing(trace[0]))
@@ -129,7 +169,10 @@ return extensions.lapLab.arm({args.laps or 0:d})
             file = args.dir / (run_id + suffix + ".json")
             if file.exists():
                 raise FileExistsError(file)
-            telemetry.write_json(file, data)
+            if desktop:
+                desktop.publish(file, data)
+            else:
+                telemetry.write_json(file, data)
             saved += 1
             print(f"Saved {file}", flush=True)
             if preview:
@@ -140,10 +183,17 @@ return extensions.lapLab.arm({args.laps or 0:d})
 
     try:
         print(f"Cross the yellow line to start ({name}). Ctrl+C stops recording.", flush=True)
+        options = {}
+        if desktop:
+            desktop.checkpoint()
+            desktop.status("ready")
+            options.update(on_state=desktop.observe, state_query=(
+                f"return jsonEncode(extensions.lapLab.humanState({desktop.token}) or {{}})"))
         ai_lap.wait_for_laps(client, args.laps, args.timeout, human=True, preview=preview,
-                             on_laps=save_completed)
+                             on_laps=save_completed, **options)
     finally:
-        client.lua(ai_lap.STOP)
+        if not desktop:
+            client.lua(ai_lap.STOP)
 
 
 def main():

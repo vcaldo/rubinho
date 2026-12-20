@@ -60,6 +60,19 @@ This recorder uses the repository copy of `lapLab.lua` through MCP, leaves vehic
 
 ## Experimental short start
 
+For the double-click human recorder, extract the Windows package and follow [START HERE.txt](recorder/START%20HERE.txt). The app uses the 1,080 m short start and the same GP timing and export as the command below. It saves one lap JSON and its share ZIP in `rubinho-laps` on the Windows Desktop. The ZIP includes the saved car setup at its original relative path. For [vehicle replay](#save-the-car-with-a-human-recording), extract the `vehicles` entries into the recipient's active BeamNG user folder and open the lap JSON with the dashboard or `ai_lap.py --lap`. Car and parts mods must be installed separately.
+
+To build the package, use 64-bit Python 3.12 with Tk on Windows. From the repository root, run the following in PowerShell.
+
+```powershell
+python -m venv "$env:TEMP\rubinho-package-env"
+$python = "$env:TEMP\rubinho-package-env\Scripts\python.exe"
+& $python -m pip install PyInstaller==6.19.0
+& .\recorder\build.ps1 -Python $python
+```
+
+The script writes `Rubinho-Lap-Recorder-Windows-x64.zip` to `Rubinho-packages` next to the repository. Use `-Output` to choose another folder. Give the driver the ZIP and the matching track mod. The ZIP includes Python, Tk, the recorder, `lapLab.lua`, the track calibration and the quick-start guide.
+
 For **human telemetry**, stop your car in single player on Gheo Interlagos with MCP enabled and the game unpaused. Hold the brake. Use one of these commands to reset and place the current car facing forward. The first stops after placement. The second also arms the recorder for one lap after checking position, speed and heading.
 
 ```powershell

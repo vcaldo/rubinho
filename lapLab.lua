@@ -23,6 +23,7 @@ local START_SPEED = 15       -- m/s, reject the placement impulse before a stand
 local START_TIMEOUT = 5      -- simulation s for preparation or a missing callback
 local TRACE_PERIOD = 0.02    -- s, target interval for saved samples (also keep every crossing)
 local RESULT_HOLD = 5        -- real seconds to read a completed lap
+local HUMAN_POLL_LIMIT = 15  -- real seconds before an unattended desktop run is released
 
 local route = {}        -- route points (vec3)
 local routeLen = 0
@@ -31,6 +32,7 @@ local gate              -- finish line: {pos, normal, halfWidth}
 
 local run = nil         -- state of the current run
 local results = {}      -- history of runs
+local humanPlacement
 
 local green  = ColorF(0.1, 1, 0.2, 1)
 local yellow = ColorF(1, 0.85, 0, 1)
@@ -266,10 +268,16 @@ local function setHumanGate(x, y, z, dx, dy, length)
   return 'ok'
 end
 
-local function arm(laps)
+local function arm(laps, token)
   local veh = getPlayerVehicle(0)
   if not veh or not gate then return 'no car or route' end
-  return begin(veh, {laps = laps or 1}, true)
+  if token then
+    if not humanPlacement or humanPlacement.token ~= token or humanPlacement.id ~= veh:getID() then
+      return 'car reset or changed after placement'
+    end
+    humanPlacement = nil
+  end
+  return begin(veh, {laps = laps or 1, startToken = token}, true)
 end
 
 ---------------------------------------------------------------- launch (vehicle VM)
@@ -570,6 +578,11 @@ local function updateRun(dtSim)
 end
 
 local function onUpdate(dtReal, dtSim)
+  if run and run.human and run.opts.startToken and run.status == 'running' then
+    -- Release an abandoned desktop recording even when simulation is paused.
+    run.sincePoll = (run.sincePoll or 0) + dtReal
+    if run.sincePoll > HUMAN_POLL_LIMIT then stop() end
+  end
   updateRun(dtSim)
   updateClock(dtReal)
 end
@@ -694,6 +707,7 @@ local function discardBefore(first)
 end
 
 local function onVehicleResetted(id)
+  if humanPlacement and humanPlacement.id == id then humanPlacement = nil end
   if not run or run.status ~= 'running' or run.vehId ~= id then return end
   if run.placing and not run.resetAt then
     run.resetAt = run.t
@@ -703,14 +717,35 @@ local function onVehicleResetted(id)
   end
 end
 
+local function onVehicleSwitched(oldId, newId, player)
+  if player ~= 0 or oldId == newId then return end
+  humanPlacement = nil
+  if run and run.human and run.status == 'running' then run.status = 'car changed' end
+end
+
 M.onExtensionUnloaded = function()
   if run then stop('stop') end
   displayTime(nil)
 end
 M.onUpdate = onUpdate
 M.onVehicleResetted = onVehicleResetted
+M.onVehicleSwitched = onVehicleSwitched
 M.setHumanGate = setHumanGate
 M.arm = arm
+M.confirmHumanPlacement = function(token, id)
+  humanPlacement = {token = token, id = id}
+  return 'ok'
+end
+M.humanState = function(token)
+  if run and run.human and run.opts.startToken == token then
+    run.sincePoll = 0
+    return state()
+  end
+end
+M.stopHuman = function(token)
+  if humanPlacement and humanPlacement.token == token then humanPlacement = nil end
+  if run and run.human and run.opts.startToken == token then return stop() end
+end
 M.discardBefore = discardBefore
 M.accept = accept
 M.readTrace = readTrace

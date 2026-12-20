@@ -340,15 +340,16 @@ def car_state(state):
             + " ".join(f"{key}={car.get(key, '?')}" for key in fields))
 
 
-def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None):
+def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None,
+                  on_state=None, state_query=STATE):
     """Poll the game until the run is finished and return its final state."""
     deadline = time.monotonic() + timeout
     shown = 0
     armed = human
-    live = sys.stdout.isatty()
+    live = sys.stdout is not None and sys.stdout.isatty()
     while True:
         if preview is None:
-            state = client.lua_json(STATE)
+            state = client.lua_json(state_query)
         else:
             # Take the cut indices and their samples in the same GE call.
             first = preview.first
@@ -358,6 +359,8 @@ def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None
                 state = client.lua_json(STATE)
         if not isinstance(state, dict) or not state:
             raise McpError("lapLab has no run in progress (was the game's Lua reloaded?)")
+        if on_state:
+            on_state(state)
         if preview and state["status"] in ("running", "finished"):
             batch = state.pop("batch", [])
             expected = min(telemetry.CHUNK, state.get("samples", 0) - first + 1)
