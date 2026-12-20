@@ -90,13 +90,13 @@ The validator keeps the standing and rolling times, exits, uncertainty and failu
 
 Raw game files and attempt journals are in `raw/<UTC-start-ID>/`. The portable ZIPs in `evidence/` preserve the original bytes. The manual `pack` command and the cohort runner preserve reference, screening, validation and failed starts. `runs/` contains both lap audits and their hashes. `attempts.csv` and `events.csv` include completed times and exit locations. The `diagnostics/` per-candidate files compare timing, brake and throttle use, line tracking and event locations in 100 m sections. The shared protocol fingerprints the collection code and the calibration.
 
-The cohort runner exports each confirmed selection as `best-line.json`. To drive it again with the same AI settings and regular launch, run the following command on the same level.
+Each study exports its confirmed selection as `best-line.json`. To drive it again with the same AI settings and regular launch, run the following command on the same level.
 
 ```powershell
-python -B ai_lap.py --lap experiments/interlagos/best-line.json --aggression 0.9 --no-live
+python -B ai_lap.py --lap experiments/primary-preview/best-line.json --aggression 0.9 --no-live
 ```
 
-Open the primary `drive.html` in a browser after validation. The map shows the submitted candidate, the actual candidate and seam-only AI trajectories and the original human line on request. Click the map or the speed plot for measured speed, gear, brake and throttle on both validation laps. Each group uses its actual lap nearest the validation median. `corners.csv` lists the first brake of at least 10%, the minimum speed and the first subsequent throttle of at least 90%, where the measured pedal crosses those thresholds.
+Open the winning study's `drive.html` in a browser after validation. The map shows the submitted candidate, the actual candidate and seam-only AI trajectories and the original human line on request. Click the map or the speed plot for measured speed, gear, brake and throttle on both validation laps. Each group uses its actual lap nearest the validation median. `corners.csv` lists the first brake of at least 10%, the minimum speed and the first subsequent throttle of at least 90%, where the measured pedal crosses those thresholds.
 
 
 ## Versioned primary follow-up
@@ -111,5 +111,20 @@ python -B -m racing_line.followup --manifest experiments/samples.json report
 python -B -m racing_line.envelope --work experiments/interlagos --series final-1
 ```
 
-See [the development notes](DEVELOPMENT.md) for additional offline primary experiments and
-[the feasibility estimate](ENVELOPE.md) for the assumptions behind the time bound.
+The [primary development study](DEVELOPMENT.md) tests variable node spacing and local adjustments
+to rounded chords. The separate [approach-based spacing study](PREVIEW.md) tests a geometry change
+motivated by the game's racing planner. Run these sequentially, with exclusive access to the game.
+Each study uses its own alternating validation starts. See [the feasibility estimate](ENVELOPE.md)
+for the assumptions behind the time bound.
+
+To regenerate the reference-limit analysis and the best confirmed line index across the finished
+studies, run the following offline commands from the same root.
+
+```powershell
+python -B -m racing_line.excursions --manifest experiments/samples.json
+python -B -m racing_line.results --manifest experiments/samples.json --extra-primary experiments/primary-dev --extra-primary experiments/primary-preview --audit
+```
+
+The index projects each confirmed result back to its own validation series. Use the original
+comparison for the transfer question. For the primary recording, the best confirmed candidate
+across the separate studies determines which reusable geometry and guide to consult.

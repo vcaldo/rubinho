@@ -113,4 +113,41 @@ in screening. Its 131.003 s rolling lap was slower than pace, with about half a 
 3,900 and 4,100 m. Improving lateral tracking alone did not maintain the upstream braking and
 exit speed of the submitted parent. The primary investigates further shapes in the versioned
 [controller-response study](RESPONSE.md). Its results are distinct from the original external
-evaluation. See [the development notes](DEVELOPMENT.md) for the offline tests that motivate this extension.
+evaluation. See [the development notes](DEVELOPMENT.md) for resampling with speed and curvature
+schedules and for local adjustments to rounded XY nodes. The [approach-based spacing study](PREVIEW.md)
+uses the racing planner's estimated distance threshold, the measured parent's projected speed and a
+wheel-support estimate to choose point spacing. Its output remains geometry only.
+
+| Primary study | Validated line | Seam median (s) | Candidate median (s) | Gain |
+| --- | --- | ---: | ---: | ---: |
+| Geometry v1 | pace | 137.471 | 128.537 | 6.499% |
+| Controller response v2 | exit-pace | 137.507 | 127.266 | 7.448% |
+| Variable spacing and local refinement v3 | direct-power | 137.468 | 127.335 | 7.371% |
+| Approach-based spacing v4 | preview-inset-high | 137.506 | 126.601 | 7.931% |
+
+Every series in the table has three eligible rolling laps per line. The final candidate saves
+10.905 s and has 322 submitted points. In its [sector comparison](../experiments/primary-preview/sectors-preview-1.md),
+the largest measured sector saving was 1.540 s through the double right. The minimum median speed
+through the right switchback rose from 60.1 to 83.3 km/h. The representative trace for the
+[driving reference](../experiments/primary-preview/drive.html) comes from the validation series.
+
+The 35% cutoff for this comparison was 89.378900 s. The [conditional feasibility calculation](../experiments/primary-preview/envelope.json)
+returned a 92.647 s lower bound with window-average speed capped at 52 m/s and window-average
+acceleration at 15 m/s^2. The 15 eligible traces in the final study crossed all 365 analysis gates.
+Their maxima on the same windows were 50.074 m/s and 9.271 m/s^2. With the 52 m/s assumption, the
+cutoff requires a window-acceleration allowance of at least 17.286 m/s^2 in that model. These
+are empirical and conditional limits. They quantify the gap under the fixed car and AI controls.
+
+## External reference outcome
+
+All five selected BeamLap replays completed the 12-start reference budget without an eligible
+rolling lap. Every reference completed both timed laps. The wheel audit found repeated exits at
+source-specific locations, including paved runoff as well as kerbs and grass. The measured AI
+lines in the fixed Rally Asphalt test car are the subject of these observations. The original
+public leaderboard times and the drivers' own track-limit classifications serve as sample context.
+
+The protocol requires an eligible seam-only reference before screening a candidate. The campaign
+therefore has five inconclusive external comparisons and no per-source external gains to aggregate.
+The [reference eligibility report](../experiments/reference-limits.md) lists the evidence for each
+source. The [comparison table](../experiments/comparison.md) preserves the selected cohort and the
+three public replays excluded before driving because the seam correction exceeded its shift limit.
