@@ -24,7 +24,7 @@ function check(width, height) {
 
   function element(id) {
     return {
-      clientWidth: width, clientHeight: id === "chart" ? 158 : height, style: {}, checked: id !== "showHuman",
+      clientWidth: width, clientHeight: id === "chart" ? 224 : height, style: {}, checked: id !== "showHuman",
       textContent: "", children: [], append(child) { this.children.push(child); },
       classList: { toggle() {} }, setAttribute(key, value) { this[key] = value; },
       setPointerCapture() {}, hasPointerCapture() { return true; }, getContext() { return canvas; },
@@ -54,14 +54,41 @@ function check(width, height) {
     assert.ok(e.baselineSignals.textContent.includes("Gear " + gear(row[8])));
     assert.ok(e.baselineSignals.textContent.includes("Brake " + pedal(row[9])));
     assert.ok(e.baselineSignals.textContent.includes("Throttle " + pedal(row[10])));
+    assert.ok(e.difference.textContent.includes((row[2]-row[3]).toFixed(1) + " km/h"));
   }
   signals();
-  for (const button of e.turns.children) {
+  for (const [i,button] of e.turns.children.entries()) {
     button.onclick();
     assert.equal(button["aria-pressed"], true);
+    const t = payload.turns[i];
+    assert.equal(e.station.textContent, t.slow_m);
+    assert.ok(e.chartRange.textContent.includes("T" + t.number));
+    assert.ok(e.seek.max-e.seek.min < payload.samples.length/2);
+    const chart = { currentTarget:e.chart, clientX:58+(width-78)/2,clientY:100,pointerId:1 };
+    const mid = Math.round((e.seek.min+e.seek.max)/2);
+    e.chart.onpointerdown(chart);
+    assert.equal(e.station.textContent,mid);
+    button.onclick();
+    for (const [name,value] of [["Brake",t.brake_m],["Power",t.power_m],["Low",t.slow_m]]) {
+      const jump = e["jump"+name];
+      assert.equal(jump.disabled, value == null);
+      if (value == null) continue;
+      jump.onclick();
+      assert.equal(e.station.textContent, value);
+      signals();
+      button.onclick();
+    }
     signals();
   }
+  e.next.onclick();
+  assert.equal(e.station.textContent,payload.turns[0].slow_m);
+  e.prev.onclick();
+  assert.equal(e.station.textContent,payload.turns.at(-1).slow_m);
+  handlers.keydown({ key:"]",preventDefault() {} });
+  assert.equal(e.station.textContent,payload.turns[0].slow_m);
   e.fit.onclick();
+  assert.equal(e.seek.min,0);
+  assert.equal(e.seek.max,payload.samples.length-1);
   e.focus.onclick();
   e.plus.onclick();
   e.minus.onclick();

@@ -11,6 +11,7 @@ body{background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",sans-serif
 button,input{font:inherit;accent-color:var(--mint)}
 button{background:#243033;color:var(--text);border:1px solid var(--line);border-radius:6px;cursor:pointer;padding:7px 12px}
 button:hover,button:focus-visible{border-color:var(--mint);outline:none}
+button:disabled{opacity:.42;cursor:default;border-color:var(--line)}
 header,main,footer{max-width:1600px;margin:auto;padding:0 clamp(14px,3vw,54px)}
 header{display:flex;align-items:center;justify-content:space-between;gap:18px;padding-top:22px;padding-bottom:18px}
 h1,p,h2{margin:0}
@@ -30,7 +31,7 @@ small,.muted,footer{color:var(--muted);font-size:13px}
 .map-wrap{position:relative;background:#121a1d}
 canvas{display:block;touch-action:none;width:100%;outline:none}
 #map{height:clamp(420px,53vh,730px);cursor:crosshair}
-#chart{height:158px;cursor:crosshair}
+#chart{height:224px;cursor:crosshair}
 canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--mint)}
 .legend{font-size:13px;gap:14px}
 .legend label{display:flex;align-items:center;gap:5px;cursor:pointer}
@@ -49,7 +50,7 @@ canvas:focus-visible{box-shadow:inset 0 0 0 2px var(--mint)}
 .pedals b{font-size:12px;color:var(--text)}
 .chart-panel{margin-top:16px}
 .chart-panel .bar{padding-bottom:0}
-#seek{width:calc(100% - 64px);margin:0 20px 14px 44px}
+#seek{width:calc(100% - 78px);margin:0 20px 1px 58px}
 aside .bar{border-bottom:1px solid var(--line)}
 #turns{padding:5px 8px;display:grid;gap:2px}
 .turn{width:100%;padding:8px;display:grid;text-align:left;grid-template-columns:48px 1fr 52px;align-items:center;font-size:13px;background:transparent;border-color:transparent}
@@ -61,6 +62,11 @@ aside .bar{border-bottom:1px solid var(--line)}
 #notes h2{margin-bottom:8px}
 #notes p{font-size:13px;color:var(--muted);margin:7px 0}
 #notes strong{color:var(--text);font-weight:600}
+#jumps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0 16px 16px}
+#jumps button{padding:7px 3px;font-size:12px}
+#jumps small{display:block;color:var(--muted);font-size:11px}
+#jumpBrake{color:var(--orange)}
+#jumpPower{color:var(--mint)}
 footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:anywhere}
 #print{display:none}
 @media(max-width:1050px){.shell{grid-template-columns:minmax(0,1fr) 288px}.metrics{grid-template-columns:repeat(4,1fr)}.pedals{grid-column:1/-1}.bench{gap:12px}.bench b{font-size:20px}.bench div{padding-left:10px}}
@@ -85,7 +91,7 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
             <label><input id="showTarget" type="checkbox" checked><i class="swatch" style="color:var(--orange);border-top-style:dashed"></i>Target</label>
             <label><input id="showHuman" type="checkbox"><i class="swatch" style="color:var(--blue)"></i>Human</label>
           </div>
-          <div class="controls"><button id="fit">Whole lap</button><button id="focus">Corner</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></div>
+          <div class="controls"><button id="fit">Whole lap</button><button id="prev" title="Previous corner" aria-label="Previous corner">‹</button><button id="focus">Corner</button><button id="next" title="Next corner" aria-label="Next corner">›</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></div>
         </div>
         <div class="map-wrap"><canvas id="map" tabindex="0" aria-label="Circuit map. Click to inspect the measured trajectory. Arrow keys step through the lap."></canvas></div>
         <div class="caption"><span>Click to inspect · Drag to pan · Scroll to zoom</span><span>Dashed white edges mark uncertain pit sections</span></div>
@@ -96,18 +102,24 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
           <div class="metric"><small>From centre</small><b id="side"></b></div>
           <div class="pedals"><small>Throttle <b id="gasPct"></b></small><div class="meter"><i id="gas"></i></div><small>Brake <b id="brakePct"></b></small><div class="meter"><i id="brake"></i></div></div>
         </div>
-        <div class="caption"><span id="baselineSignals"></span></div>
+        <div class="caption"><span id="baselineSignals"></span><span id="difference" class="mono"></span></div>
       </section>
       <section class="panel chart-panel">
-        <div class="bar"><h2>Rolling speed <small>km/h</small></h2><div class="legend"><span><i class="swatch" style="color:var(--mint)"></i>Candidate AI</span><span><i class="swatch" style="color:#9eacb2"></i>Baseline AI</span></div></div>
-        <canvas id="chart" tabindex="0" aria-label="Rolling speed against reference distance"></canvas>
+        <div class="bar"><h2>Speed <small>km/h</small> &amp; pedals <small>%</small></h2><div class="legend"><span><i class="swatch" style="color:var(--mint)"></i>Candidate AI</span><span><i class="swatch" style="color:#9eacb2"></i>Baseline AI</span></div></div>
+        <canvas id="chart" tabindex="0" aria-label="Speed and applied throttle and brake against reference distance"></canvas>
         <input id="seek" type="range" min="0" value="0" step="1" aria-label="Reference metres">
+        <div class="caption"><span id="chartRange"></span><span>Pedal bands show 0–100% · Drag to inspect</span></div>
       </section>
     </div>
     <aside class="panel">
       <div class="bar"><h2>Corner guide</h2><small>Min km/h</small></div>
       <nav id="turns" aria-label="Corner groups"></nav>
       <div id="notes"></div>
+      <div id="jumps" role="group" aria-label="Jump to a measured point in the selected turn">
+        <button id="jumpBrake">Brake<small id="brakeAt"></small></button>
+        <button id="jumpLow">Min speed<small id="lowAt"></small></button>
+        <button id="jumpPower">Power<small id="powerAt"></small></button>
+      </div>
     </aside>
   </div>
   <table id="print"></table>
@@ -115,7 +127,7 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
 <footer>
   <p id="provenance"></p>
   <p>Distances follow the dashboard's painted-strip midpoint. The timing gate is marked on the map. Speeds, gears and pedals are observations from one simulation lap. The target contains geometry only.</p>
-  <p>Use the arrow keys to step 1 m or Shift + arrow to step 10 m. Print this page for a corner sheet.</p>
+  <p>Select a turn to zoom the map and chart. Jump to the first brake, minimum speed or return to power. Use [ and ] to switch corners, left and right arrows to step 1 m or Shift + arrow to step 10 m. Print this page for a corner sheet.</p>
 </footer>
 <script id="data" type="application/json">__RUBINHO_DATA__</script>
 <script>
@@ -134,7 +146,9 @@ put("base", time(comparison.base_s));
 if(comparison.base === "seam") put("baseLabel","Seam-only median");
 put("best", time(comparison.candidate_s));
 put("gain", comparison.gain_pct.toFixed(2) + "%");
-put("vehicle", data.vehicle.split("/").slice(1).join("  /  ") + "   ·   " + comparison.line);
+const vehicle = data.vehicle === "vehicles/sunburst2/rally_am_asphalt.pc" ?
+  "Sunburst Rally Asphalt (M)" : data.vehicle;
+put("vehicle", vehicle + "   ·   " + comparison.line);
 put("provenance", "Measured lap " + time(data.time) + "  ·  " + data.id + "  ·  " +
     (comparison.base === "seam" ? "Seam-only control " : "Original-line control ") + data.base_id);
 $("seek").max = N - 1;
@@ -182,7 +196,7 @@ function stroke(ctx, path, color, width, dash=[], close=true) {
 function focusRange() {
   const t = turns[turn];
   return [Math.max(0,Math.min(t.slow_m - 90, t.brake_m ?? t.slow_m) - 25),
-          Math.min(N - 1, t.slow_m + 115)];
+          Math.min(N - 1, Math.max(t.slow_m + 115, (t.power_m ?? t.slow_m) + 25))];
 }
 
 function drawMap() {
@@ -276,22 +290,55 @@ function drawMap() {
 
 function drawChart() {
   const {ctx,w,h} = surface("chart");
-  const x = s=>44 + (w-64)*s/(N-1);
-  const y = v=>h-26-(h-44)*(v-20)/180;
-  chartArea={x0:44,width:w-64};
+  const detailed = mode === "focus";
+  const [a,b] = detailed ? focusRange() : [0,N-1];
+  const visible = samples.slice(a,b+1);
+  const x = s=>58 + (w-78)*(s-a)/(b-a);
+  chartArea={x0:58,width:w-78,a,b};
+  $("seek").min=a;
+  $("seek").max=b;
+  $("seek").value=station;
+  put("chartRange",(detailed ? "T"+turns[turn].number : "Whole lap")+" · "+a+"–"+b+" m");
+  const speeds = visible.flatMap(p=>p.slice(2,4));
+  const low = detailed ? Math.max(0,20*Math.floor((Math.min(...speeds)-6)/20)) : 20;
+  const high = detailed ? 20*Math.ceil((Math.max(...speeds)+6)/20) : 200;
+  const bottom = h-94;
+  const y = v=>bottom-(bottom-14)*(v-low)/(high-low);
   ctx.font="11px Segoe UI, sans-serif";ctx.fillStyle="#a9b9ba";
   ctx.textAlign="right";
-  for(let v=40;v<=200;v+=40) {
-    stroke(ctx,[[44,y(v)],[w-20,y(v)]],"#324044",1,[],false);
-    ctx.fillText(v,35,y(v)+4);
+  const dv = high-low>120 ? 40 : high-low>50 ? 20 : 10;
+  for(let v=Math.ceil(low/dv)*dv;v<=high;v+=dv) {
+    stroke(ctx,[[58,y(v)],[w-20,y(v)]],"#324044",1,[],false);
+    ctx.fillText(v,49,y(v)+4);
   }
   ctx.textAlign="center";
-  for(let s=0;s<N;s+=w<600?1000:500) ctx.fillText(s,x(s),h-7);
+  const ds = [10,20,25,50,100,200,250,500,1000,2000].find(d=>d*chartArea.width/(b-a)>53) || 2000;
+  for(let s=Math.ceil(a/ds)*ds;s<=b;s+=ds) ctx.fillText(s,x(s),h-7);
   const {start,end}=turns[turn];
-  ctx.fillStyle="#76f6c215";ctx.fillRect(x(start),14,x(end)-x(start),h-40);
+  ctx.fillStyle="#76f6c215";
+  ctx.fillRect(x(Math.max(a,start)),14,x(Math.min(b,end))-x(Math.max(a,start)),h-40);
   for(const [field,color] of [[3,"#9eacb2"],[2,mint]]){
-    stroke(ctx, samples.map((p,s)=>[x(s),y(p[field])]),color,field===2?2:1.6,[],false);
+    stroke(ctx,visible.map((p,i)=>[x(a+i),y(p[field])]),color,field===2?2:1.6,[],false);
     ctx.beginPath();ctx.arc(x(station),y(samples[station][field]),4,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+  }
+  ctx.textAlign="right";
+  for(const [label,field,base,level,color] of [["Throttle",6,10,h-58,mint],["Brake",5,9,h-26,orange]]){
+    ctx.fillStyle="#a9b9ba";
+    ctx.fillText(label,49,level-8);
+    ctx.fillStyle="#10191c";
+    ctx.fillRect(x(a),level-24,x(b)-x(a),24);
+    for(const [key,ink] of [[base,"#9eacb2"],[field,color]]){
+      const convert = v=>level-0.23*v;
+      const available=visible.every(p=>Number.isFinite(p[key]));
+      if(!available) continue;
+      const trace=visible.map((p,i)=>[x(a+i),convert(p[key])]);
+      if(key===field){
+        ctx.beginPath();poly(ctx,[[x(a),level],...trace,[x(b),level]],true);
+        ctx.fillStyle=ink+"40";ctx.fill();
+      }
+      stroke(ctx,trace,ink,key===field?1.6:1,[],false);
+      ctx.beginPath();ctx.arc(x(station),convert(samples[station][key]),2.5,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();
+    }
   }
   stroke(ctx,[[x(station),14],[x(station),h-26]],"#efefef",1,[3,3],false);
 }
@@ -310,6 +357,8 @@ function select(s) {
   turn=turns.findIndex(t=>station>=t.start && station<t.end);
   if(turn<0) turn=turns.length-1;
   const t=turns[turn], p=samples[station];
+  put("focus","T"+t.number);
+  $("focus").setAttribute("aria-label","Zoom to T"+t.number+" · "+t.name);
   if(mode==="focus"){
     const [a,b]=focusRange();
     if(station<a || station>b) mode="fit";
@@ -329,6 +378,15 @@ function select(s) {
   }
   put("baselineSignals", "Baseline AI · "+p[3].toFixed(1)+" km/h · Gear "+gear(p[8])+
       " · Brake "+pedal(p[9])+" · Throttle "+pedal(p[10]));
+  const delta=p[2]-p[3];
+  put("difference","Candidate vs baseline "+(delta>0?"+":"")+delta.toFixed(1)+" km/h");
+  $("difference").style.color=delta>0?mint:delta<0?orange:"#a9b9ba";
+  for(const [name,value] of [["Brake",t.brake_m],["Low",t.slow_m],["Power",t.power_m]]){
+    const jump=$("jump"+name);
+    jump.disabled=value==null;
+    put(name.toLowerCase()+"At",distance(value));
+    jump.onclick=()=>{if(value!=null){mode="focus";select(value);}};
+  }
   const lateral=samples[t.slow_m][7];
   const position=Math.abs(lateral)<.5 ? "near the centre" :
      Math.abs(lateral).toFixed(1)+" m "+(lateral>0?"left":"right")+" of centre";
@@ -348,9 +406,11 @@ function coords(e) {
 function zoom(factor, x=$("map").clientWidth/2, y=$("map").clientHeight/2) {
   const scale=Math.max(.15,Math.min(40,camera.z*factor));
   const delta=1/camera.z-1/scale;
+  const resetRange=mode==="focus";
   camera.x+=(x-$("map").clientWidth/2)*delta;
   camera.y-=(y-$("map").clientHeight/2)*delta;
   camera.z=scale;mode="manual";drawMap();
+  if(resetRange) drawChart();
 }
 $("map").onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),...coords(e));};
 $("map").onpointerdown=e=>{
@@ -363,7 +423,9 @@ $("map").onpointermove=e=>{
   const [x,y]=coords(e);
   if(Math.hypot(x-dragging.x,y-dragging.y)<4) return;
   dragging.moved=true;
+  const resetRange=mode==="focus";
   mode="manual";
+  if(resetRange) drawChart();
   camera.x=dragging.cx-(x-dragging.x)/camera.z;
   camera.y=dragging.cy+(y-dragging.y)/camera.z;
   drawMap();
@@ -385,7 +447,8 @@ $("map").onpointercancel=()=>{dragging=null;};
 function chartPick(e){
   const [x]=coords(e);
   if(mode==="manual") mode="fit";
-  select(Math.max(0,Math.min(N-1,(x-chartArea.x0)/chartArea.width*(N-1))));
+  const {a,b,x0,width}=chartArea;
+  select(Math.max(a,Math.min(b,a+(x-x0)/width*(b-a))));
 }
 $("chart").onpointerdown=e=>{$("chart").setPointerCapture(e.pointerId);chartPick(e);};
 $("chart").onpointermove=e=>{if($("chart").hasPointerCapture(e.pointerId)) chartPick(e);};
@@ -393,9 +456,20 @@ $("seek").oninput=e=>{if(mode==="manual") mode="fit";select(+e.target.value);};
 for(const id of ["showTarget","showDriven","showHuman","showBase"]) $(id).onchange=drawMap;
 $("plus").onclick=()=>zoom(1.5);
 $("minus").onclick=()=>zoom(1/1.5);
-$("fit").onclick=()=>{mode="fit";drawMap();};
+$("fit").onclick=()=>{mode="fit";drawMap();drawChart();};
 $("focus").onclick=()=>{mode="focus";select(turns[turn].slow_m);};
+function changeTurn(d){
+  mode="focus";
+  select(turns[(turn+d+turns.length)%turns.length].slow_m);
+}
+$("prev").onclick=()=>changeTurn(-1);
+$("next").onclick=()=>changeTurn(1);
 document.addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey) return;
+  if(e.key==="[" || e.key==="]"){
+    e.preventDefault();
+    changeTurn(e.key==="["?-1:1);
+  }
   if(e.key==="ArrowLeft" || e.key==="ArrowRight"){
     e.preventDefault();
     select(station+(e.key==="ArrowLeft"?-1:1)*(e.shiftKey?10:1));
