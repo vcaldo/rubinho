@@ -104,3 +104,37 @@ Run after the matching envelope command. The new JSON points to the exact origin
 ```powershell
 python -B -m racing_line.envelope --work experiments/response/primary --series response-2 --exceptions
 ```
+
+## How much could simply shortening the line save?
+
+A separate [distance calculation](budget.py) uses the same 365 ordered gates. The first is at 30.88 m and the last at 4,285.69 m. It allows corners with arbitrary heading changes, a free start and finish anywhere on the two end segments, and no driving time for the rest of the lap. It only requires the planar location of each crossing. This approximation gives an optimistic lower bound on distance. It cannot supply a usable racing line.
+
+For a short trial polygon, repeatedly update one crossing on each gate. With both neighboring crossings fixed, minimize the sum of distances to them. If both lie on the same side of the gate's line, reflect one across that line. The straight segment between the resulting points intersects the line at the minimizing point. In coordinates along the gate, weight each neighbor by the other neighbor's perpendicular distance to the line and divide by the sum of the two perpendicular distances. Use the midpoint when both lie on the line. For an end gate simply project the only neighbor. For interior gates take 1.9 times the change toward the minimizing coordinate to accelerate convergence. Clip the result to the segment. This gives a feasible upper estimate on the relaxed geometric problem.
+
+There is a lower estimate even when those iterations have not converged. Let Pᵢ be an arbitrary admissible crossing, Gᵢ the gate center, uᵢ the corresponding trial chord's unit direction, and set u to zero before the first gate and beyond the last gate. Every possible polygon satisfies
+
+```text
+length ≥ Σ uᵢ · (Pᵢ₊₁ − Pᵢ)
+       = Σ (uᵢ₋₁ − uᵢ) · Pᵢ
+       ≥ Σ [(uᵢ₋₁ − uᵢ) · Gᵢ − extentᵢ(uᵢ₋₁ − uᵢ)] = D.
+```
+
+The last step minimizes the linear functional on each complete gate. Unlike independently picking the best endpoints for each chord, it requires the incoming and outgoing endpoints at a shared gate to agree. `budget.shortest` checks the gap between the two estimates every ten sweeps, stopping at 0.00001 m or 1,000 sweeps. This is numerical convergence on the calibrated geometry. The true paint and hub positions have a much larger uncertainty.
+
+Use D to bound the time budget for slower sections. Suppose the magnitude of the mean XY velocity between **consecutive** crossings is at most V. Add up the elapsed time b of windows below v, where v is less than V. For a lap no longer than T, even allowing instant acceleration and braking,
+
+```text
+D ≤ b v + (T − b) V
+b ≤ (V T − D) / (V − v).
+```
+
+These windows are shorter than the ones used for the turning bound. Their average speeds use the XY distance between successive interpolated gate crossings divided by the time between crossings. They differ from instantaneous speedometer readings. This calculation needs no acceleration assumption.
+
+For example, the [v2 speed budget](../experiments/response/primary/speed-budget.json) has a target of 89.379550 s and D = 4,044.861 m for gates extended by 2 m. The required mean speed is at least 162.918 km/h. At V = 52 m/s, the sum of windows below 120 km/h could take at most 32.297 s. The three eligible candidate laps spent 69.476, 69.545 and 69.540 s in those windows. The maximum measured adjacent-window speed among all six validation laps was 50.163 m/s. Even with the extension increased to 5.5 m per side, the minimum geometric length is about 3,970.272 m and the allowance below 120 km/h only grows to 36.293 s. This identifies the scale of the missing corner speed. Faster unseen trajectories could have a different distribution.
+
+Regenerate both calculations for a completed primary study using its `campaign-state.json` selection. The output retains the lateral coordinates, both distance estimates, assumed speed cap, time allowances and every eligible validation start's measured values. The test suite checks the lower inequality against simple exact geometries.
+
+```powershell
+python -B -m racing_line.budget --work experiments/response/primary
+python -B -m unittest discover -s tests -p test_budget.py -v
+```
