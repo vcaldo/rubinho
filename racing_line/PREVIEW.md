@@ -119,3 +119,24 @@ python -B -m racing_line.springs --freeze
 python -B -m racing_line.springs
 python -B -m racing_line.springs --extra experiments/primary-blend
 ```
+
+## What BeamNG measured
+
+All six eligible screens were faster than the earlier full-lap screens used to generate them. Every measured-speed estimate had zero chords exceeding the length threshold. The small wheel and paint corrections also changed the polygons. These comparisons cannot isolate the effect of internal subdivision alone.
+
+| Screen | Earlier line | Earlier time (s) | New time (s) | Saved (s) | Minimum observed support (m) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| preview-exit | exit-pace | 127.300 | 126.735 | 0.565 | 0.4876 |
+| preview-high | higher-power | 127.601 | 127.033 | 0.568 | 0.4215 |
+| preview-inset | direct-regular | 127.535 | 126.700 | 0.835 | 0.3088 |
+| preview-inset-high | direct-power | 127.334 | 126.568 | 0.766 | 0.3045 |
+| preview-inset-low | direct-low | 127.568 | 126.734 | 0.834 | 0.2978 |
+| preview-dense | direct-power | 127.334 | 127.001 | 0.333 | 0.3218 |
+
+The 322-knot `preview-inset-high` beat the 415-knot version on the same parent by 0.433 s. Relative to `direct-power`, the faster proposal gained about 0.355 s through the first three groups and 0.220 s in T10. It gave up 0.027 s in the double right. The [next study](BLEND.md) tests whether the best of these groups can work together.
+
+The [prospective forecast check](../experiments/primary-preview/spring-errors.json) lowered mean absolute timing error on the six new submissions from 0.572 s to 0.503 s. Both models were optimistic on every start. The relaxed model preferred `preview-inset-low` to `preview-inset-high` by less than 0.003 s. The measured result reversed their order by 0.166 s. This illustrates why the [local search](POLISH.md) checks two predictors and why the live measurement determines the finalist.
+
+In [fresh alternating validation](../experiments/primary-preview/sectors-preview-1.md), the seam clocks were 137.568, 137.506 and 137.470 s. The new line took 126.635, 126.600 and 126.601 s. All six rolling laps qualified, with no damage. The median fell from 137.506 to 126.601 s, saving 10.905 s (7.931%). The required clock was 89.3789 s. The candidate's worst observed support was 0.3033 m.
+
+All 13 groups were faster. The double right gained 1.540 s even though the median time on the brakes in that group increased by 0.13 s. The group's median minimum speed rose from 91.5 to 106.4 km/h. Over the whole lap, median brake time at 10% or more fell from 22.47 to 20.37 s, throttle at 90% or more rose from 73.67 to 75.77 s and neutral time fell from 2.60 to 1.60 s. Peak speed remained near 180.4 km/h. See the [interactive map](../experiments/primary-preview/drive.html) and [braking sheet](../experiments/primary-preview/braking.html).
