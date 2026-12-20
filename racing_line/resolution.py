@@ -5,7 +5,7 @@ import statistics
 from pathlib import Path
 
 from dashboard.catalog import MAX_GAP
-from . import bench, confirmation, evidence, profile
+from . import bench, evidence, explore, profile
 
 ROUNDING = .0005  # s either side of the stored millisecond lap time
 
@@ -73,7 +73,7 @@ def report(root):
         if row["confirmed"] != "True":
             continue
         folder = Path(row["attempts_csv"]).parent
-        if folder.as_posix() not in (*confirmation.STUDIES, confirmation.NAME):
+        if not explore.allowed_folder(root, folder):
             raise ValueError("Unexpected primary folder")
         result = check(root / folder, row["stage"], row["line"])
         if any(result[key] != float(row[key]) for key in ("base_s", "candidate_s", "gain_pct")):

@@ -13,12 +13,16 @@ HARD_PROBE = 0.48  # m beyond paint to classify a point within that strip
 LOWEST = 0.045  # m of predicted supporting tyre overlap, a search filter
 LONG_CHORD = 24.0  # m, below the estimated high-speed half-second subdivision distance
 MESH = "interlagos-variable-grid-1"
+REACH = "interlagos-kerb-compensation-1"
+EXTENDED_KERB = 2.15  # m maximum aim over continuous kerbing with expected support
+REACH_FLOOR = 0.12  # m minimum translated measured overlap for long kerb reaches
+PROBE_STEP = 0.10  # m spacing for internal kerb checks beyond the original allowance
 
 
 class Target:
     """Only for verifying proposed chords. Never use this adapter for measured contact."""
 
-    def __init__(self, track):
+    def __init__(self, track, *, compensate=False):
         self.track = track
         self.length = track.length
         self.locate = track.locate
@@ -26,6 +30,7 @@ class Target:
         self.segments = track.segments
         self.terrain = geo.Terrain(track)
         self.minimum = math.inf
+        self.compensate = compensate
 
     def clearance(self, x, y, i):
         d = self.track.clearance(x, y, i)
@@ -47,6 +52,15 @@ class Target:
         if cover & {"grass", "gravel"}:
             return d
         if "kerb" in cover:
+            if self.compensate and d < -LIMIT:
+                # The closest edge can hide a narrow gap between the stripe and a distant kerb.
+                length = -d-HARD_PROBE
+                count = max(1, math.ceil(length/PROBE_STEP))
+                for j in range(1, count+1):
+                    section = self.terrain.at(p-(j*length/count)*n/abs(n))
+                    if "kerb" not in section or section & {"grass", "gravel"}:
+                        return d+LIMIT
+                return d+EXTENDED_KERB
             return d + LIMIT
         if "paving" in cover:
             return d + PAVING
@@ -61,7 +75,12 @@ def check(line, original, course):
     if (request.get("version") != VERSION or not math.isfinite(request["overlap_m"])
             or request["overlap_m"] < LOWEST):
         raise ValueError("Check proposal version and predicted supporting tyre margin")
-    target = Target(course)
+    if "reach" in request:
+        if request["reach"] != REACH or request["overlap_m"] < REACH_FLOOR:
+            raise ValueError("Check extended kerb reach and translated support")
+        target = Target(course, compensate=True)
+    else:
+        target = Target(course)
     if "mesh" in request:
         if request["mesh"] != MESH:
             raise ValueError("Check variable spacing version")
@@ -72,10 +91,12 @@ def check(line, original, course):
     return round(target.minimum, 3)
 
 
-def line_data(source, original, points, course, recipe, overlap, where, *, mesh=False):
+def line_data(source, original, points, course, recipe, overlap, where, *, mesh=False, compensate=False):
     request = dict(version=VERSION, overlap_m=overlap, limiting_at_m=where)
     if mesh:
         request["mesh"] = MESH
+    if compensate:
+        request["reach"] = REACH
     result = dict(schema=generate.SCHEMA, level=bench.LEVEL, source_file=source.name,
                   source_sha256=bench.digest(source.read_bytes()), recipe=asdict(recipe),
                   info={k: original["info"][k] for k in ("distance_m", "time_s")}, path=points, kerb_target=request)

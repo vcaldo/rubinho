@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import ai_lap
-from . import archive, bench, campaign, confirmation, control, evidence, followup, generate, kerb, study
+from . import archive, bench, campaign, confirmation, control, evidence, followup, generate, kerb, optimize, study
 
 NAME = "primary-explore"
 SERIES = "explore"
@@ -61,6 +61,7 @@ def waves(manifest, tag=SERIES, names=()):
     if bench.read(frozen) != policy(manifest):
         raise ValueError("Adaptive policy changed")
     visited = set()
+    fingerprint_by_key = {}
     order = []
     digests = []
     records = evidence.records(work) if (work / "protocol.json").exists() else []
@@ -78,6 +79,7 @@ def waves(manifest, tag=SERIES, names=()):
             if fingerprint(work, key, source, course) != item:
                 raise ValueError(f"Geometry changed for {key}")
             visited.add(item["script_sha256"])
+            fingerprint_by_key[key] = item["script_sha256"]
             order.append(key)
         digests.append(bench.digest(p.read_bytes()))
     if names:
@@ -98,10 +100,52 @@ def waves(manifest, tag=SERIES, names=()):
     if not order:
         raise ValueError("First prepare and freeze at least one candidate")
     for row in searches:
-        if (row["line"] not in order or row["script_sha256"] !=
-                fingerprint(work, row["line"], source, course)["script_sha256"]):
+        if row["script_sha256"] != fingerprint_by_key.get(row["line"]):
             raise ValueError("Measured script differs from plan")
     return entry, course, order
+
+
+def seal_for(work, order):
+    return dict(order=order, waves=[bench.digest(p.read_bytes()) for p in sorted((work / "waves").glob("*.json"))])
+
+
+def verify_extension(manifest, tag):
+    """Audit the immutable waves, seal and first complete comparison without contacting the game."""
+    entry, _, order = waves(manifest, tag)
+    work = Path(entry["work"])
+    if bench.read(work / "sealed.json") != seal_for(work, order):
+        raise ValueError("Adaptive search seal does not match the ordered waves")
+    rows = evidence.records(work)
+    control.verify(work, Path(entry["input"]), rows)
+    if evidence.reference(rows) != bench.read(Path(entry["parent_work"]) / "reference.json"):
+        raise ValueError("Primary screening reference changed")
+    study.check_order(rows, order, tag)
+    ranked = [r["line"] for r in optimize.rank(rows)]
+    if bench.read(work / "finalists.json") != ranked or [r["line"] for r in rows if r["stage"]=="search"] != order:
+        raise ValueError("Inconsistent adaptive screen history or ranking")
+    state = bench.read(work / "campaign-state.json")
+    for i, line in enumerate(ranked, 1):
+        stage = f"validation-{tag}-{i}"
+        result = evidence.validation(rows, line, stage)
+        if result["confirmed"]:
+            if (state["phase"] != "complete" or state["best"] != result
+                    or bench.read(work / "best-line.json") != bench.read(work / "lines" / (line+".json"))):
+                raise ValueError("Selected script or alternating clocks changed")
+            return work
+        if sum(r["stage"] == stage for r in rows) != campaign.MAX_VALIDATION:
+            raise ValueError("Finish the primary extension before including it")
+    if state["phase"] != "blocked":
+        raise ValueError("Incomplete adaptive study")
+    return work
+
+
+def allowed_folder(root, folder):
+    """Check CSV paths before opening measured reports or adding them to a bundle."""
+    name = folder.as_posix()
+    if name in (*confirmation.STUDIES, confirmation.NAME):
+        return True
+    return (re.fullmatch(r"primary-[a-z][a-z0-9-]*", name) is not None
+            and (root / name / "sealed.json").is_file() and (root / name / "policy.json").is_file())
 
 
 def run(manifest, port, tag=SERIES, finish=False):
@@ -110,8 +154,7 @@ def run(manifest, port, tag=SERIES, finish=False):
     ctx = SimpleNamespace(work=work, lap=Path(entry["input"]), port=port)
     seal = work / "sealed.json"
     if finish or seal.exists():
-        campaign.freeze(seal, dict(order=order, waves=[bench.digest(p.read_bytes())
-                              for p in sorted((work / "waves").glob("*.json"))]))
+        campaign.freeze(seal, seal_for(work, order))
         return study.drive(entry, course, port, manifest, order, tag)
     ctx.expected_protocol = campaign.fixed_protocol(campaign.preflight(ctx, ctx.lap, manifest.parent))
     followup.initial_evidence(entry, ctx.expected_protocol)

@@ -6,13 +6,14 @@ from html import escape
 from pathlib import Path
 from string import Template
 
-from . import bench, confirmation, evidence
+from . import bench, confirmation, evidence, explore
 
 TEMPLATE = Path(__file__).with_suffix(".html")
 PALETTE = ("#4b7879", "#48988b", "#47ba9c", "#50deb0", "#86ffd1")  # increasing time saved
 STUDIES = {"v1": "Geometry", "v2": "Controller response", "primary-dev": "Spacing",
            "primary-preview": "Approach", "primary-blend": "Combinations",
-           "primary-polish": "Local refinements", confirmation.NAME: "Confirmation"}
+           "primary-polish": "Local refinements", confirmation.NAME: "Confirmation",
+           explore.NAME: "Adaptive geometry"}
 
 
 def records(file):
@@ -68,7 +69,7 @@ def diagram(guide, sectors, folder):
 
 def wheels(root, study):
     folder = Path(study["attempts_csv"]).parent
-    if folder.as_posix() not in (*confirmation.STUDIES, confirmation.NAME):
+    if not explore.allowed_folder(root, folder):
         raise ValueError("Unknown primary study")
     file = root / folder / "tyres.csv"
     rows = [r for r in records(file) if r["line"] == study["line"]]
@@ -86,7 +87,7 @@ def comparison(root, studies, chosen):
     for study in studies:
         if study["confirmed"] != "True":
             continue
-        name = escape(STUDIES[study["study"]])
+        name = escape(STUDIES.get(study["study"], study["study"].removeprefix("primary-").replace("-", " ").title()))
         line = escape(study["line"])
         folder, whole, frames, exposure = wheels(root, study)
         if study == chosen:
@@ -144,7 +145,7 @@ def render(root):
     studies = records(root / "primary-studies.csv")
     chosen = next(r for r in studies if (r["study"], r["stage"]) == (primary["study"], primary["series"]))
     folder = Path(chosen["attempts_csv"]).parent
-    if folder.as_posix() not in (*confirmation.STUDIES, confirmation.NAME):
+    if not explore.allowed_folder(root, folder):
         raise ValueError("Unexpected primary folder")
     work = root / folder
     suffix = chosen["stage"].removeprefix("validation-")
@@ -174,11 +175,17 @@ def render(root):
     final = primary["study"] == confirmation.NAME
     procedure = ('The fixed winner returned for new starts after selection. Only that confirmation sets the headline. '
                  if final else 'The highlighted row has the lowest candidate median so far. ')
+    title = "Independent confirmation" if final else "Candidate selection"
+    if (any(r["study"] == confirmation.NAME for r in studies)
+            and studies[-1]["study"] != confirmation.NAME):
+        title = "Primary validation"
+        procedure = ('The first six comparisons selected a line for independent confirmation. The highlighted row '
+                     'has the lowest candidate median across that confirmation and the subsequent validation series. ')
     procedure += 'Each series alternated fresh starts, seam first. The comparison excludes all initial references and screens.'
     clocks = 'Eligible clocks in seconds · Seam ' + ' / '.join(f"{n:.3f}" for n in result["base_clean_s"])
     clocks += ' · Candidate ' + ' / '.join(f"{n:.3f}" for n in result["candidate_clean_s"])
     html = Template(TEMPLATE.read_text(encoding="utf-8")).substitute(
-        series="Independent confirmation" if final else "Candidate selection", folder=name, suffix=suffix,
+        series=title, folder=name, suffix=suffix,
         line=escape(result["line"]), base=clock(result["base_s"]), candidate=clock(result["candidate_s"]),
         saved=f"{saved:.3f}", sign="gain" if percent > 0 else "loss", gain=f"{percent:.3f}", goal=goal,
         map=drawing, sections=sections, studies=trials, contacts=contacts, drivers=drivers, external=summary,

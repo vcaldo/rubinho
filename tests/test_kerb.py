@@ -56,6 +56,18 @@ class KerbTests(unittest.TestCase):
         self.map.sections[2] = (-5, 0, 5, 0, False)
         self.assertLess(self.proposal.clearance(5.18, 0, 0), 0)
 
+    def test_long_reach_demands_contiguous_kerbing(self):
+        self.proposal.compensate = True
+        self.surface.at.return_value = {"kerb"}
+        self.assertAlmostEqual(self.proposal.clearance(6.65, 0, 0), 0.50)
+        self.assertLess(self.proposal.clearance(7.21, 0, 0), 0)
+        self.surface.at.side_effect = lambda z: {"kerb"} if abs(z.real)>6.1 else {"grass"}
+        self.assertLess(self.proposal.clearance(6.65, 0, 0), 0)
+        self.assertLess(self.proposal.clearance(-6.65, 0, 0), 0)
+        request = dict(version=kerb.VERSION, reach=kerb.REACH, overlap_m=0.113)
+        with self.assertRaisesRegex(ValueError, "support"):
+            kerb.check({"kerb_target": request}, {}, self.map)
+
     def test_measured_wheel_classification_remains_fixed(self):
         self.surface.at.return_value = {"kerb"}
         x = 5.85

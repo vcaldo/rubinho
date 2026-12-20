@@ -7,14 +7,12 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from . import bench, confirmation, evidence, ledger, overview
+from . import bench, confirmation, evidence, explore, ledger, overview
 
 ROOT = Path("experiments")
 MANIFEST = ROOT / "samples.json"
-WINNER = ROOT / confirmation.NAME
-DRIVING = ("drive.html", "braking.html", "corners.csv", "braking.csv", "best-line.json",
-           "tyres.csv", "sectors-confirm-1.csv", "sectors-confirm-1.md", "validation/confirm-1.json")
-JOURNALS = ("lines", "runs", "offline", "diagnostics", "validation", "response")
+DRIVING = ("drive.html", "braking.html", "corners.csv", "braking.csv", "best-line.json", "tyres.csv")
+JOURNALS = ("lines", "runs", "offline", "diagnostics", "validation", "response", "waves")
 COMPARISON = ("comparison.csv", "comparison.json", "comparison.md", "excursions.csv")
 INDEX = {
     ROOT: (*COMPARISON, "game-conditions.json", "input-audit.json", "integrity.json", "optimizer-plan.json", "overview.html",
@@ -33,7 +31,8 @@ REPORTS = {
     "development-plan.json", "preview-plan.json", "prior.json", "spring-prior.json", "spring-errors.json",
     "blend-plan.json", "density-direct-power.json", "density-exit-pace.json", "phase-diagnostic.json",
     "pilot.json", "polish-plan.json", "selection.json", "sparse-preview-inset-high.json", "rules.json",
-    "choice.json",
+    "choice.json", "ideal-pilot.json", "rollout-fit.json", "rollout-check.json", "rollout-predictions.json",
+    "sealed.json", "policy.json",
 }
 CHECKS = "SHA256SUMS.txt"
 
@@ -70,20 +69,47 @@ def verify_files(items):
         seen.add(key.lower())
 
 
-def reference():
+def extensions():
+    studies = [s["study"] for s in bench.read(ROOT / "integrity.json")["studies"]]
+    if studies.count(confirmation.NAME) != 1:
+        raise ValueError("Include the original confirmation before exporting the campaign")
+    extra = studies[studies.index(confirmation.NAME)+1:]
+    if len(set(extra)) != len(extra) or any(
+            name in confirmation.STUDIES or not name.startswith("primary-")
+            or not explore.allowed_folder(ROOT, Path(name)) for name in extra):
+        raise ValueError("Unexpected post-confirmation evidence folder")
+    return extra
+
+
+def winner():
     with (ROOT / "validated.csv").open(newline="", encoding="utf-8") as file:
         primary = next(row for row in csv.DictReader(file) if row["group"] == "primary")
     chosen, earlier = confirmation.prepare(MANIFEST)
-    series = confirmation.check(evidence.records(WINNER), chosen, earlier)
-    if (not series["confirmed"] or primary["study"] != confirmation.NAME
-            or primary["candidate"] != chosen["line"]
-            or chosen["file_sha256"] != bench.digest((WINNER / "best-line.json").read_bytes())
+    fixed = ROOT / confirmation.NAME
+    result = confirmation.check(evidence.records(fixed), chosen, earlier)
+    if result["confirmed"] and chosen["file_sha256"] != bench.digest((fixed / "best-line.json").read_bytes()):
+        raise ValueError("Original confirmation geometry changed")
+    entries = [(fixed, result)]
+    for name in extensions():
+        work = explore.verify_extension(MANIFEST, name.removeprefix("primary-"))
+        entries.extend((work, c) for c in ledger.check_comparisons(evidence.records(work)))
+    folder, series = min((pair for pair in entries if pair[1]["confirmed"]), key=lambda pair: pair[1]["candidate_s"])
+    if (primary["study"] != folder.name or primary["candidate"] != series["line"]
+            or primary["series"] != series["stage"]
+            or primary["geometry_sha256"] != bench.digest((folder / "best-line.json").read_bytes())
             or (series["base_s"], series["candidate_s"]) != (float(primary["base_s"]), float(primary["candidate_s"]))):
         raise ValueError("Create the confirmed result index first")
+    return folder, series
+
+
+def reference(selected=None):
+    folder, facts = selected or winner()
+    suffix = facts["stage"].removeprefix("validation-")
     page, alternative = overview.render(ROOT)
     if page.encode("utf-8") != (ROOT / "overview.html").read_bytes():
         raise ValueError("Rebuild the overview from the confirmed series")
-    files = {f"{confirmation.NAME}/{p}": WINNER / p for p in DRIVING}
+    driving = (*DRIVING, f"sectors-{suffix}.csv", f"sectors-{suffix}.md", f"validation/{suffix}.json")
+    files = {f"{folder.name}/{p}": folder / p for p in driving}
     for item in ("overview.html", "validated.csv", "primary-studies.csv", "reference-limits.csv",
                  "reference-map.html", "timing-resolution.csv", "unique-starts.csv", "excursions.csv"):
         files[item] = ROOT / item
@@ -103,7 +129,7 @@ def study_files(manifest=MANIFEST):
         "README.md", "LAUNCH.md", "AGENTS.md", "TODO.md", primary["input"]
     ]).decode("utf-8").split("\0")
     files = {Path(p) for p in published if p}
-    if any(p.suffix not in {".json", ".py", ".lua", ".md", ".html", ".js", ".css", ".cjs"} for p in files):
+    if any(p.suffix not in {".json", ".py", ".lua", ".md", ".html", ".js", ".css", ".cjs", ".rs"} for p in files):
         raise ValueError("Check unexpected project files before bundling")
     files.update(Path(p) for p in (primary["input"], manifest))
     survey = bench.read(ROOT / "board-survey" / "inputs.json")
@@ -122,7 +148,7 @@ def study_files(manifest=MANIFEST):
     expected = {r["id"]: r["archive_sha256"] for r in ledger_rows}
     if len(expected) != len(ledger_rows):
         raise ValueError("Duplicate start ID in the ledger")
-    folders = [ROOT / study for study in (*confirmation.STUDIES, confirmation.NAME)]
+    folders = [ROOT / study for study in (*confirmation.STUDIES, confirmation.NAME, *extensions())]
     for row in cohort["samples"]:
         if row["eligible"] and row["group"] == "external":
             folders.extend((Path(row["work"]), ROOT / "response" / row["id"]))
@@ -132,6 +158,7 @@ def study_files(manifest=MANIFEST):
         for series in (folder / "validation").glob("*.json"):
             reports.update(f"sectors-{series.stem}.{suffix}" for suffix in ("json", "csv", "md"))
         files.update(folder / name for name in reports if (folder / name).is_file())
+        files.update(folder.glob("sector-screen-[0-9][0-9][0-9].csv"))
         for part in JOURNALS:
             files.update(p for p in (folder / part).glob("*.json") if p.is_file())
         if not (folder / "protocol.json").exists():
@@ -187,8 +214,9 @@ def bundle(output, full=False):
     audit = bench.read(ROOT / "integrity.json")
     if not audit["recomputed_from_zips"] or audit["inputs"] != ledger.verify_inputs(MANIFEST):
         raise ValueError("Run racing_line.results --confirmation --audit first")
-    files = reference()
-    facts = bench.read(WINNER / "campaign-state.json")["best"]
+    chosen, facts = winner()
+    files = reference((chosen, facts))
+    flags = "".join(f' --extension {name.removeprefix("primary-")}' for name in extensions())
     intro = (f"Gheo Interlagos GP | Sunburst Rally Asphalt (M)\n\n"
              f"Selected geometry   {facts['line']}\n"
              f"Seam median         {facts['base_s']:.3f} s\n"
@@ -197,7 +225,7 @@ def bundle(output, full=False):
              f"{evidence.TARGET_LABEL} cutoff          {facts['threshold_s']:.6f} s\n\n")
     write(output / "Interlagos-reference.zip", files, intro + (
         "Extract first. Open overview.html in a browser and select a turn. Play follows one\n"
-        "measured rolling lap. The primary-confirm folder contains the selected line,\n"
+        f"measured rolling lap. The {chosen.name} folder contains the selected line,\n"
         "driving map and printable braking sheet. Any alternate line has its own folder.\n"
         "The comparison uses fresh alternating starts. The geometry contains no speeds.\n"
         "The CSV paths refer to the full study workspace.\n\n"
@@ -211,7 +239,7 @@ def bundle(output, full=False):
             "Extract to an unused directory. Start with experiments/overview.html,\n"
             "experiments/validated.md and racing_line/REPRODUCE.md.\n\n"
             "Offline verification from the extracted directory with Python 3.12\n\n"
-            "python -B -m racing_line.results --manifest experiments/samples.json --confirmation --audit\n"
+            f"python -B -m racing_line.results --manifest experiments/samples.json --confirmation{flags} --audit\n"
             "python -B -m unittest discover -s tests -v\n"))
 
 

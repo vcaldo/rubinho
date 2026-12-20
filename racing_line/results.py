@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import ai_lap
-from . import archive, bench, campaign, confirmation, control, evidence, followup, kerb, ledger, profile
+from . import archive, bench, campaign, confirmation, control, evidence, explore, followup, kerb, ledger, profile
 
 FIELDS = (
     "id", "group", "driver", "vehicle", "configuration", "outcome", "study", "series", "candidate", "base_s",
@@ -77,16 +77,26 @@ def totals(folder):
     return result
 
 
+def after_confirmation(rows):
+    """Keep the original holdout separate from later, independently validated searches."""
+    fixed = [i for i, row in enumerate(rows) if row["study"] == confirmation.NAME]
+    if len(fixed) != 1:
+        raise ValueError("Expected one fixed primary confirmation")
+    eligible = rows[fixed[0]:]
+    if any(not x["study"].startswith("primary-") for x in eligible):
+        raise ValueError("Unexpected alternative after confirmation")
+    return best(eligible)
+
+
 def selection(entry, alternatives, counts, final=False):
     rows = []
     for study, folder in alternatives:
         item = campaign.report_row(dict(entry, work=folder.as_posix()))
         rows.append(dict(item, study=study, folder=folder))
     if final:
-        if entry["group"] != "primary" or rows[-1]["study"] != confirmation.NAME:
+        if entry["group"] != "primary":
             raise ValueError("The fixed confirmation only applies to the primary recording")
-        # A slower repeat must not be silently replaced by the selection measurement.
-        selected = rows[-1]
+        selected = after_confirmation(rows)
     else:
         selected = best(rows)
     result = {k: selected[k] for k in FIELDS if k in selected}
@@ -180,6 +190,15 @@ def render(folder, rows, repeat, series=()):
             "We picked the lowest validated candidate median across six primary studies, then repeated the "
             "comparison without reselection. None of the selection clocks enter this row. The individual "
             "comparisons below show both steps. External sources retain their original reference outcomes.")
+        if series[-1]["study"] != confirmation.NAME:
+            explanation = (
+                "The first six primary studies selected the [original fixed geometry](primary-confirm/choice.json). "
+                "Its independent confirmation remains visible below. We then continued the primary search for "
+                f"the revised {evidence.TARGET_LABEL} goal. The headline selects the fastest candidate median "
+                "among that confirmation and the new validations. It always keeps the baseline from the same "
+                "alternating series. Comparing several series can favor a lucky measurement. Initial screening "
+                "clocks and the first six selection results are excluded from this choice. External samples and "
+                "their reference outcomes are unchanged.")
     else:
         explanation = (
             "This index answers which measured geometry to drive. It chooses the lowest eligible candidate "
@@ -261,11 +280,13 @@ def render(folder, rows, repeat, series=()):
     return "\n".join(text) + "\n"
 
 
-def index(manifest, extra, audit=False, final=False):
+def index(manifest, extra, audit=False, final=False, extensions=()):
     folder = manifest.parent
     work = folder / confirmation.NAME
     if any(p.resolve() == work.resolve() for p in extra):
         raise ValueError("Use --confirmation to include the final primary comparison")
+    if extensions and (not final or len(set(extensions)) != len(extensions)):
+        raise ValueError("Use --confirmation and one --extension per distinct later study")
     if final:
         if extra:
             raise ValueError("--confirmation already includes all six selection studies")
@@ -275,6 +296,7 @@ def index(manifest, extra, audit=False, final=False):
         if state["phase"] != ("complete" if checked["confirmed"] else "blocked"):
             raise ValueError("Finish the confirmation series before indexing it")
         extra = [folder / name for name in confirmation.STUDIES[2:]] + [work]
+        extra.extend(explore.verify_extension(manifest, tag) for tag in extensions)
     ledger.report(manifest, audit, extra)
     counts = totals(folder)
     entries = bench.read(manifest)["samples"]
@@ -304,10 +326,12 @@ if __name__ == "__main__":
     parser.add_argument("--audit", action="store_true", help="recompute all indexed starts from packed evidence")
     parser.add_argument("--confirmation", action="store_true",
                         help="include all primary studies and report the fresh fixed-line confirmation")
+    parser.add_argument("--extension", action="append", default=[],
+                        help="include a completed post-confirmation search by tag, in study order")
     parser.add_argument("--report-unavailable", action="store_true",
                         help="report blocked repeats when the original reference budget is exhausted")
     opts = parser.parse_args()
     if opts.report_unavailable:
         report_unavailable(opts.manifest)
-    for qualified in index(opts.manifest, opts.extra_primary, opts.audit, opts.confirmation):
+    for qualified in index(opts.manifest, opts.extra_primary, opts.audit, opts.confirmation, opts.extension):
         print(f"{qualified['id']} {qualified['outcome']} {qualified.get('geometry', '')}")
