@@ -12,6 +12,7 @@ Run the PowerShell commands from the repository root. Read the [technical method
 | Component | Version or input |
 | --- | --- |
 | Python | CPython 3.12.10 on Windows, standard library only |
+| Additional offline simulations | Rust 1.100.1, x86_64-pc-windows-msvc, only for the [controller models](ROLLOUT.md) and later optimizers that use them. The compiler builds temporary executables with the standard library. |
 | Simulator | BeamNG.drive Steam 0.41.0.0.332972, single player, normal speed, static time of day |
 | Level | Gheo Interlagos at %LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods\Gheo_Interlagos.zip |
 | Track revision | Four ZIP entry CRCs in the [calibration builder](../dashboard/build_map.py). The live workflow checks the installed ZIP against the [numeric calibration](../dashboard/interlagos.json). |
@@ -152,10 +153,17 @@ simulator. Complete the reserved slot using the v5 screens before starting v6.
 | [v5 block combinations](BLEND.md) | Four measured sections drawn only from primary v2–v4 screens | `experiments/primary-blend` |
 | [v6 local refinement](POLISH.md) | Lateral and longitudinal moves on v4 and v5 screens | `experiments/primary-polish` |
 | [Independent confirmation](CONFIRMATION.md) | Identical file from the lowest validated median across v1–v6 | `experiments/primary-confirm` |
+| [Adaptive primary search](ADAPTIVE.md) | Numbered waves, [simulation models](ROLLOUT.md) and [mesh changes](MESH.md) using only primary search feedback | `experiments/primary-explore` |
 
 Use the original manifest and a different work folder per study. All later primary studies reuse
 the initial three reference IDs only for screening. Each comparison has separate alternating
 starts. See [the feasibility estimate](ENVELOPE.md) for the assumptions behind the time bound.
+
+After the initial confirmation, generate each new wave and run it as in [ADAPTIVE.md](ADAPTIVE.md).
+Use `python -B -m racing_line.explore check` to verify the current history. Resume planned
+screens with `python -B -u -m racing_line.explore run`. Once all waves have been planned,
+use `python -B -u -m racing_line.explore run --finish` to seal the order and complete
+the independent alternating starts. The seal is permanent for that tag.
 
 After v1 and v2 have stopped, the optional `--report-unavailable` step in [RESPONSE.md](RESPONSE.md)
 records why a repeat could not start for a source lacking a reference. To regenerate the original
@@ -165,12 +173,15 @@ external table, the wheel maps and the final comparisons from local evidence, us
 python -B -m racing_line.campaign --manifest experiments/samples.json report
 python -B -m racing_line.excursions --manifest experiments/samples.json
 python -B -m racing_line.footprint --manifest experiments/samples.json
-python -B -m racing_line.tradeoffs --manifest experiments/samples.json
-python -B -m racing_line.results --manifest experiments/samples.json --confirmation --audit
+python -B -m racing_line.excursions --primary experiments/primary-explore
+python -B -m racing_line.tradeoffs --manifest experiments/samples.json --extension explore
+python -B -m racing_line.results --manifest experiments/samples.json --confirmation --extension explore --audit
 python -B -m racing_line.resolution
 python -B -m racing_line.overview
 ```
 
+For the state just after the fixed-line confirmation, omit the `--primary` excursions
+command and both `--extension explore` options. Keep later comparisons separate.
 Use `comparison.csv` for transfer of the v1 procedure. The [final index](../experiments/validated.md)
 and [CSV](../experiments/validated.csv) combine the fixed-line primary confirmation with the per-source
 external outcomes. The [series CSV](../experiments/primary-studies.csv) retains the separate
@@ -187,7 +198,7 @@ Run the offline checks above in the original checkout before making portable cop
 python -B -m racing_line.bundle --full
 ```
 
-- Open `experiments/exports/Interlagos-reference.zip` for the geometry, interactive map, braking sheet, validation clocks and comparison tables. Extract the files first and open `overview.html`. The selected line is in `primary-confirm`. The CSV paths refer to the full workspace. Omit `--full` to create only this archive.
+- Open `experiments/exports/Interlagos-reference.zip` for the geometry, interactive map, braking sheet, validation clocks and comparison tables. Extract the files first and open `overview.html`. See `START-HERE.txt` for the winning folder. The CSV paths refer to the full workspace. Omit `--full` to create only this archive.
 - Keep `experiments/exports/Interlagos-study.zip` private. It contains the original human recording, source code, numerical map, plans, saved candidate files, reports, per-start ZIPs and the public inventory. Only the sanitized public replay files are included for BeamLap. Each must match its expected path, replay ID, hash, course, direction and numeric eight-column sample format. The collector's original private exports remain outside both archives.
 
 `bundle.py` checks the selected geometry and medians, verifies archived attempts against the unique-start ledger and reopens each output ZIP to check every member. Each copy includes `START-HERE.txt` and `SHA256SUMS.txt`. A changed bundle requires a separate directory such as `--output experiments/exports-2`. To audit the study on another machine, extract it to an unused directory, open PowerShell there and repeat the offline report commands above. Python reads each original start directly from its ZIP. No game installation, MCP server or network connection is required to recheck the archived times and wheel evidence.

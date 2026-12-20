@@ -176,3 +176,24 @@ python -B -m racing_line.planning coupled-profile coupled-drive coupled-entry co
 python -B -m racing_line.explore plan coupled-entry coupled-launch coupled-turn
 python -B -u -m racing_line.explore run
 ```
+
+## What happened on the road
+
+The measured rolling clocks in waves 5–7 were all eligible. Soft contacts count individual wheel readings on grass. The minimum refers to the supporting tyre in the least favorable frame under the shared wheel rule. Neither value measures the distance from the requested path to the painted edge.
+
+| Wave | Line | Time (s) | Minimum (m) | Grass contacts |
+| ---: | --- | ---: | ---: | ---: |
+| 5 | coupled-entry | 126.567 | 0.0213 | 115 |
+| 5 | coupled-launch | 126.801 | 0.0593 | 118 |
+| 5 | coupled-turn | 126.546 | 0.0252 | 114 |
+| 6 | density-pace | 126.500 | 0.2438 | 44 |
+| 6 | density-early | 126.468 | 0.2662 | 38 |
+| 6 | density-fine | 127.335 | 0.1343 | 18 |
+| 7 | grip-entry | 126.301 | 0.1704 | 0 |
+| 7 | grip-inset | 126.457 | 0.2324 | 0 |
+| 7 | grip-flow | 126.268 | 0.1923 | 0 |
+| 7 | grip-entry-wide | 126.436 | 0.2439 | 0 |
+
+All three coupled designs came closest to losing support near the 2,550 m station. Samples on grass appeared on the approach to the Lake and the final climb. Relative to `coupled-entry`, `grip-entry` saved 0.266 s. The interval from 3,050 to 4,130 m accounted for 0.240 s of the gain. The wider correction saved 0.252 s in this interval but only 0.131 s overall. The two other corrections eliminated grass while adding 0.084 s to `shoulder-inset` and 0.032 s to `join-flow`. Despite the identical first 71 requested positions on `shoulder-inset` and `grip-inset`, their clocks from 30 to 1,130 m differed by 0.174 s. The incoming vehicle state, shift timing and variation across starts can hide or mimic a local effect.
+
+Run the coupled study before the density and traction steps above. Continue with the [variable mesh and kerb study](MESH.md). Every live step uses the same primary input and measurement code. The projected tyre overlap and the estimated speed serve only to select proposals.

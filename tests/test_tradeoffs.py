@@ -1,7 +1,9 @@
 """Section minima are a descriptive check on the primary search, never a confirmation."""
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from racing_line import tradeoffs
+from racing_line import confirmation, explore, tradeoffs
 
 
 def row(ident, *times):
@@ -9,6 +11,19 @@ def row(ident, *times):
 
 
 class TradeoffTests(unittest.TestCase):
+    def test_only_verified_extensions_are_added_to_the_six_study_library(self):
+        manifest = Path("example/samples.json")
+        study = manifest.parent / "primary-adaptive"
+        with patch.object(explore, "verify_extension", return_value=study) as verify, \
+                patch.object(tradeoffs, "collect", side_effect=LookupError) as collect:
+            with self.assertRaises(ValueError):
+                tradeoffs.report(manifest, ["adaptive", "adaptive"])
+            verify.assert_not_called()
+            with self.assertRaises(LookupError):
+                tradeoffs.report(manifest, ["adaptive"])
+            verify.assert_called_once_with(manifest, "adaptive")
+            collect.assert_called_once_with(manifest, (*confirmation.STUDIES, "primary-adaptive"))
+
     def test_partition_covers_whole_lap_without_a_short_tail(self):
         for name, gates in tradeoffs.partitions(4310).items():
             if name == "turns":

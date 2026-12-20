@@ -33,4 +33,22 @@ Run in the repository root with the initial primary campaign, all parent screens
 
 ```powershell
 python -B -u -m racing_line.mesh mesh-count mesh-both mesh-line mesh-turn mesh-flow
+python -B -u -m racing_line.mesh mesh-hard mesh-early mesh-sweep
+python -B -m racing_line.explore plan mesh-hard mesh-flow mesh-turn mesh-line mesh-early
+python -B -u -m racing_line.explore run
+```
+
+The short-chord alternative `mesh-line` had a larger predicted gain than `mesh-count` and `mesh-both` on their shared parent `join-safe`. It provides a control for the longer permitted chords. The four other proposals in wave 8 start from `grip-entry`, `join-flow`, `coupled-turn` and `grip-inset`, respectively in the order they appear in the command. The first `mesh-turn` offline attempt encountered a jump in the reference projection near 3,923 m. Freeze the 12 m neighborhood of such jumps before testing mutations. All other previously generated candidates remained identical after this check.
+
+## Compensating the tracking error over kerbs
+
+Near the long exit of the Senna S, the measured car can run more than a metre outside the requested arc. This leaves some of the inside kerb unused. [The reach study](apex.py) tries to turn the AI earlier with a rounded inward shift at four separated turns. The original measured wheel positions and the expected surface under each proposed chord constrain the size of the move.
+
+For each trial centre and half-width w in `WINDOWS`, take the displacement profile g(s) = (1 − ((s − centre)/w)²)³ inside the support and zero outside. For each frame on the limiting side, divide its supporting overlap minus the chosen floor and a 0.035 m discretization reserve by g(s). Take the smallest positive feasible amplitude, capped at 1.30 m, or zero when any constraint is already violated. Try 18%, 38%, 56%, 74%, 90% and 100% of this amplitude. For application, centre the smooth shift on the nearest requested knot and use the distance along the submitted path. Preserve the initial pose, elevation and direction.
+
+First score each turn separately in the three moving-window simulations. Keep up to five distinct moves per turn, merging centres less than 15 m apart if their amplitudes differ by less than 0.10 m. Combine the moves sequentially, retaining at most 16 proposals each time. The score uses 70% of the weighted mean and 30% of the worst change. Recheck all original wheel frames under the proposed shift and correct remaining deficits as in the approach study. Rerank after the corrections. Aiming past the ordinary kerb allowance is permitted only on a continuous mapped kerb. It changes no track-limit decision about the car. The `apex-risk` recipe tests the effect of a larger displacement and the `apex-safe` recipe retains at least 0.235 m of projected support.
+
+```powershell
+python -B -u -m racing_line.apex apex-fit apex-wide apex-drive apex-risk apex-safe apex-first
+python -B -u -m racing_line.apex apex-flow apex-guard
 ```

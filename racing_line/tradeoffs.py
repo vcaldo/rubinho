@@ -131,8 +131,14 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def report(manifest):
-    rows, grids = collect(manifest)
+def report(manifest, extensions=()):
+    from . import explore
+
+    if len(set(extensions)) != len(extensions):
+        raise ValueError("Duplicate extension")
+    extra = [explore.verify_extension(manifest, tag).relative_to(manifest.parent).as_posix()
+             for tag in extensions]
+    rows, grids = collect(manifest, (*confirmation.STUDIES, *extra))
     checks = {key: minima(rows, gates, key) for key, gates in grids.items()}
     out = manifest.parent
     write_csv(out / "primary-screens.csv", [{k: v for k, v in row.items() if k not in grids} for row in rows])
@@ -146,4 +152,7 @@ def report(manifest):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=Path("experiments/samples.json"))
-    report(parser.parse_args().manifest)
+    parser.add_argument("--extension", action="append", default=[],
+                        help="include the eligible screens of a sealed primary study by tag")
+    args = parser.parse_args()
+    report(args.manifest, args.extension)

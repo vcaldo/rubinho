@@ -157,7 +157,7 @@ order, exact clocks, fixed selection, vehicle and experimental settings. Additio
 under the revised goal uses a separate directory and fresh validation.
 
 The [conditional feasibility calculation](../experiments/primary-confirm/envelope.json) gives a
-92.647 s lower bound assuming a cap of 52 m/s on window-average speed and 15 m/s? on changes of
+92.647 s lower bound assuming a cap of 52 m/s on window-average speed and 15 m/s² on changes of
 mean velocity per second. The revised target passes these necessary conditions. This calculation
 cannot tell us which line will deliver the missing seconds.
 
@@ -215,6 +215,17 @@ gave 125.493 s. With 215 sections of roughly 20 m the sum fell to 124.769 s, but
 156 changes. Even that artificial sequence was 0.956 s above the revised primary screening
 cutoff. Moving from one measured proposal to another in smaller pieces offered little
 prospect of meeting the requested reduction.
+
+## Further primary optimization
+
+At the revised 10% goal we resumed the primary search in a separate directory. The
+[adaptive study](ADAPTIVE.md) describes the sequence of experiments, the source of each
+parent geometry and the use of measured wheel positions and surfaces. The
+[controller estimates](ROLLOUT.md) predict the effect of changes in spacing, braking
+and throttle response. The [mesh study](MESH.md) varies both position and point count.
+The best rolling time in each numbered search still needs a new alternating comparison.
+The 32 observations above stay fixed as a training set. Passing `--extension explore` to
+`racing_line.tradeoffs` adds eligible later screens to the descriptive tables only.
 
 ## External reference outcome
 
