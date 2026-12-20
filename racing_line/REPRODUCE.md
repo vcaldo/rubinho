@@ -1,5 +1,7 @@
 # Reproducing the Gheo Interlagos experiment
 
+[Current measurement status and restart point](CHECKPOINT.md) · [Local retention](ARCHIVE.md)
+
 ## Goal and retained evidence
 
 The current goal is **10%**. The screening limit is 0.90 times the median of the initial eligible seam starts. Validation recomputes 0.90 times the median of the fresh eligible seam starts and compares it with the candidate median before display rounding.
@@ -174,14 +176,13 @@ python -B -m racing_line.campaign --manifest experiments/samples.json report
 python -B -m racing_line.excursions --manifest experiments/samples.json
 python -B -m racing_line.footprint --manifest experiments/samples.json
 python -B -m racing_line.excursions --primary experiments/primary-explore
-python -B -m racing_line.tradeoffs --manifest experiments/samples.json --extension explore
-python -B -m racing_line.results --manifest experiments/samples.json --confirmation --extension explore --audit
+python -B -m racing_line.tradeoffs --manifest experiments/samples.json --paused explore
+python -B -m racing_line.results --manifest experiments/samples.json --confirmation --paused explore --audit
 python -B -m racing_line.resolution
 python -B -m racing_line.overview
 ```
 
-For the state just after the fixed-line confirmation, omit the `--primary` excursions
-command and both `--extension explore` options. Keep later comparisons separate.
+The saved search ends after the first of four planned screens in wave 11. Both `--paused explore` flags include its measured starts in the audit and screening report while preserving the original confirmation. If the study has since completed alternating validation, use `--extension explore` in both places. For the earlier state immediately after confirmation omit the `--primary` excursions command and both study flags. Keep later comparisons separate.
 Use `comparison.csv` for transfer of the v1 procedure. The [final index](../experiments/validated.md)
 and [CSV](../experiments/validated.csv) combine the fixed-line primary confirmation with the per-source
 external outcomes. The [series CSV](../experiments/primary-studies.csv) retains the separate

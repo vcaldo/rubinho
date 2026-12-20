@@ -163,6 +163,8 @@ The import was checked with the public samples from [BeamLap replay 3345](https:
 
 ### Racing-line experiments
 
+The [December 20 checkpoint](racing_line/CHECKPOINT.md) records the confirmed result, the paused search and how to resume it.
+
 See the [reproduction guide](racing_line/REPRODUCE.md) for a single source or a resumable comparison
 of public BeamLap replays and Rubinho recordings. The geometry campaign starts from each source's
 seam-only reference, screens new paths and validates the selected candidate on fresh alternating

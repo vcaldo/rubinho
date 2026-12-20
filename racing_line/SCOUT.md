@@ -103,7 +103,7 @@ The [relay selection](../experiments/primary-explore/offline/relay-selection.jso
 | guard | P | 08 | 05 | 05 | 02 | P | P | P | 126.169 | 126.170 |
 | blend | 04 | 08 | 07 | 05 | 01 | 08 | P | 06 | 126.000 | 125.984 |
 
-The stride scripts were ready before the sector results. Their four independent starts come first. The relay scripts are next. The [stopping and local timing study](RESIDUAL.md) explains the later methods.
+The stride scripts were ready before the sector results. Only the first of the four independent starts was measured before the [pause](CHECKPOINT.md). It gave 126.502 s and 0.106 m minimum support. The four relay scripts remain offline. The [stopping and local timing study](RESIDUAL.md) explains the later proposals. The following illustrates a fresh sequence. Use the checkpoint instructions for the existing workspace.
 
 ```powershell
 python -B -m racing_line.explore plan stride-shape stride-hard stride-rapid stride-guard

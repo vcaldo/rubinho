@@ -39,3 +39,9 @@ The [storage command](storage.py) checks the source files against each internal 
 An ignored file has no special protection. The local second copy survives loss of the working directory but is on the same physical drive in this example. Protection from drive loss requires another storage device. The full ZIP includes the primary human recording. Keep it private. There is no need to publish or push the archives.
 
 To inspect the stored study offline, extract `Interlagos-study.zip` to an unused directory. Read `START-HERE.txt` there and run the commands it lists. To drive the selected geometry, extract `Interlagos-reference.zip` and open its `START-HERE.txt`. The two archives have different directory structures.
+
+## Checkpoint on December 20, 2026
+
+See [the exact restart point](CHECKPOINT.md). The goal-10 pair retains the confirmation and the paused search together. The original, earlier goal-35 pair has its own sibling copy. A further intermediate snapshot at `rubinho-backups/interlagos-20261220/checkpoint-009/Interlagos-checkpoint.zip` contains measurements through wave 9. Use the goal-10 snapshot for the last measured state. Private BeamLap client exports and unrelated AI runs remain in their original locations, outside these bundles.
+
+The 40 files under `experiments/` tracked at the pause comprise the two ignore rules, cohort and input audit, public inventory and derived survey, amended thresholds, frozen selection plans, numbered waves and small prospective model estimates. The full archive includes all 40. Raw measurements, run archives and private exports are excluded from Git. A historical extra trailing blank line in `racing_line/optimize.py` from the frozen v1 revision is retained so the original code hash continues to verify.
