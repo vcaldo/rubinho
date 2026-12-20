@@ -51,6 +51,30 @@ class AdaptiveTests(unittest.TestCase):
     def plan(self, *keys):
         return explore.waves(self.manifest, names=keys)[2]
 
+    def test_open_search_audit_allows_unmeasured_candidates_but_no_validation(self):
+        self.plan("one","two")
+        campaign.freeze(self.work/"protocol.json",{})
+        campaign.freeze(self.work/"campaign-state.json",dict(phase="search"))
+        campaign.freeze(self.work.parent/"interlagos"/"reference.json",dict(line="seam"))
+        candidate = self.work/"lines"/"one.json"
+        campaign.freeze(candidate,dict(schema="test"))
+        decision = dict(status="ready",script_sha256="a",file_sha256=bench.digest(candidate.read_bytes()))
+        campaign.freeze(self.work/"search.json",dict(one=decision))
+        with patch.object(explore.control,"verify"), \
+                patch.object(explore.evidence,"reference",return_value=dict(line="seam")):
+            with self.assertRaisesRegex(ValueError,"No measured"):
+                explore.verify_paused(self.manifest,"explore")
+            self.rows.append(dict(line="one",script_sha256="a",id="10",stage="search"))
+            self.assertEqual(explore.verify_paused(self.manifest,"explore"),self.work)
+            (self.work/"raw"/"10").mkdir(parents=True)
+            self.assertEqual(explore.verify_paused(self.manifest,"explore"),self.work)
+            (self.work/"raw"/"interrupted").mkdir()
+            with self.assertRaisesRegex(ValueError,"interrupted"):
+                explore.verify_paused(self.manifest,"explore")
+            campaign.freeze(self.work/"sealed.json",{})
+            with self.assertRaisesRegex(ValueError,"precede validation"):
+                explore.verify_paused(self.manifest,"explore")
+
     def test_order_and_seal(self):
         self.assertEqual(self.plan("one"), ["one"])
         self.assertEqual(self.plan(), ["one"])

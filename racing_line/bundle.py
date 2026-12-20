@@ -2,6 +2,7 @@
 import argparse
 import csv
 import math
+import re
 import subprocess
 import tempfile
 import zipfile
@@ -70,16 +71,38 @@ def verify_files(items):
         seen.add(key.lower())
 
 
-def extensions():
-    studies = [s["study"] for s in bench.read(ROOT / "integrity.json")["studies"]]
+def campaigns():
+    """Return completed extensions and at most one trailing search-only study."""
+    records = bench.read(ROOT / "integrity.json")["studies"]
+    studies = [s["study"] for s in records]
     if studies.count(confirmation.NAME) != 1:
         raise ValueError("Include the original confirmation before exporting the campaign")
-    extra = studies[studies.index(confirmation.NAME)+1:]
-    if len(set(extra)) != len(extra) or any(
-            name in confirmation.STUDIES or not name.startswith("primary-")
-            or not explore.allowed_folder(ROOT, Path(name)) for name in extra):
-        raise ValueError("Unexpected post-confirmation evidence folder")
-    return extra
+    extra = records[studies.index(confirmation.NAME)+1:]
+    completed,paused = [],[]
+    for entry in extra:
+        name = entry["study"]
+        if (paused or name in (*confirmation.STUDIES,confirmation.NAME,*completed)
+                or not re.fullmatch(r"primary-[a-z][a-z0-9-]*",name)):
+            raise ValueError("Unexpected post-confirmation evidence folder")
+        if explore.allowed_folder(ROOT,Path(name)):
+            completed.append(name)
+        elif (entry.get("comparisons")==[] and (ROOT/name/"policy.json").is_file()
+                and bench.read(ROOT/name/"campaign-state.json")["phase"]=="search"):
+            paused.append(name)
+        else:
+            raise ValueError("Unknown post-confirmation study state")
+    return completed,paused
+
+
+def extensions():
+    completed,paused = campaigns()
+    return completed+paused
+
+
+def study_flags():
+    completed,paused = campaigns()
+    return "".join(f' {option} {name.removeprefix("primary-")}'
+                   for option,names in (("--extension",completed),("--paused",paused)) for name in names)
 
 
 def winner():
@@ -91,7 +114,10 @@ def winner():
     if result["confirmed"] and chosen["file_sha256"] != bench.digest((fixed / "best-line.json").read_bytes()):
         raise ValueError("Original confirmation geometry changed")
     entries = [(fixed, result)]
-    for name in extensions():
+    completed,paused = campaigns()
+    for name in paused:
+        explore.verify_paused(MANIFEST,name.removeprefix("primary-"))
+    for name in completed:
         work = explore.verify_extension(MANIFEST, name.removeprefix("primary-"))
         entries.extend((work, c) for c in ledger.check_comparisons(evidence.records(work)))
     folder, series = min((pair for pair in entries if pair[1]["confirmed"]), key=lambda pair: pair[1]["candidate_s"])
@@ -218,7 +244,7 @@ def bundle(output, full=False):
         raise ValueError("Run racing_line.results --confirmation --audit first")
     chosen, facts = winner()
     files = reference((chosen, facts))
-    flags = "".join(f' --extension {name.removeprefix("primary-")}' for name in extensions())
+    flags = study_flags()
     intro = (f"Gheo Interlagos GP | Sunburst Rally Asphalt (M)\n\n"
              f"Selected geometry   {facts['line']}\n"
              f"Seam median         {facts['base_s']:.3f} s\n"

@@ -139,6 +139,36 @@ def verify_extension(manifest, tag):
     return work
 
 
+def verify_paused(manifest, tag):
+    """Include a stopped search in the attempt ledger without selecting a validation result."""
+    entry, _, order = waves(manifest, tag)
+    work = Path(entry["work"])
+    if any((work/file).exists() for file in ("sealed.json","finalists.json","best-line.json")):
+        raise ValueError("A paused search must precede validation")
+    rows = evidence.records(work)
+    if bench.read(work/"campaign-state.json")["phase"]!="search" or any(
+            r["stage"] not in ("reference","search") for r in rows):
+        raise ValueError("Expected an open search at a start boundary")
+    control.verify(work,Path(entry["input"]),rows)
+    if evidence.reference(rows)!=bench.read(Path(entry["parent_work"])/"reference.json"):
+        raise ValueError("Changed initial reference")
+    study.check_order(rows,order,tag)
+    screens = [r for r in rows if r["stage"]=="search"]
+    if not screens:
+        raise ValueError("No measured screening starts")
+    original_ids = {d.name for d in (work/"raw").iterdir() if d.is_dir()} if (work/"raw").exists() else set()
+    if original_ids-{r["id"] for r in rows}:
+        raise ValueError("Recover the interrupted attempt before reporting the search")
+    decisions = bench.read(work/"search.json")
+    for r in screens:
+        decision = decisions[r["line"]]
+        line = work/"lines"/(r["line"]+".json")
+        if (decision["status"]!="ready" or decision["script_sha256"]!=r["script_sha256"]
+                or decision["file_sha256"]!=bench.digest(line.read_bytes())):
+            raise ValueError("Paused decision and measured line differ")
+    return work
+
+
 def allowed_folder(root, folder):
     """Check CSV paths before opening measured reports or adding them to a bundle."""
     name = folder.as_posix()

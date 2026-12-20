@@ -280,7 +280,7 @@ def render(folder, rows, repeat, series=()):
     return "\n".join(text) + "\n"
 
 
-def index(manifest, extra, audit=False, final=False, extensions=()):
+def index(manifest, extra, audit=False, final=False, extensions=(), paused=None):
     folder = manifest.parent
     work = folder / confirmation.NAME
     if any(p.resolve() == work.resolve() for p in extra):
@@ -297,7 +297,10 @@ def index(manifest, extra, audit=False, final=False, extensions=()):
             raise ValueError("Finish the confirmation series before indexing it")
         extra = [folder / name for name in confirmation.STUDIES[2:]] + [work]
         extra.extend(explore.verify_extension(manifest, tag) for tag in extensions)
-    ledger.report(manifest, audit, extra)
+    if paused and (not final or paused in extensions):
+        raise ValueError("Add one separate paused search to the confirmed results")
+    pending = [explore.verify_paused(manifest,paused)] if paused else []
+    ledger.report(manifest, audit, [*extra,*pending])
     counts = totals(folder)
     entries = bench.read(manifest)["samples"]
     repeat = (folder / "response" / "comparison.json").exists()
@@ -328,10 +331,11 @@ if __name__ == "__main__":
                         help="include all primary studies and report the fresh fixed-line confirmation")
     parser.add_argument("--extension", action="append", default=[],
                         help="include a completed post-confirmation search by tag, in study order")
+    parser.add_argument("--paused",help="audit a paused adaptive search by tag, excluding it from selection")
     parser.add_argument("--report-unavailable", action="store_true",
                         help="report blocked repeats when the original reference budget is exhausted")
     opts = parser.parse_args()
     if opts.report_unavailable:
         report_unavailable(opts.manifest)
-    for qualified in index(opts.manifest, opts.extra_primary, opts.audit, opts.confirmation, opts.extension):
+    for qualified in index(opts.manifest, opts.extra_primary, opts.audit, opts.confirmation, opts.extension, opts.paused):
         print(f"{qualified['id']} {qualified['outcome']} {qualified.get('geometry', '')}")

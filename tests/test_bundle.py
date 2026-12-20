@@ -23,6 +23,24 @@ class BundleTests(unittest.TestCase):
                          lapTime=101.2, trace=dict(hz=10, samples=[[1, 2, 3, 4, 5, 6, 7, 8]]))
         self.output = Path("exports/reference.zip")
 
+    def test_pending_search_is_packaged_without_becoming_a_finalist(self):
+        root = Path("experiments")
+        folder = root/"primary-explore"
+        folder.mkdir()
+        (folder/"policy.json").write_text("{}")
+        (folder/"campaign-state.json").write_text('{"phase":"search"}')
+        confirmed = dict(study=bundle.confirmation.NAME)
+        pending = dict(study=folder.name,comparisons=[])
+        file = root/"integrity.json"
+        file.write_text(json.dumps(dict(studies=[confirmed,pending])))
+        self.assertEqual(bundle.campaigns(),([],[folder.name]))
+        self.assertEqual(bundle.study_flags()," --paused explore")
+        self.assertEqual(bundle.extensions(),[folder.name])
+        for bad in ([pending,pending],[dict(pending,comparisons=[1])],[dict(pending,study="primary-../bad")]):
+            file.write_text(json.dumps(dict(studies=[confirmed,*bad])))
+            with self.assertRaises(ValueError):
+                bundle.campaigns()
+
     def record(self):
         self.source.write_bytes(json.dumps(self.data).encode())
         return dict(input=self.source.as_posix(), replay=42, input_sha256=bench.digest(self.source.read_bytes()))

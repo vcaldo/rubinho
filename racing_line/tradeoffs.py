@@ -131,13 +131,15 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def report(manifest, extensions=()):
+def report(manifest, extensions=(), paused=None):
     from . import explore
 
-    if len(set(extensions)) != len(extensions):
+    if len(set(extensions)) != len(extensions) or paused in extensions:
         raise ValueError("Duplicate extension")
     extra = [explore.verify_extension(manifest, tag).relative_to(manifest.parent).as_posix()
              for tag in extensions]
+    if paused:
+        extra.append(explore.verify_paused(manifest,paused).name)
     rows, grids = collect(manifest, (*confirmation.STUDIES, *extra))
     checks = {key: minima(rows, gates, key) for key, gates in grids.items()}
     out = manifest.parent
@@ -154,5 +156,6 @@ if __name__ == "__main__":
     parser.add_argument("--manifest", type=Path, default=Path("experiments/samples.json"))
     parser.add_argument("--extension", action="append", default=[],
                         help="include the eligible screens of a sealed primary study by tag")
+    parser.add_argument("--paused",help="add completed screens of a paused study by tag")
     args = parser.parse_args()
-    report(args.manifest, args.extension)
+    report(args.manifest, args.extension, args.paused)
