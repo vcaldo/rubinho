@@ -51,6 +51,54 @@ python -B -m racing_line.explore plan shoulder-opening
 python -B -u -m racing_line.explore run
 ```
 
+All three qualified. They ran 126.567 s, 126.801 s and 126.546 s in the registered order. Each reached its minimum measured support between 2,548.92 and 2,551.04 m, with 0.0213, 0.0593 and 0.0252 m, respectively. Relative to the v6 parent screen, `coupled-entry` saved 0.146 s from 2,180 to 2,610 m but lost 0.249 s from 3,050 to 4,130 m. `coupled-turn` saved 0.164 s from 30 to 1,130 m and lost 0.234 s in that last interval.
+
+## Gear and point density
+
+Examine the gear, speed and time from the 42 primary screens up to wave 4. The [nine overlapping windows](sector_screen.py) define timing intervals and shorter apex windows. Interpolate each gate crossing in simulation time between consecutive telemetry samples. Keep only the lowest non-neutral gear in each apex window to group results. Individual gear durations and shifts are retained in the underlying samples. These windows overlap deliberately. They do not form a lap total.
+
+| Window | Gear | Eligible runs | Median window (s) | Best window (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 1,130–1,810 m, Lake | 4 | 8 | 19.032 | 18.711 |
+| 1,130–1,810 m, Lake | 5 | 34 | 18.571 | 18.434 |
+| 3,100–3,720 m, uphill exit | 3 | 9 | 19.575 | 19.338 |
+| 3,100–3,720 m, uphill exit | 4 | 33 | 19.383 | 19.304 |
+
+A slower apex can trigger an extra downshift and stronger subsequent acceleration. Neither of these comparisons gave a clear reason to pursue it. Geometry, speed and gear vary together, so this is not a causal estimate of changing gear. The gearbox code remained untouched.
+
+[density.py](density.py) holds the `join-safe` input knots fixed and fits a periodic cubic spline through them. Match the first and second derivatives of consecutive Hermite segments. With w equal to the outgoing length divided by the sum of incoming and outgoing lengths, let u and v be the respective incoming and outgoing unit directions. Solve 2Dᵢ + wDᵢ₋₁ + (1 − w)Dᵢ₊₁ = 3(wu + (1 − w)v) for the derivatives D by 45 Jacobi iterations. Maximum row contraction is 1/2. Elevation stays linearly interpolated along the same segments.
+
+Compute the nominal interval as the minimum of the recipe cap, preview fraction times the local subdivision threshold, and the desired turn angle divided by curvature magnitude. Modulate that interval by the relative change of curvature magnitude over 24 m to either side. Clamp to 3.38–15.5 m, with the upper bound also limited by 95% of the preview threshold when feasible. Redistribute the intervals over the loop by cumulative density. Correct the footprint to at least 0.18 m predicted supporting overlap and require hard terrain under any requested extensions. Check three small overall variations per schedule. Minimize 45% of the fitted clock, 35% of the relaxed prediction and 20% of the direct estimate.
+
+The twelve schedules include a wide range of sampling densities. `density-pace` had a low score with no forecast additions in the first fitted model. `density-early` was the best of the four recipes that respond to the sign of the curvature gradient. `density-fine` tests the shortest uniform cap as a contrast. The remaining schedules stayed offline. A separate [moving-window model](ROLLOUT.md) made [three forecasts](../experiments/primary-explore/offline/horizon-predicted-006.json) before the live trials.
+
+```powershell
+python -B -m racing_line.sector_screen 4
+python -B -u -m racing_line.density density-fine density-repeat density-middle density-angle density-light density-early density-late density-brake density-drive density-short density-tight density-pace
+python -B -m racing_line.horizon test
+python -B -m racing_line.horizon fit
+python -B -m racing_line.horizon check --wave 4
+python -B -m racing_line.explore plan density-pace density-early density-fine
+python -B -u -m racing_line.explore run
+python -B -m racing_line.horizon check --wave 6
+```
+
+## Corrections from soft contact and narrow support
+
+The first coupled proposals had grass contact in braking near the Lake and during sustained acceleration on the final climb. In places the measured tyre remained on grass more than 0.30 m from the end of the mapped patch. Other tyres still supported the car on the circuit. That is why the laps qualified while showing a time loss. [traction.py](traction.py) attempts to prevent this loss.
+
+For each loaded wheel measured on soft terrain, probe inward along the reference normal in 0.035 m steps for at most 1.4 m. If the surveyed surface did not show the soft patch at the measured position, use the distance outside the paint with at least one step. The requested correction is a fraction of this depth plus a buffer. Also require enough displacement to meet the recipe's predicted support reserve with an extra 0.012 m. Keep the strongest signed condition per side in each 2 m station bin.
+
+Use a continuous offset f(s) along the submitted line's normal. For each requirement i with inward sign dᵢ, impose dᵢ f(sᵢ) ≥ bᵢ, the smallest needed displacement. Represent f(s) by a sum of Gaussian functions exp(−Δs²/(2w²)) centered at the observations, with Δs measured around the shorter side of the loop. Each signed coefficient is dᵢ αᵢ with nonnegative αᵢ. For the minimum norm solution in this local kernel model, a single dual coordinate changes by max(−αᵢ, bᵢ − dᵢ f(sᵢ)). Select the largest absolute update, then update the field at all observations. Stop within 0.001 m or reject after 1,000 steps. Preserve placement, orientation, elevation and the 30 m gate neighborhood. Correct any remaining projected support or outline deficits on the rounded chords.
+
+Test w of 23, 32, 42, 56 and 70 m. Rank each recipe by 60% of the moving-window time and 40% of the density study score. Every one of ten recipes chose 70 m. This suggests comparing wider corrections in later work. Wave 7 chooses a standard and a conservative correction of the lowest forecast family (`coupled-entry`), a correction of the fastest measured parent (`join-flow`), and a correction of the strongest early sector (`shoulder-inset`). Avoid selecting only the smallest buffers on predictions separated by hundredths of a second.
+
+```powershell
+python -B -u -m racing_line.traction grip-entry grip-entry-light grip-entry-wide grip-turn grip-launch grip-flow grip-flow-tight grip-safe grip-inset grip-edge
+python -B -m racing_line.explore plan grip-entry grip-inset grip-flow grip-entry-wide
+python -B -u -m racing_line.explore run
+```
+
 ## Measured shoulders and new connections
 
 The first four proposed shoulder lines all completed both timed laps. The following clocks are single **search** measurements. The `shoulder-late` alternative was retained offline. It had a less favorable relaxed estimate than `shoulder-early` with less forecast support.

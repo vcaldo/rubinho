@@ -57,3 +57,22 @@ python -B -m racing_line.rollout check
 ```
 
 The fit uses the first six selection studies. The check additionally needs the six named search starts in [ADAPTIVE.md](ADAPTIVE.md). Detailed local results are in `experiments/primary-explore/rollout-fit.json` and `rollout-check.json`. Reproducing model hashes requires LF file endings. Live repetitions can change observations and hence the selected model.
+
+## A second model with a rolling horizon
+
+The fixed solver relaxes all corners at once. This can put too much weight on a possible future subdivision or smooth a point before it is in range. [horizon.rs](horizon.rs) instead plans in a window that travels around the circuit, using the same table, speed controller approximation, in-gear model and input geometry. [horizon.py](horizon.py) compiles the new predictor in a temporary Rust module with the reused vector operations and input and output code of `forecast.rs`. Both files remain unchanged during compilation. The toolchain is the one above.
+
+Each numerical tick has duration Δt in seconds. The driver starts 125 m before the timing gate on this track. Use speed v and A = 0.9 × 9.81 to extend the window to the smaller of 3v + πv²/(4A) and v²/(0.4 × 9.81), clipped to 30–300 m. Retain at least four knots before advancing. The front station is the estimated car station plus a fitted small displacement. Starting at the nearest chord in the active window, insert at most one midpoint per tick when the chord exceeds the scaled [distance test](PREVIEW.md). Also permit splitting within 20 m when the chord exceeds 4 m and half its length times estimated curvature magnitude exceeds 0.29661. Midpoint position, grade and filtered curvature are interpolated. No extra point is inserted into the real input script.
+
+Relax the current window interior once per tick with the angular force described above. Keep the end points fixed for that step. Scale the allowed displacement slightly with turning angle. One optional estimate shifts the near portion of the plan toward the nominal front position. The fitted gain of zero disabled this correction. For distance L ahead, update each interior signed curvature estimate toward the smaller-magnitude curvature with interpolation fraction u/(1+u), where u = Δt min(100, 5 + 0.005L²). Discard passed vertices and keep the first vertex's filtered curvature until it too is passed.
+
+Recompute a backward speed plan on this window alone, reducing local acceleration by the cosine of the grade angle. Interpolate the first two requested speeds at the front station. Advance the longitudinal model in equal time increments, with a trapezoidal distance update. Interpolate the gate time when crossing it and when closing the loop. Trace mode retains simulated cumulative time, actual-speed approximation, filtered speed request and local curvature at each original vertex. This approximation moves along the submitted chord distances. It does not simulate the lateral vehicle dynamics or the resulting change in distance driven.
+
+The [same 32 primary search runs](ADAPTIVE.md) determined parameters in two sweeps. The selected effective rate was 24 Hz, width 0.25 m, subdivision factor 1.025 and front displacement 1.9 m. The fitted longitudinal parameters remained unchanged. The actual recorder rate and AI controls were left alone. Mean absolute error in speed was 0.312 m/s on these screens, with a 0.179 s clock error. Across the next ten screens from waves 1–4 the errors were 0.347 m/s and 0.400 s. The mean signed clock error was −0.329 s in that group. All ten outcomes were available before this assessment. The three wave 6 numbers were saved in advance. Results for that wave provide a stronger check against after-the-fact explanations.
+
+```powershell
+python -B -m racing_line.horizon test
+python -B -m racing_line.horizon fit
+python -B -m racing_line.horizon check --wave 4
+python -B -m racing_line.horizon check --wave 6
+```
