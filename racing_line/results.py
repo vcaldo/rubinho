@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import ai_lap
-from . import archive, bench, campaign, control, evidence, followup, generate, ledger, profile
+from . import archive, bench, campaign, confirmation, control, evidence, followup, generate, ledger, profile
 
 FIELDS = (
     "id", "group", "driver", "vehicle", "configuration", "outcome", "study", "series", "candidate", "base_s",
@@ -77,12 +77,18 @@ def totals(folder):
     return result
 
 
-def selection(entry, alternatives, counts):
+def selection(entry, alternatives, counts, final=False):
     rows = []
     for study, folder in alternatives:
         item = campaign.report_row(dict(entry, work=folder.as_posix()))
         rows.append(dict(item, study=study, folder=folder))
-    selected = best(rows)
+    if final:
+        if entry["group"] != "primary" or rows[-1]["study"] != confirmation.NAME:
+            raise ValueError("The fixed confirmation only applies to the primary recording")
+        # A slower repeat must not be silently replaced by the selection measurement.
+        selected = rows[-1]
+    else:
+        selected = best(rows)
     result = {k: selected[k] for k in FIELDS if k in selected}
     if not entry["eligible"]:
         result.pop("study", None)
@@ -165,14 +171,23 @@ def render(folder, rows, repeat, series=()):
     links = "[First-pass comparison](comparison.md)"
     if repeat:
         links += " · [Repeat comparison](response/comparison.md)"
+    if any(row["study"] == confirmation.NAME for row in series):
+        explanation = (
+            "The primary row reports a fresh confirmation of the [fixed geometry](primary-confirm/choice.json). "
+            "We picked the lowest validated candidate median across six primary studies, then repeated the "
+            "comparison without reselection. None of the selection clocks enter this row. The individual "
+            "comparisons below show both steps. External sources retain their original reference outcomes.")
+    else:
+        explanation = (
+            "This index answers which measured geometry to drive. It chooses the lowest eligible candidate "
+            "median for each source and keeps the baseline from the same alternating series. Selection across "
+            "studies can favor a lucky measurement. Use the individual study comparisons above to judge transfer.")
     text = [
         "# Gheo Interlagos · Validated lines", "", links + " · [CSV](validated.csv) · [All starts](unique-starts.csv)",
         "", "[Reference eligibility](reference-limits.md) · [Wheel positions](reference-map.html) · "
         "[Using the driving reference](../racing_line/DRIVING.md)",
         "",
-        "This index answers which measured geometry to drive. It chooses the lowest eligible candidate "
-        "median for each source and keeps the baseline from the same alternating series. Selection across "
-        "studies can favor a lucky measurement. Use the individual study comparisons above to judge transfer.",
+        explanation,
         "",
         "B and C are the seam and candidate medians in simulation seconds. Eligible B/C counts refer to that "
         "series. Rolling exits count rolling laps with at least one confirmed departure. Events count every "
@@ -242,8 +257,20 @@ def render(folder, rows, repeat, series=()):
     return "\n".join(text) + "\n"
 
 
-def index(manifest, extra, audit=False):
+def index(manifest, extra, audit=False, final=False):
     folder = manifest.parent
+    work = folder / confirmation.NAME
+    if any(p.resolve() == work.resolve() for p in extra):
+        raise ValueError("Use --confirmation to include the final primary comparison")
+    if final:
+        if extra:
+            raise ValueError("--confirmation already includes all six selection studies")
+        chosen, prior_ids = confirmation.prepare(manifest)
+        checked = confirmation.check(evidence.records(work), chosen, prior_ids)
+        state = bench.read(work / "campaign-state.json")
+        if state["phase"] != ("complete" if checked["confirmed"] else "blocked"):
+            raise ValueError("Finish the confirmation series before indexing it")
+        extra = [folder / name for name in confirmation.STUDIES[2:]] + [work]
     ledger.report(manifest, audit, extra)
     counts = totals(folder)
     entries = bench.read(manifest)["samples"]
@@ -257,7 +284,7 @@ def index(manifest, extra, audit=False):
         if entry["group"] == "primary":
             choices.extend((work.name, work) for work in extra)
             series = primary_series(folder, entry["id"], choices)
-        output.append(selection(entry, choices, counts[entry["id"]]))
+        output.append(selection(entry, choices, counts[entry["id"]], final and entry["group"] == "primary"))
     with (folder / "validated.csv").open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, FIELDS, lineterminator="\n")
         writer.writeheader()
@@ -271,10 +298,12 @@ if __name__ == "__main__":
     parser.add_argument("--manifest", type=Path, default=Path("experiments/samples.json"))
     parser.add_argument("--extra-primary", action="append", type=Path, default=[])
     parser.add_argument("--audit", action="store_true", help="recompute all indexed starts from packed evidence")
+    parser.add_argument("--confirmation", action="store_true",
+                        help="include all primary studies and report the fresh fixed-line confirmation")
     parser.add_argument("--report-unavailable", action="store_true",
                         help="report blocked repeats when the original reference budget is exhausted")
     opts = parser.parse_args()
     if opts.report_unavailable:
         report_unavailable(opts.manifest)
-    for qualified in index(opts.manifest, opts.extra_primary, opts.audit):
+    for qualified in index(opts.manifest, opts.extra_primary, opts.audit, opts.confirmation):
         print(f"{qualified['id']} {qualified['outcome']} {qualified.get('geometry', '')}")
