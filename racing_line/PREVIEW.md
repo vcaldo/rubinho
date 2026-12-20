@@ -101,3 +101,21 @@ python -B -m racing_line.results --manifest experiments/samples.json --extra-pri
 If needed, take the actual validation suffix from `campaign-state.json`. All results continue to use the independent measured lap clocks, the common wheel audit and the unrounded 0.65 comparison. This stage uses one recording and cannot estimate a transfer effect on other drivers.
 
 The [next primary study](BLEND.md) tests whether the strongest sections of several screens from the same source can work together on a full lap.
+
+## A forecast made before the preview screens
+
+An error in a lap model can come from the geometry the controller uses internally. A second forecast in [`springs.py`](springs.py) estimates two operations found in the local racing planner. The test only changes an array inside the calculator. Its outputs are a predicted duration and a count of internal points. Neither array nor estimate passes into `ai.driveUsingPath`.
+
+Let dᵢ be a unit vector on chord i, rᵢ = dᵢ − dᵢ₋₁ and fᵢ = |rᵢ| rᵢ. Two times one minus the cosine of the local heading change equals |rᵢ|². This gives a stronger force at a more abrupt change. In one iteration project 2 fᵢ − fᵢ₋₁ − fᵢ₊₁ on the original node normal. Ignore an immediate reversal of displacement, clip each step to ±0.10 m and hold total lateral displacement within ±0.35 m. Recompute the chords. The cap approximates the room left when the game's default path radius is one car width and the planner reserves about 80% of that width.
+
+From this relaxed curve compute the nominal speed and the minimum approach threshold H at every knot. When a horizontal chord exceeds H, insert its midpoint in XYZ. Apply eight more iterations with displacement capped at ±0.10 m from the expanded geometry. Forecast the resulting duration with the ordinary headroom model. At zero preliminary iterations, omit the second relaxation as well. This isolates what midpoint insertion alone would do.
+
+We compared 0, 4, 16, 50, 145 and 360 iterations, each with and without splitting, on the 14 completed primary screens from v1 through v3. We minimized the mean absolute error of the rolling clock, giving every submission equal weight. Sixteen initial steps plus splitting reduced this *in-sample* error from 0.792 s to 0.441 s. Full-curve relaxation does not follow the real-time horizon. The game can insert only one new point at a time, vary the available width and retain a history of filtered curvature. The offline calculation processes the whole loop at once. Its parameters are estimates.
+
+The [prospective forecast](../experiments/primary-preview/spring-prior.json) contains the training errors, six new predictions, code fingerprint and the IDs of all earlier screens. It was made after the preview order was fixed and before the first preview start. `--freeze` requires the original training screens and refuses to replace a different file. The second command compares the original and revised predictions on all six new measured lines. Later `--extra` checks are retrospective.
+
+```powershell
+python -B -m racing_line.springs --freeze
+python -B -m racing_line.springs
+python -B -m racing_line.springs --extra experiments/primary-blend
+```
