@@ -90,6 +90,8 @@ python -B -m racing_line.results --manifest experiments/samples.json --extra-pri
 
 After these comparisons, continue with [the independent confirmation](CONFIRMATION.md).
 
+On the original run the reserved slot went to `blend-preview`, a 126.635 s screen with 0.3024 m minimum observed support. The six passes accepted 4, 9, 13, 7, 9 and 8 changes. The final script retained 343 knots with projected support of 0.2205 m. The [frozen panel](../experiments/primary-polish/polish-plan.json) lists the five earlier proposals followed by `polish-blend`. The latter depends only on the measured screen and initial seam calibration. Its subsequent validation clocks remain independent.
+
 [`polish_study.replay`](polish_study.py) reconstructs the winner of every move from the log. It checks the proposal schedule, cost acceptance, resulting polygon and initial and final forecasts, along with the final geometry, contact and guarded subdivision checks. The plan records the full log hash per proposal and the submitted script hash, and refuses repeated scripts. Regenerate the logs in a separate workspace to repeat the computation of all rejected alternatives independently.
 
 The [shared runner](study.py) inherits only the three initial seam references. It drives one independent start per shortlisted geometry, ranks eligible rolling times with start ID as the tiebreaker and enters fresh alternating validation. Each complete pair starts with the seam. Finish at the first pair boundary with at least three eligible laps per side. The cap is six pairs per finalist. Advance in rank only when the earlier comparison was inconclusive. Keep all original attempts. The target still compares the unrounded candidate median with 0.65 times the fresh baseline median.
