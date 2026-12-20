@@ -99,3 +99,5 @@ python -B -m racing_line.results --manifest experiments/samples.json --extra-pri
 ```
 
 If needed, take the actual validation suffix from `campaign-state.json`. All results continue to use the independent measured lap clocks, the common wheel audit and the unrounded 0.65 comparison. This stage uses one recording and cannot estimate a transfer effect on other drivers.
+
+The [next primary study](BLEND.md) tests whether the strongest sections of several screens from the same source can work together on a full lap.
