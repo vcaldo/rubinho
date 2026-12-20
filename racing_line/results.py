@@ -167,7 +167,8 @@ def render(folder, rows, repeat, series=()):
         links += " · [Repeat comparison](response/comparison.md)"
     text = [
         "# Gheo Interlagos · Validated lines", "", links + " · [CSV](validated.csv) · [All starts](unique-starts.csv)",
-        "", "[Reference eligibility](reference-limits.md) · [Wheel positions](reference-map.html)",
+        "", "[Reference eligibility](reference-limits.md) · [Wheel positions](reference-map.html) · "
+        "[Using the driving reference](../racing_line/DRIVING.md)",
         "",
         "This index answers which measured geometry to drive. It chooses the lowest eligible candidate "
         "median for each source and keeps the baseline from the same alternating series. Selection across "
