@@ -7,7 +7,7 @@ from pathlib import Path
 import ai_lap
 import telemetry
 from dashboard import track
-from . import archive, bench, control, evidence, export, generate, guide, pace, solver
+from . import archive, bench, control, evidence, export, generate, guide, kerb, pace, solver
 
 MAX_ATTEMPTS = 12  # starts per measurement series before requiring investigation
 
@@ -89,7 +89,7 @@ def verify_line(args, key, course, rows):
     line = bench.read(path)
     if line.get("schema") != generate.SCHEMA or line["source_sha256"] != bench.digest(args.lap.read_bytes()):
         raise ValueError(f"{key} does not belong to this source lap")
-    generate.geometry_check(line, ai_lap.load_lap(args.lap)[1], course)
+    kerb.check(line, ai_lap.load_lap(args.lap)[1], course)
     fingerprint = bench.digest(ai_lap.lua_points(line["path"]).encode())
     if any((row["script_sha256"] == fingerprint) != (row["line"] == key) for row in rows):
         raise ValueError("Do not rename, duplicate or replace measured geometry")

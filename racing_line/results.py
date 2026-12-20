@@ -7,7 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import ai_lap
-from . import archive, bench, campaign, confirmation, control, evidence, followup, generate, ledger, profile
+from . import archive, bench, campaign, confirmation, control, evidence, followup, kerb, ledger, profile
 
 FIELDS = (
     "id", "group", "driver", "vehicle", "configuration", "outcome", "study", "series", "candidate", "base_s",
@@ -112,7 +112,7 @@ def selection(entry, alternatives, counts, final=False):
     path = folder / "best-line.json"
     if not path.exists() or bench.read(path) != bench.read(target):
         path = target
-    generate.geometry_check(bench.read(path), ai_lap.load_lap(source)[1], archive.calibration(folder))
+    kerb.check(bench.read(path), ai_lap.load_lap(source)[1], archive.calibration(folder))
     result.update(geometry=path.as_posix(), geometry_sha256=bench.digest(path.read_bytes()))
     guide = folder / "drive.html"
     if guide.is_file():

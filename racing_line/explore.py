@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import ai_lap
-from . import archive, bench, campaign, confirmation, control, evidence, followup, generate, study
+from . import archive, bench, campaign, confirmation, control, evidence, followup, generate, kerb, study
 
 NAME = "primary-explore"
 SERIES = "explore"
@@ -40,7 +40,7 @@ def fingerprint(work, key, source, course):
     line = bench.read(file)
     if line["schema"] != generate.SCHEMA or line["source_sha256"] != bench.digest(source.read_bytes()):
         raise ValueError("Line source or schema changed")
-    paint = generate.geometry_check(line, ai_lap.load_lap(source)[1], course)
+    paint = kerb.check(line, ai_lap.load_lap(source)[1], course)
     if paint != line["minimum_stripe_m"]:
         raise ValueError("Line clearance changed")
     script = ai_lap.lua_points(ai_lap.script_from_lap(line))
