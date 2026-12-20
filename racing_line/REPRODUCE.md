@@ -15,7 +15,24 @@ Run the PowerShell commands from the repository root. Read the [technical method
 | Measurements | rubinho.telemetry/1 with the unified AI and human collector. Two timed laps per start and an extra lap of route. The elapsed time, run-wide peak speed and damage keep their existing definitions. |
 | Optimizer | interlagos-geometry-v1. The frozen optimizer plan records the full recipes, search and validation budgets and measurement-code fingerprints. |
 
-No external model, weights or GPU runtime is used. A browser with JavaScript and Canvas is enough for the driving reference.
+No external model, weights or GPU runtime is used. The solvers use short one-dimensional grids and banded systems. Simulator time dominates wall time. A browser with JavaScript and Canvas is enough for the driving reference. Node.js 20.10.0 is optional for the page logic test. The launch queue test can use LuaJIT, Lua 5.1 or a Lua 5.1 shared library selected through `LUA51_DLL`.
+
+## Choose between replaying the evidence and running a new experiment
+
+The original workspace includes measured starts and the plans derived from their IDs. Keep this workspace for resumption and offline verification. Do not copy its study plans into a new experiment. For a fresh measurement of the same cohort, start in a different directory with the source, calibration and advance input decisions. The following PowerShell exports tracked files from the chosen revision without any attempt logs or private exports. Git is only needed for this export.
+
+```powershell
+$fresh = Join-Path (Split-Path -Parent $PWD.Path) "rubinho-replication"
+$bundle = "$fresh.zip"
+if ((Test-Path -LiteralPath $fresh) -or (Test-Path -LiteralPath $bundle)) { throw "Choose an unused path" }
+git -c core.autocrlf=false archive --format=zip "--output=$bundle" HEAD -- "*.py" "*.lua" dashboard racing_line tests README.md LAUNCH.md AGENTS.md TODO.md human_runs/human_20261219_230824_832250_lap_002.json experiments/samples.json experiments/input-audit.json experiments/optimizer-plan.json
+if ($LASTEXITCODE) { throw "Source export failed" }
+python -B -m zipfile -e $bundle $fresh
+if ($LASTEXITCODE) { throw "Extraction failed" }
+Set-Location -LiteralPath $fresh
+```
+
+In the new workspace restore the public samples as below. The [v1 plan](../experiments/optimizer-plan.json) checks exact code and input hashes. The game conditions are frozen on the first new preflight. Use the same line endings for every subsequent live start. A new measurement gets new start IDs, clocks, tracking errors and possibly different adaptive choices. Recomputing the original numerical results requires the original local evidence.
 
 ## Prepare the recordings and simulator
 
@@ -24,6 +41,8 @@ The main campaign uses every eligible source in the frozen manifest. Restore the
 ```powershell
 python -B -m racing_line.samples --manifest experiments/samples.json --restore
 python -B -m unittest discover -s tests -v
+python -B -m racing_line.followup --manifest experiments/samples.json plan
+python -B -m racing_line.confirmation rules
 ```
 
 The restore command reads the public replay metadata and trace endpoints. It keeps the original sample rows in order and in their original units. The public time in milliseconds is converted to the seconds field of the offline format. A fingerprint mismatch stops restoration.
@@ -47,11 +66,11 @@ The offline report rebuilds `comparison.md`, `comparison.csv` and `comparison.js
 
 ## Run one recording by hand
 
-Use the source's own work directory. A compatible source is a complete forward Rubinho JSON lap with an initial direction and up vector, or a sanitized offline BeamLap file for GP track 1156. Each source keeps its own placement and timing gate. The human lap time only identifies the source.
+Use the source's own work directory. A compatible source is a complete forward Rubinho JSON lap with an initial direction and up vector, or a sanitized offline BeamLap file for GP track 1156. Each source keeps its own placement and timing gate. The human lap time only identifies the source. These manual examples are for an independent experiment. The cohort runner already performs these stages and records each attempt.
 
 ```powershell
 $lap = "human_runs/human_20261219_230824_832250_lap_002.json"
-$work = "experiments/interlagos"
+$work = "experiments/manual/primary"
 python -B -m racing_line --work $work --lap $lap reference
 python -B -m racing_line --work $work --lap $lap generate smooth
 python -B -m racing_line --work $work --lap $lap generate smooth-coarse --spacing 6.7
@@ -61,7 +80,9 @@ python -B -m racing_line --work $work --lap $lap test smooth smooth-coarse pace 
 python -B -m racing_line --work $work report --csv
 ```
 
-`reference` sends the normal thinned points with the existing seam correction. The frozen median and the 0.65 screening threshold live in `reference.json`. The `smooth` candidate changes the full lap. Use `generate` offline to save a reusable geometry JSON under `lines/`. Choose a new name for a changed line. The `test` command performs one independent start per listed line, so run it only for the unmeasured names when resuming by hand. The cohort runner handles these checks and generates the tracking refinement automatically.
+`reference` sends the normal thinned points with the existing seam correction. The frozen median and the 0.65 screening threshold live in `reference.json`. Stop that source if it cannot establish a reference. The `smooth` candidate changes the full lap. Use `generate` offline to save a reusable geometry JSON under `lines/`. Choose a new name for a changed line. The `test` command performs one independent start per listed line, so run it only for the unmeasured names when resuming by hand. The cohort runner handles these checks and generates the tracking refinement automatically.
+
+To run a single BeamLap source with the frozen budget and automatic resumption, use `python -B -u -m racing_line.campaign --manifest experiments/samples.json --only replay-3345 run`. The manual equivalent takes the `input` from that row as `$lap` and an unused `$work`, for example `experiments/manual/replay-3345`. Omit `pace-safe` from the external candidate list. Never transfer geometry to a different source.
 
 | Option | Default | Effect |
 | --- | ---: | --- |
@@ -93,7 +114,7 @@ Raw game files and attempt journals are in `raw/<UTC-start-ID>/`. The portable Z
 Each study exports its confirmed selection as `best-line.json`. To drive it again with the same AI settings and regular launch, run the following command on the same level.
 
 ```powershell
-python -B ai_lap.py --lap experiments/primary-preview/best-line.json --aggression 0.9 --no-live
+python -B ai_lap.py --lap experiments/primary-confirm/best-line.json --aggression 0.9 --no-live
 ```
 
 Open the winning study's `drive.html` in a browser after validation. The map shows the submitted candidate, the actual candidate and seam-only AI trajectories and the original human line on request. Click the map or the speed plot for measured speed, gear, brake and throttle on both validation laps. Each group uses its actual lap nearest the validation median. `corners.csv` lists the first brake of at least 10%, the minimum speed and the first subsequent throttle of at least 90%, where the measured pedal crosses those thresholds.
@@ -111,20 +132,35 @@ python -B -m racing_line.followup --manifest experiments/samples.json report
 python -B -m racing_line.envelope --work experiments/interlagos --series final-1
 ```
 
-The [primary development study](DEVELOPMENT.md) tests variable node spacing and local adjustments
-to rounded chords. The separate [approach-based spacing study](PREVIEW.md) tests a geometry change
-motivated by the game's racing planner. Run these sequentially, with exclusive access to the game.
-Each study uses its own alternating validation starts. See [the feasibility estimate](ENVELOPE.md)
-for the assumptions behind the time bound.
+Execute the linked generation and planning steps in order, followed by each document's live command.
+Keep exclusive access to the game. Each `run` command resumes the corresponding frozen study.
 
-To regenerate the reference-limit analysis and the best confirmed line index across the finished
-studies, run the following offline commands from the same root.
+| Study | Offline inputs and parameter choices | Saved work directory |
+| --- | --- | --- |
+| [v2 response](RESPONSE.md) | Initial seam calibration and v1 search results | `experiments/response/primary` |
+| [v3 variable spacing](DEVELOPMENT.md) | Original time model, v2 response and normal offsets | `experiments/primary-dev` |
+| [v4 approach spacing](PREVIEW.md) | Measured approach speeds, projected tyres and split limits | `experiments/primary-preview` |
+| [v5 block combinations](BLEND.md) | Four measured sections drawn only from primary v2–v4 screens | `experiments/primary-blend` |
+| [v6 local refinement](POLISH.md) | Lateral and longitudinal moves on v4 and v5 screens | `experiments/primary-polish` |
+| [Independent confirmation](CONFIRMATION.md) | Identical file from the lowest validated median across v1–v6 | `experiments/primary-confirm` |
+
+Use the original manifest and a different work folder per study. All later primary studies reuse
+the initial three reference IDs only for screening. Each comparison has separate alternating
+starts. See [the feasibility estimate](ENVELOPE.md) for the assumptions behind the time bound.
+
+After v1 and v2 have stopped, the optional `--report-unavailable` step in [RESPONSE.md](RESPONSE.md)
+records why a repeat could not start for a source lacking a reference. To regenerate the original
+external table, the wheel maps and the final comparisons from local evidence, use these offline commands.
 
 ```powershell
+python -B -m racing_line.campaign --manifest experiments/samples.json report
 python -B -m racing_line.excursions --manifest experiments/samples.json
-python -B -m racing_line.results --manifest experiments/samples.json --extra-primary experiments/primary-dev --extra-primary experiments/primary-preview --audit
+python -B -m racing_line.footprint --manifest experiments/samples.json
+python -B -m racing_line.results --manifest experiments/samples.json --confirmation --audit
 ```
 
-The index projects each confirmed result back to its own validation series. Use the original
-comparison for the transfer question. For the primary recording, the best confirmed candidate
-across the separate studies determines which reusable geometry and guide to consult.
+Use `comparison.csv` for transfer of the v1 procedure. The [final index](../experiments/validated.md)
+and [CSV](../experiments/validated.csv) combine the fixed-line primary confirmation with the per-source
+external outcomes. The [series CSV](../experiments/primary-studies.csv) retains the separate
+selection measurements. The [driving instructions](DRIVING.md) explain offline playback,
+braking, throttle and the wheel close-ups.
