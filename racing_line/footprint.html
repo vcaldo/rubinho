@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gheo Interlagos · Seam reference tyre evidence</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#71e6bf;--sun:#ffd28c;--rule:#324147;--dim:#b3c2c5}
+body{margin:0 auto;background:#11191c;color:#f1f5f4;max-width:1180px;padding:36px 36px 60px;font:16px/1.55 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+p,h1,h2,h3{margin:0}
+header{margin-bottom:20px;max-width:82ch}
+header p:last-child{color:var(--dim);line-height:1.55}
+h1{font-size:clamp(28px,4vw,47px);letter-spacing:-.04em;margin:0 0 8px;line-height:1.18}
+.tag{color:var(--accent);font-weight:700;font-size:12px;letter-spacing:.11em;text-transform:uppercase;margin-bottom:8px}
+.exit{color:#ff918c}.unknown{color:var(--sun)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 18px}
+a{color:var(--accent);text-decoration:none}
+a:hover,a:focus{color:white;text-decoration:underline}
+nav a{font-size:14px;padding:4px 12px;border:1px solid var(--rule);border-radius:5px}
+.legend{color:var(--dim);display:flex;gap:12px 22px;flex-wrap:wrap;font-size:14px}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:26px;border-top:3px solid var(--accent)}
+.legend .target{border-top:3px dashed var(--sun)}
+.legend .stripe{border-top:2px solid #f4f3e7}
+.legend .out{border:none;background:#ff7974;width:9px;height:9px;border-radius:50%}
+article{margin:32px 0 0;border-top:1px solid var(--rule);padding-top:22px;scroll-margin-top:12px}
+h2{font-size:27px;font-weight:600;letter-spacing:-.03em}
+h2 small{font-weight:400;font-size:16px;color:var(--dim);letter-spacing:normal;margin-left:12px}
+.meta{color:var(--dim);margin:0 0 18px}
+.frame{display:grid;grid-template-columns:1.08fr 1fr;gap:clamp(22px,3vw,44px);align-items:center}
+svg{display:block;width:100%;height:auto;border-radius:8px;overflow:hidden}
+.hub{fill:#fff;stroke:#0c1417;stroke-width:3.5;paint-order:stroke;font:600 16px "Segoe UI",sans-serif}
+.summary{min-width:0}
+.summary h3{font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.12}
+dl{display:grid;grid-template-columns:1fr auto;gap:5px 16px;margin:18px 0}
+dt{color:var(--dim)}dd{margin:0;text-align:right;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:14px 0}
+th,td{text-align:right;border-bottom:1px solid var(--rule);padding:6px 0}
+th{font-weight:600;color:var(--dim);border-top:1px solid var(--rule)}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
+td:nth-child(2){font-size:12px}
+.summary p:not(.tag),footer{font-size:14px;color:var(--dim)}
+code{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+footer{margin-top:42px;padding-top:20px;border-top:1px solid var(--rule);max-width:95ch}
+footer p+p{margin-top:10px}
+@media(max-width:780px){body{padding:24px 18px}.frame{grid-template-columns:1fr}h2 small{display:block;margin:0}.legend{gap:9px 16px}article{padding-top:16px}}
+@media print{body{color:black;background:white;max-width:none;padding:0;--dim:#334046;--rule:#bbb;--accent:#006648}article{break-inside:avoid}nav{display:none}.frame{grid-template-columns:1fr 1fr;gap:15px}.summary{font-size:12px}table{font-size:11px}th,td{padding:3px 0}.exit{color:#a52524}.unknown{color:#785217}}
+</style>
+</head>
+<body>
+<header>
+<p class="tag">Rubinho · Gheo Interlagos</p>
+<h1>Seam reference tyre evidence</h1>
+<p>Inspect the deepest recorded exit on each source's initial rolling laps. Where there was no exit, the view shows the first unresolved frame or the smallest supporting contact. Each plot shows one measured frame and the path around it.</p>
+</header>
+<nav aria-label="Source recording">$nav</nav>
+<div class="legend"><span><i></i>Measured car</span><span><i class="target"></i>Seam target</span><span><i class="stripe"></i>Painted edge</span><span><i class="out"></i>Tyre past tolerance</span></div>
+<main>
+$articles
+</main>
+<footer>
+<p>The view points forward along the circuit at the measured station. The four markers locate wheel hubs. Their screen size is for legibility. The edge column adds half of each tyre's measured width to the calibrated inward distance at the hub. A negative value places even the inward edge of the tyre beyond the stripe.</p>
+<p>The normal test requires at least one loaded tyre on a hard surface overlapping the track. Four loaded tyres more than 0.35 m outside confirm an exit. Uncertain intervals and ambiguous pit geometry are recorded separately. All lap times, including ineligible clocks, remain in the journal.</p>
+<p><a href="reference-limits.csv">Reference summary CSV</a> · <a href="excursions.csv">Every exit CSV</a> · <a href="unique-starts.csv">All starts CSV</a></p>
+</footer>
+</body>
+</html>

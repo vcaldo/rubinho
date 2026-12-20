@@ -1,0 +1,70 @@
+"""Independent accounting of the current experiment and repeated screening references."""
+import unittest
+
+from racing_line import ledger, results
+
+
+def row(i, line, time, stage="reference", valid=True):
+    return dict(id=str(i), stage=stage, line=line, status="finished", rolling_lap_s=time,
+                laps_s=[150, time], top_speed_kmh=180, damage=0, script_sha256=line, protocol_sha256="fixed",
+                laps=[dict(start="standing"), dict(start="rolling", valid=valid, sha256="telemetry")])
+
+
+class LedgerTests(unittest.TestCase):
+    def setUp(self):
+        self.sample = dict(id="driver-a", input_sha256="a")
+        self.base = [row(i, "seam", t) for i, t in enumerate([130, 131, 135])]
+
+    def test_inheritance_counted_once_only_with_same_fingerprint(self):
+        out = {}
+        self.assertTrue(ledger.add(out, self.sample, "v1", self.base[0], "zip"))
+        self.assertFalse(ledger.add(out, self.sample, "v2", self.base[0], "zip"))
+        self.assertEqual(len(out), 1)
+        with self.assertRaises(ValueError):
+            ledger.add(out, self.sample, "v3", self.base[0], "different")
+        with self.assertRaises(ValueError):
+            ledger.add(out, dict(self.sample, id="driver-b"), "v2", self.base[0], "zip")
+        race = row(10, "new", 89, "validation-test")
+        ledger.add(out, self.sample, "v1", race, "same")
+        with self.assertRaises(ValueError):
+            ledger.add(out, self.sample, "v2", race, "same")
+
+    def test_validation_does_not_depend_on_screening_times_or_exits(self):
+        rows = self.base + [row(3, "new", 50, "search")]
+        for i, time in enumerate([100, 65.01, 100, 30, 101, 65, 99, 65.01]):
+            rows.append(row(i + 4, "new" if i % 2 else "seam", time, "validation-test", valid=i != 3))
+        result, = ledger.check_comparisons(rows)
+        self.assertEqual(result["base_s"], 100)
+        self.assertEqual(result["candidate_s"], 65.01)
+        self.assertFalse(result["met"])
+        self.assertTrue(result["confirmed"])
+        self.assertFalse(ledger.check_comparisons(rows[:-1])[0]["confirmed"])
+        with self.assertRaises(ValueError):
+            ledger.check_comparisons(rows[1:])
+
+    def test_mixed_stages_and_original_rejected(self):
+        for other in [row(5, "base", 100), row(5, "seam", 100, "seam-control"),
+                      row(5, "other", 100, "validation-test")]:
+            with self.assertRaises(ValueError):
+                ledger.check_comparisons(self.base + [other])
+
+    def test_unknown_track_contact_is_distinct_from_an_exit(self):
+        start = self.base[0]
+        start["laps"][1].update(valid=False, reasons=["unresolved"], events=[dict(kind="unresolved")])
+        start["partial"] = dict(events=[dict(kind="exit")])
+        record = ledger.describe(self.sample, "v1", start, "archive")
+        self.assertTrue(record["rolling_uncertain"])
+        self.assertEqual(record["partial_exits"], 1)
+        self.assertEqual(record["rolling_exits"], 0)
+        self.assertFalse(record["eligible"])
+
+    def test_select_lowest_validated_time_and_preserve_its_baseline(self):
+        faster_gain = dict(base_s=147.0, candidate_s=130, gain_pct=11.56, outcome="improved")
+        faster_lap = dict(base_s=137.0, candidate_s=128, gain_pct=6.57, outcome="improved")
+        incomplete = dict(screened_s=94, outcome="inconclusive")
+        self.assertIs(results.best([incomplete, faster_gain, faster_lap]), faster_lap)
+        self.assertIs(results.best([incomplete, dict(outcome="pending")]), incomplete)
+
+
+if __name__ == "__main__":
+    unittest.main()

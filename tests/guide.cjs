@@ -1,0 +1,89 @@
+// Optional offline JavaScript regression check using a generated, self-contained guide.
+// Run with node tests/guide.cjs experiments/interlagos/drive.html.
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const html = fs.readFileSync(process.argv[2], "utf8");
+const json = html.match(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/)[1];
+const payload = JSON.parse(json);
+const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+
+function check(width, height) {
+  let strokes = 0;
+  const handlers = {};
+  const elements = {};
+  const canvas = {
+    beginPath() {}, closePath() {}, clearRect() {}, save() {}, restore() {}, fill() {},
+    setLineDash() {}, stroke() { strokes++; },
+  };
+  for (const key of ["setTransform", "scale", "translate", "moveTo", "lineTo", "arc", "roundRect", "rotate", "fillRect"]) {
+    canvas[key] = (...values) => assert.ok(values.every(Number.isFinite), key + " needs finite coordinates");
+  }
+  canvas.fillText = (text, x, y) => assert.ok(text != null && Number.isFinite(x) && Number.isFinite(y));
+
+  function element(id) {
+    return {
+      clientWidth: width, clientHeight: id === "chart" ? 158 : height, style: {}, checked: id !== "showHuman",
+      textContent: "", children: [], append(child) { this.children.push(child); },
+      classList: { toggle() {} }, setAttribute(key, value) { this[key] = value; },
+      setPointerCapture() {}, hasPointerCapture() { return true; }, getContext() { return canvas; },
+      getBoundingClientRect() { return { left: 0, top: 0 }; },
+    };
+  }
+  for (const match of html.matchAll(/\bid="([^"]+)"/g)) elements[match[1]] = element(match[1]);
+  elements.data.textContent = json;
+  const events = { addEventListener(key, callback) { handlers[key] = callback; } };
+  const doc = { ...events, getElementById(id) { return elements[id]; }, createElement: element };
+  vm.runInNewContext(code, { document: doc, window: events, devicePixelRatio: 2 }, { timeout: 5000 });
+  const e = elements;
+  assert.equal(e.turns.children.length, payload.turns.length);
+  assert.equal(e.gain.textContent, payload.comparison.gain_pct.toFixed(2) + "%");
+  assert.ok(e.provenance.textContent.includes(payload.id));
+  assert.ok(e.print.innerHTML.includes("Min km/h"));
+  assert.ok(strokes > 6);
+  const pedal = n => n == null ? "—" : n + "%";
+  const gear = n => n === 0 ? "N" : n ?? "—";
+  function signals() {
+    const row = payload.samples[e.station.textContent];
+    assert.equal(e.speed.textContent, row[2].toFixed(1));
+    assert.equal(e.gear.textContent, gear(row[4]));
+    assert.equal(e.brakePct.textContent, pedal(row[5]));
+    assert.equal(e.gasPct.textContent, pedal(row[6]));
+    assert.ok(e.baselineSignals.textContent.includes(row[3].toFixed(1) + " km/h"));
+    assert.ok(e.baselineSignals.textContent.includes("Gear " + gear(row[8])));
+    assert.ok(e.baselineSignals.textContent.includes("Brake " + pedal(row[9])));
+    assert.ok(e.baselineSignals.textContent.includes("Throttle " + pedal(row[10])));
+  }
+  signals();
+  for (const button of e.turns.children) {
+    button.onclick();
+    assert.equal(button["aria-pressed"], true);
+    signals();
+  }
+  e.fit.onclick();
+  e.focus.onclick();
+  e.plus.onclick();
+  e.minus.onclick();
+  e.showHuman.checked = true;
+  e.showHuman.onchange();
+  e.seek.oninput({ target: { value: 0 } });
+  handlers.keydown({ key: "ArrowLeft", preventDefault() {} });
+  assert.equal(e.station.textContent, payload.samples.length - 1);
+  handlers.keydown({ key: "ArrowRight", shiftKey: true, preventDefault() {} });
+  assert.equal(e.station.textContent, 9);
+  const pointer = { currentTarget: e.map, clientX: width / 2, clientY: height / 2, pointerId: 1 };
+  e.map.onpointerdown(pointer);
+  e.map.onpointerup(pointer);
+  signals();
+  e.chart.onpointerdown({ ...pointer, currentTarget: e.chart, clientX: width - 20 });
+  assert.equal(e.station.textContent, payload.samples.length - 1);
+  signals();
+  handlers.resize();
+  handlers.beforeprint();
+  console.log("Guide logic checked at " + width + " px with " + payload.turns.length + " groups and "
+              + payload.samples.length + " measured stations");
+}
+
+check(930, 555);
+check(340, 365);

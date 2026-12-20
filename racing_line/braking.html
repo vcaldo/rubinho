@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gheo Interlagos · $line brake points</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#112f35;--dim:#4d6265;--rule:#d8e1df;--brake:#ad3b1a}
+body{margin:0 auto;max-width:980px;padding:35px;color:var(--ink);font:16px/1.45 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header,.layout,li{display:flex;align-items:center}
+header{justify-content:space-between;gap:12px;padding-bottom:18px;border-bottom:2px solid var(--ink)}
+h1,h2,p,ol{margin:0}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.16;letter-spacing:-.04em}
+h2{font-size:20px;letter-spacing:-.025em}
+.kicker{font-size:12px;text-transform:uppercase;letter-spacing:.11em;font-weight:700;color:var(--brake);margin-bottom:5px}
+.times{white-space:nowrap;text-align:right;font-size:20px;font-weight:650}
+small,footer,aside{display:block;color:var(--dim);font-size:14px;font-weight:400}
+aside{margin-top:12px}
+.layout{gap:4%;margin:12px 0 16px}
+svg{display:block;width:38%;font:700 13px "Segoe UI",sans-serif}
+ol{flex:1;padding:0;list-style:none}
+li{gap:15px;margin:0;padding:13px 0;line-height:1.4;border-bottom:1px solid var(--rule)}
+li:last-child{border-bottom:none}
+li b{color:var(--brake);width:22px;text-align:center;border:1.5px solid var(--brake);font-size:14px;border-radius:20px}
+li span:last-child{margin-left:auto;text-align:right;white-space:nowrap}
+li span:last-child strong{color:var(--brake)}
+li small{margin-top:3px}
+.scroller{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap;margin:7px 0}
+th,td{text-align:right;border-bottom:1px solid var(--rule);padding:6px 6px}
+th:first-child{text-align:left}
+thead{color:var(--dim);border-top:1px solid var(--ink)}
+footer{margin-top:12px}
+footer p+p{margin-top:6px}
+a{color:#006256}
+code{font-size:12px;overflow-wrap:anywhere}
+@media screen and (max-width:730px){body{padding:18px}header,.layout{display:block}.times{text-align:left;margin-top:12px}svg{margin:0 auto;width:min(78%,305px)}li{gap:8px;font-size:14px}li small{font-size:12px}li b{width:19px;font-size:12px}th,td{font-size:13px}}
+@page{size:portrait;margin:11mm}
+@media print{body{padding:0;max-width:none;font-size:10pt}header{padding-bottom:10px}h1{font-size:20pt}.kicker{font-size:8pt}h2,.times{font-size:13pt}.layout{margin:4px 0 8px}svg{width:37%}li{padding:7px 0;gap:8px}li b{font-size:9pt;width:19px}th,td{padding:3px}aside,small,footer,table,code{font-size:8.5pt}aside,footer{margin-top:8px}.scroller{overflow:visible}.links{display:none}}
+</style>
+</head>
+<body>
+<header>
+<div><p class="kicker">Rubinho · $line · Gheo Interlagos</p><h1>Braking points</h1></div>
+<p class="times"><small>Seam → candidate median</small>$baseline → $candidate s</p>
+</header>
+<aside>Read the numbered markers in lap order. The bold distance is where braking began. Speeds and gears show entry and the following speed minimum. Power marks the first sustained return to at least 90% throttle.</aside>
+<main>
+<div class="layout">$diagram<ol>$cards</ol></div>
+<h2>How consistently did the AI brake?</h2>
+<div class="scroller">
+<table>
+<thead><tr><th>Turn</th><th>Brake (m)</th><th>Last (m)</th><th>Low (m)</th><th>Peak brake</th><th>Onset range (m)</th><th>Matches</th></tr></thead>
+<tbody>$table</tbody>
+</table>
+</div>
+</main>
+<footer>
+<p>Distances follow the dashboard's fixed circuit reference from 0 m. The markers sit on the centerline for clarity. They show simulator measurements from one eligible candidate lap near its validation median. The range uses every uniquely matched onset in the same turn within 35 m across eligible candidate laps.</p>
+<p>The sheet includes at least 0.55 s of brake at or above 10% per episode. Last marks the final such sample. Low is the subsequent speed minimum within 2.75 s. Power requires 0.30 s of continuous throttle at or above 90%. Short taps can still appear in the interactive map.</p>
+<p>Run <code>$ident</code> · Sunburst Rally Asphalt (M)</p>
+<p class="links"><a href="drive.html">Interactive driving guide</a> · <a href="braking.csv">Download measurements</a></p>
+</footer>
+</body>
+</html>
