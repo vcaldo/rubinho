@@ -87,3 +87,23 @@ python -B -m racing_line.sparse --parent preview-inset-high
 ```
 
 The [17-trial log](../experiments/primary-polish/sparse-preview-inset-high.json) preserves the input IDs, parameters in the order above, score components, polygon hashes and exclusions. These are exploratory predictions. The geometry comparisons still use only independent BeamNG starts.
+
+## Differentiating the planner forecast
+
+A separate v7 pilot in [joint.py](joint.py) tested moving all free lateral positions in one step using the estimated time of the controller. It starts at the same measured `preview-inset-high` screen. The first and last 20 m stay fixed.
+
+For each free knot i, evaluate the nominal model after shifting that point along its initial normal by ±δ. Divide the difference of the two predicted times by 2δ to get a sensitivity gᵢ in s/m. Repeat each pass on a copy of the current polygon after 16 spring iterations. In this second calculation the perturbation comes **after** relaxation. This is a direction heuristic because the derivatives of the relaxation steps are omitted.
+
+The direction u solves (I + w⁴ DᵀD) u = −g, where D is the second derivative on the nonuniform initial grid. For the incoming and outgoing lengths a and b its value is
+
+```text
+(Du)ᵢ = 2 ((uᵢ₊₁ − uᵢ)/b − (uᵢ − uᵢ₋₁)/a) / (a + b).
+```
+
+This suppresses oscillating offsets. Set fixed variables to zero and solve in the folded band order from the original pace solver. Freeze points where the direction would push against a bound within 1 mm and repeat up to five solves. Normalize the largest displacement to the scheduled step. Apply fractions 1, ½, ¼, ⅛ and ¹⁄₁₆. Clip cumulative shifts to 86% of the constrained solver's clearance above, with an absolute 0.60 m cap. Recheck the rounded proposals, subdivision, outline and the full measured footprint. Require 0.22 m projected support, 0.0007 s combined improvement and no regression above 0.007 s in either model.
+
+```powershell
+python -B -m racing_line.joint
+```
+
+The [pilot log](../experiments/primary-joint/pilot.json) records the filter lengths from 23 to 5 m, finite differences from 60 to 6 mm, step sizes from 0.30 to 0.04 m and all 80 line-search trials. Ten moves with a maximum cumulative shift of 0.198 m changed the score from 126.287 to 126.233 s. The direct nominal forecast gained 0.157 s but the relaxed one gained only 0.035 s. Even the combined improvement fell well short of the paired local search on the same parent (126.039 s). We retained this diagnostic offline.
