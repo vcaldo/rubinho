@@ -73,3 +73,41 @@ Retain at most 14 variants per sector. Measure separation at 15 evenly spaced in
 ```powershell
 python -B -u -m racing_line.stride pilot stride-shape stride-hard stride-rapid stride-guard
 ```
+
+## Measured sector search and the next drives
+
+All ten sector tests completed and qualified in wave 10. Times are the original rolling clocks. The minimum column is the smallest observed supporting overlap. The last column is elapsed time with at least one measured contact on a soft surface. An eligible lap can have two tyres on grass.
+
+| Screen | Rolling (s) | Minimum (m) | Soft (s) |
+| --- | ---: | ---: | ---: |
+| grip-flow parent | 126.268 | 0.1923 | 0.000 |
+| scout-01 | 126.207 | 0.0837 | 1.234 |
+| scout-02 | 126.368 | 0.1362 | 0.733 |
+| scout-03 | 126.602 | 0.1793 | 0.866 |
+| scout-04 | 126.401 | 0.1095 | 1.200 |
+| scout-05 | 126.567 | 0.1760 | 1.333 |
+| scout-06 | 126.368 | 0.1446 | 0.698 |
+| scout-07 | 126.336 | 0.1275 | 2.233 |
+| scout-08 | 126.367 | 0.1404 | 0.367 |
+| scout-09 | 126.536 | 0.0853 | 0.602 |
+| scout-10 | 126.434 | 0.1281 | 0.333 |
+
+The commanded movements in the Senna S and Bico de Pato consistently made the measured, entry-corrected clocks worse. Every tested shape lost 0.033–0.198 s at Senna and 0.025–0.096 s at Bico relative to the parent. The best observed improvement at Lago came from `scout-07`, 0.202 s raw or 0.196 s adjusted. The parent and trial both stayed in fifth at the slow point. Speeds near the 1,365 m station rose from 24.95 to 25.53 m/s, with an advantage still present at 1,710 m.
+
+The [relay selection](../experiments/primary-explore/offline/relay-selection.json) produced four unique scripts. Entries in the table are scout numbers in sector order. P means the unchanged parent. The last two columns are descriptive estimates, respectively the sum of uncorrected times and that sum after accounting for entry and exit speeds. Neither is a measured lap.
+
+| Rule | S | Sol | Lago | Ferradura | Pinheirinho | Bico | Mergulho | Junção | Raw (s) | Adjusted (s) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: |
+| clock | P | 08 | 07 | 05 | 02 | P | 04 | 06 | 125.954 | 125.925 |
+| transfer | P | 08 | 07 | 05 | 02 | P | P | 06 | 125.956 | 125.921 |
+| guard | P | 08 | 05 | 05 | 02 | P | P | P | 126.169 | 126.170 |
+| blend | 04 | 08 | 07 | 05 | 01 | 08 | P | 06 | 126.000 | 125.984 |
+
+The stride scripts were ready before the sector results. Their four independent starts come first. The relay scripts are next. The [stopping and local timing study](RESIDUAL.md) explains the later methods.
+
+```powershell
+python -B -m racing_line.explore plan stride-shape stride-hard stride-rapid stride-guard
+python -B -u -m racing_line.explore run
+python -B -m racing_line.explore plan relay-clock relay-transfer relay-guard relay-blend
+python -B -u -m racing_line.explore run
+```

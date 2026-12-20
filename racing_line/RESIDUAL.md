@@ -109,3 +109,7 @@ For applied throttle fraction u, limit the change between demands to [−F u, F 
 Generate with `python -B -u -m racing_line.release release-base release-rapid release-safe release-turn`. The logged sample lists and predicted acceleration changes are analysis fields. The controller receives only the verified spatial script.
 
 [The online sector search](ARENA.md) uses subsequent independent starts to estimate both the local time change and the remaining uncertainty.
+
+## First check on the fixed-count sector proposals
+
+On [the ten wave 10 screens](../experiments/primary-explore/offline/residual-008-010-010.json), the central stopping fit gave a mean absolute error of 0.219 s. The local correction gave 0.114 s and its mean signed error was −0.013 s. Part of this wave was already known during development. For an independent check [freeze the estimates](../experiments/primary-explore/offline/residual-forecasts-008.json) for the eight stride and stopping proposals before the first of those runs. All subsequent fits must be kept separate. The observed performance of `local-*` proposals also tests selection bias because their shapes were optimized directly against the estimated error.

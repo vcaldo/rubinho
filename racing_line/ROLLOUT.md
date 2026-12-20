@@ -144,3 +144,7 @@ python -B -u -m racing_line.brake_fit check --first 9 --last 10
 python -B -m racing_line.brake_fit assess-drive
 python -B -m racing_line.brake_fit assess-brake
 ```
+
+Both advance forecasts chose `scout-01`, the fastest of ten eligible trials. The initial model had a mean absolute error of 0.774 s. The updated engine reduced it to 0.713 s and both underestimated every clock. Of 44 pairs with unequal recorded times, they ordered 21 and 22 correctly. The [per-case comparison](../experiments/primary-explore/offline/drive-assessment.json) uses the submitted file digests.
+
+Revisiting the fourteen eligible screens from waves 9 and 10, the [stopping fit](../experiments/primary-explore/offline/brake-check-009-010.json) reduced mean absolute lap error from 0.631 to 0.201 s. The mean absolute speed error on braking samples fell from 0.351 to 0.211 m/s. Residual biases in specific curves motivated a [separate sector correction](RESIDUAL.md).
