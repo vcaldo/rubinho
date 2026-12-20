@@ -113,9 +113,10 @@ def study_files(manifest=MANIFEST):
             raise ValueError("Only audited public samples are supported")
     for folder, reports in INDEX.items():
         files.update(folder / name for name in reports)
-    draft = ROOT / "samples-before-priority-fix.json"
-    if draft.is_file():
-        files.add(draft)
+    for name in ("samples-before-priority-fix.json", "goal-change.json"):
+        retained = ROOT / name
+        if retained.is_file():
+            files.add(retained)
     with (ROOT / "unique-starts.csv").open(newline="", encoding="utf-8") as file:
         ledger_rows = list(csv.DictReader(file))
     expected = {r["id"]: r["archive_sha256"] for r in ledger_rows}
@@ -193,7 +194,7 @@ def bundle(output, full=False):
              f"Seam median         {facts['base_s']:.3f} s\n"
              f"Candidate median    {facts['candidate_s']:.3f} s\n"
              f"Measured saving     {facts['base_s']-facts['candidate_s']:.3f} s ({facts['gain_pct']:.3f}%)\n"
-             f"35% cutoff          {facts['threshold_s']:.6f} s\n\n")
+             f"{evidence.TARGET_LABEL} cutoff          {facts['threshold_s']:.6f} s\n\n")
     write(output / "Interlagos-reference.zip", files, intro + (
         "Extract first. Open overview.html in a browser and select a turn. Play follows one\n"
         "measured rolling lap. The primary-confirm folder contains the selected line,\n"

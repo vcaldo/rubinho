@@ -34,11 +34,11 @@ class LedgerTests(unittest.TestCase):
 
     def test_validation_does_not_depend_on_screening_times_or_exits(self):
         rows = self.base + [row(3, "new", 50, "search")]
-        for i, time in enumerate([100, 65.01, 100, 30, 101, 65, 99, 65.01]):
+        for i, time in enumerate([100, 90.01, 100, 30, 101, 90, 99, 90.01]):
             rows.append(row(i + 4, "new" if i % 2 else "seam", time, "validation-test", valid=i != 3))
         result, = ledger.check_comparisons(rows)
         self.assertEqual(result["base_s"], 100)
-        self.assertEqual(result["candidate_s"], 65.01)
+        self.assertEqual(result["candidate_s"], 90.01)
         self.assertFalse(result["met"])
         self.assertTrue(result["confirmed"])
         self.assertFalse(ledger.check_comparisons(rows[:-1])[0]["confirmed"])
@@ -96,11 +96,11 @@ class LedgerTests(unittest.TestCase):
         samples.append(dict(group="primary", outcome="improved", gain_pct=45.0, target_met=True))
         missing = results.external_summary(samples)
         self.assertIn("median is undefined", missing)
-        samples.extend(dict(group="external", gain_pct=gain, outcome="complete", target_met=gain >= 35)
-                       for gain in (-12, 0, 3, 35))
+        samples.extend(dict(group="external", gain_pct=gain, outcome="complete", target_met=gain >= 10)
+                       for gain in (-12, 0, 3, 10))
         summary = results.external_summary(samples)
         self.assertIn("2 of 4", summary)
-        self.assertIn("1 reached 35%", summary)
+        self.assertIn("1 reached 10%", summary)
         self.assertIn("1.500%", summary)
 
     def test_series_table_keeps_shared_baseline_and_search_outside_the_clocks(self):

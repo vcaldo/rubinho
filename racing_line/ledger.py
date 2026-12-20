@@ -87,7 +87,7 @@ def check_comparisons(rows):
         if len(series) % 2 == 0 and min(map(len, groups)) >= evidence.MIN_RUNS:
             a, b = map(statistics.median, groups)
             if (not result["confirmed"] or (a, b) != (result["base_s"], result["candidate_s"])
-                    or result["gain_pct"] != 100 * (a - b) / a or result["met"] != (b <= a * 0.65)):
+                    or result["gain_pct"] != 100 * (a - b) / a or result["met"] != (b <= a * evidence.TARGET)):
                 raise ValueError("Validation differs from the independent recalculation")
         elif result["confirmed"]:
             raise ValueError("Unexpected confirmation of an incomplete comparison")

@@ -42,7 +42,7 @@ class FollowupTests(unittest.TestCase):
         campaign.freeze(destination, plan)
         campaign.freeze(destination, followup.specification(self.manifest))
         self.assertEqual(plan["search_starts_max"], 3)
-        self.assertEqual(plan["target_ratio"], 0.65)
+        self.assertEqual(plan["target_ratio"], 0.90)
         with patch.object(followup.refine, "ROBUST_WEIGHT", 0.50), self.assertRaises(ValueError):
             campaign.freeze(destination, followup.specification(self.manifest))
 

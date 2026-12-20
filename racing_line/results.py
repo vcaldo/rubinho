@@ -156,9 +156,9 @@ def external_summary(rows):
     gains = [r["gain_pct"] for r in group if r.get("gain_pct") is not None]
     measured = (f"{sum(v > 0 for v in gains)} of {len(gains)} completed comparisons improved, "
                 f"{sum(v == 0 for v in gains)} tied and {sum(v < 0 for v in gains)} regressed. "
-                f"{sum(r.get('target_met') is True for r in group)} reached 35%. "
+                f"{sum(r.get('target_met') is True for r in group)} reached {evidence.TARGET_LABEL}. "
                 f"The median gain was {statistics.median(gains):.3f}%.") if gains else (
-        "No external comparison was completed. No improvement or 35% result could be confirmed. "
+        f"No external comparison was completed. No improvement or {evidence.TARGET_LABEL} result could be confirmed. "
         "The external median is undefined.")
     counts = {key: sum(r["outcome"] == key for r in group) for key in ("excluded", "inconclusive", "pending")}
     return (f"{measured} "
@@ -197,7 +197,7 @@ def render(folder, rows, repeat, series=()):
         "departure on standing, rolling and partial laps. Both counts and failures span the source history. "
         "A shared reference start counts once.",
         "",
-        "| Source | Driver | Original car | Study | B | C | Saved | Gain | Eligible B/C | Rolling exits | Events | Failures | Outcome | 35% | Geometry |",
+        f"| Source | Driver | Original car | Study | B | C | Saved | Gain | Eligible B/C | Rolling exits | Events | Failures | Outcome | {evidence.TARGET_LABEL} | Geometry |",
         "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
     ]
 
@@ -243,7 +243,7 @@ def render(folder, rows, repeat, series=()):
         text += ["", "## Primary comparisons", "",
                  "Each row uses only fresh alternating starts from one series. The [series CSV](primary-studies.csv) "
                  "preserves the unrounded threshold, clocks and start IDs. The study links lead to the attempt logs.",
-                 "", "| Study | Candidate | Eligible B/C | B (s) | C (s) | Saved (s) | Gain | 35% cutoff (s) |",
+                 "", f"| Study | Candidate | Eligible B/C | B (s) | C (s) | Saved (s) | Gain | {evidence.TARGET_LABEL} cutoff (s) |",
                  "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
         for row in series:
             cells = [f"[{row['study']}]({row['attempts_csv']})", row["line"],

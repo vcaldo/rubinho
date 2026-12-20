@@ -133,7 +133,7 @@ def summary(data):
         "",
         f"Pairing each observed baseline time with each candidate time gives savings from "
         f"{least:+.3f} to {most:+.3f} s. This describes the observed range only. "
-        f"The 35% cutoff for this comparison was {valid['threshold_s']:.6f} s.",
+        f"The {evidence.TARGET_LABEL} cutoff for this comparison was {valid['threshold_s']:.6f} s.",
         "",
         "Each row uses the same fixed distance boundaries on all eligible rolling laps. "
         "Positive savings mean the candidate was faster. Minimum speeds are in km/h. "

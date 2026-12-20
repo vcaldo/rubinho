@@ -167,7 +167,7 @@ def render(root):
     gap = result["candidate_s"] - target
     status = "met" if result["met"] else "missed"
     movement = "below" if gap <= 0 else "above"
-    goal = (f'<strong>35% target {status}.</strong> The cutoff was {target:.6f} s. '
+    goal = (f'<strong>{evidence.TARGET_LABEL} target {status}.</strong> The cutoff was {target:.6f} s. '
             f'The candidate was {abs(gap):.3f} s {movement} the cutoff. '
             f'{len(result["base_clean_s"])} eligible seam laps and {len(result["candidate_clean_s"])} '
             'eligible candidate laps entered these medians.')

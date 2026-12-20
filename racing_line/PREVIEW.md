@@ -98,7 +98,7 @@ python -B -m racing_line.excursions --manifest experiments/samples.json --primar
 python -B -m racing_line.results --manifest experiments/samples.json --extra-primary experiments/primary-dev --extra-primary $work --audit
 ```
 
-If needed, take the actual validation suffix from `campaign-state.json`. All results continue to use the independent measured lap clocks, the common wheel audit and the unrounded 0.65 comparison. This stage uses one recording and cannot estimate a transfer effect on other drivers.
+If needed, take the actual validation suffix from `campaign-state.json`. All results continue to use the independent measured lap clocks, the common wheel audit and the unrounded 0.90 comparison. This stage uses one recording and cannot estimate a transfer effect on other drivers.
 
 The [next primary study](BLEND.md) tests whether the strongest sections of several screens from the same source can work together on a full lap.
 
@@ -137,6 +137,6 @@ The 322-knot `preview-inset-high` beat the 415-knot version on the same parent b
 
 The [prospective forecast check](../experiments/primary-preview/spring-errors.json) lowered mean absolute timing error on the six new submissions from 0.572 s to 0.503 s. Both models were optimistic on every start. The relaxed model preferred `preview-inset-low` to `preview-inset-high` by less than 0.003 s. The measured result reversed their order by 0.166 s. This illustrates why the [local search](POLISH.md) checks two predictors and why the live measurement determines the finalist.
 
-In [fresh alternating validation](../experiments/primary-preview/sectors-preview-1.md), the seam clocks were 137.568, 137.506 and 137.470 s. The new line took 126.635, 126.600 and 126.601 s. All six rolling laps qualified, with no damage. The median fell from 137.506 to 126.601 s, saving 10.905 s (7.931%). The required clock was 89.3789 s. The candidate's worst observed support was 0.3033 m.
+In [fresh alternating validation](../experiments/primary-preview/sectors-preview-1.md), the seam clocks were 137.568, 137.506 and 137.470 s. The new line took 126.635, 126.600 and 126.601 s. All six rolling laps qualified, with no damage. The median fell from 137.506 to 126.601 s, saving 10.905 s (7.931%). The required clock was 123.7554 s. The candidate's worst observed support was 0.3033 m.
 
 All 13 groups were faster. The double right gained 1.540 s even though the median time on the brakes in that group increased by 0.13 s. The group's median minimum speed rose from 91.5 to 106.4 km/h. Over the whole lap, median brake time at 10% or more fell from 22.47 to 20.37 s, throttle at 90% or more rose from 73.67 to 75.77 s and neutral time fell from 2.60 to 1.60 s. Peak speed remained near 180.4 km/h. See the [interactive map](../experiments/primary-preview/drive.html) and [braking sheet](../experiments/primary-preview/braking.html).

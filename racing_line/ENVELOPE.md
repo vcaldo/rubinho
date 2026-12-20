@@ -1,4 +1,4 @@
-# How demanding is a 35% reduction at Interlagos?
+# How demanding is a 10% reduction at Interlagos?
 
 A rolling lap must turn as well as cover distance. Dividing the lap length by the maximum observed speed understates the restriction on sharp bends. A different line can shorten the route, so the length of the fastest observed trajectory is also a poor basis for a universal bound.
 
@@ -50,7 +50,7 @@ The JSON includes these three checks.
 
 The [v1 diagnostic](../experiments/interlagos/envelope.json) used all fourteen eligible rolling trajectories on the primary input. All crossed all 365 gates. The largest measured window speed was 50.074 m/s and the largest measured window acceleration was 9.298 m/s². The [screening snapshot](../experiments/interlagos/envelope-screening.json) contains the three earlier reference checks separately.
 
-The v1 validation baseline was 137.471 s, so the target was **89.35615 s**. At the generous assumed limits of 52 m/s and 15 m/s², the gate inequalities already require at least **92.647 s**. Even 55 m/s at the same acceleration requires about **90.474 s**. At 52 m/s the acceleration limit would have to be at least 17.304 m/s² for these inequalities to allow the target. That is about 1.86 times the largest measured change of window velocity per second.
+The v1 validation baseline was 137.471 s, so the 10% target is **123.7239 s**. At the generous assumed limits of 52 m/s and 15 m/s?, the gate inequalities require at least **92.647 s**. The acceleration cap would have to be at least 6.597 m/s? at 52 m/s for these inequalities to allow the revised target. The measured changes of window velocity already exceeded this level. We continued live search.
 
 Two sensitivity checks change one important assumption at a time. Both recompute the interval partition and recheck all fourteen trajectories. All still crossed all gates in order.
 
@@ -65,7 +65,7 @@ These are necessary conditions for the assumed motion. The bounds omit time lost
 
 ## Reproduction and limits
 
-Run after collecting the reference. For a completed validation series, pass the suffix of its stage name, such as `final-1`, to replace the screening threshold with **0.65 times the fresh validation baseline**.
+Run after collecting the reference. For a completed validation series, pass the suffix of its stage name, such as `final-1`, to replace the screening threshold with **0.90 times the fresh validation baseline**.
 
 ```powershell
 python -B -m racing_line.envelope --work experiments/interlagos --series final-1
@@ -88,16 +88,7 @@ C = max(F, min(U, F + c)).
 
 If the relevant acceleration window respects A, the actual duration is at least C. Even if it exceeds A, the actual duration is at least F, which is at least C − c. As before, choose the chain of disjoint intervals with the largest sum S of these costs. With k violations in the selected windows, the rolling duration must be at least S − k c. Reaching T seconds therefore requires k ≥ (S − T) / c. Round that lower bound up, allowing 10⁻⁸ s for arithmetic error. The implementation searches discounts from 0.1 to 3.8 s in 0.1 s increments and records the strongest certificate. The search does not have to find the globally best discount. Every chosen value gives a valid conditional inequality.
 
-For example, the [v2 supplement](../experiments/response/primary/exception-bounds.json) used T = 89.379550 s and obtained the following necessary counts. The last column still allows unlimited acceleration in one fewer interval than required.
-
-| A (m/s²) | Discount c (s) | Capped sum S (s) | Required disjoint windows above A | Minimum time with one fewer (s) |
-| ---: | ---: | ---: | ---: | ---: |
-| 10 | 2.8 | 101.380 | 5 | 90.180 |
-| 11 | 3.1 | 100.603 | 4 | 91.303 |
-| 12 | 2.8 | 97.680 | 3 | 92.080 |
-| 15 | 2.5 | 92.154 | 2 | 89.654 |
-
-The windows within any one row do not overlap in elapsed time. Adjacent windows may share a boundary gate. Different rows choose different chains, so the counts cannot be added together. The maximum measured window acceleration on **any** of the eligible v2 laps was about 9.20 m/s². The constraint uses changes in average velocity over tens of metres or more. An isolated high accelerometer reading does not satisfy it. Exceeding the speed assumption or missing a modeled gate can invalidate the counts.
+For example, the [v2 supplement](../experiments/response/primary/exception-bounds.json) used T = 123.756300 s. At caps of 10, 11, 12 and 15 m/s? the best capped sums were 104.646, 101.692, 99.094 and 92.647 s. **Zero** disjoint violations were required in every case. The revised goal passes this necessary test even at the lowest of the four caps. An individual accelerometer spike does not establish a change in average velocity over an entire window.
 
 Run after the matching envelope command. The new JSON points to the exact original diagnostic by SHA-256 and retains each chosen chain with costs and gate positions.
 
@@ -130,7 +121,7 @@ b ≤ (V T − D) / (V − v).
 
 These windows are shorter than the ones used for the turning bound. Their average speeds use the XY distance between successive interpolated gate crossings divided by the time between crossings. They differ from instantaneous speedometer readings. This calculation needs no acceleration assumption.
 
-For example, the [v2 speed budget](../experiments/response/primary/speed-budget.json) has a target of 89.379550 s and D = 4,044.861 m for gates extended by 2 m. The required mean speed is at least 162.918 km/h. At V = 52 m/s, the sum of windows below 120 km/h could take at most 32.297 s. The three eligible candidate laps spent 69.476, 69.545 and 69.540 s in those windows. The maximum measured adjacent-window speed among all six validation laps was 50.163 m/s. Even with the extension increased to 5.5 m per side, the minimum geometric length is about 3,970.272 m and the allowance below 120 km/h only grows to 36.293 s. This identifies the scale of the missing corner speed. Faster unseen trajectories could have a different distribution.
+For example, the [v2 speed budget](../experiments/response/primary/speed-budget.json) has a target of 123.756300 s and D = 4,044.861 m for gates extended by 2 m. The required mean speed is at least 117.663 km/h. At V = 52 m/s the sum of windows below 100 km/h could take at most 98.689 s. For 120 km/h the permitted duration is the entire target time. The three eligible candidate laps spent 69.476, 69.545 and 69.540 s in those windows. The maximum measured adjacent-window speed among all six validation laps was 50.163 m/s. Increasing the extension to 5.5 m per side lowers the mean requirement to 115.493 km/h. This relaxation leaves room for the revised goal. It does not model which speeds can be maintained around the bends.
 
 Regenerate both calculations for a completed primary study using its `campaign-state.json` selection. The output retains the lateral coordinates, both distance estimates, assumed speed cap, time allowances and every eligible validation start's measured values. The test suite checks the lower inequality against simple exact geometries.
 

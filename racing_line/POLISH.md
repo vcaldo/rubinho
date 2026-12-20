@@ -94,7 +94,7 @@ On the original run the reserved slot went to `blend-preview`, a 126.635 s scree
 
 [`polish_study.replay`](polish_study.py) reconstructs the winner of every move from the log. It checks the proposal schedule, cost acceptance, resulting polygon and initial and final forecasts, along with the final geometry, contact and guarded subdivision checks. The plan records the full log hash per proposal and the submitted script hash, and refuses repeated scripts. Regenerate the logs in a separate workspace to repeat the computation of all rejected alternatives independently.
 
-The [shared runner](study.py) inherits only the three initial seam references. It drives one independent start per shortlisted geometry, ranks eligible rolling times with start ID as the tiebreaker and enters fresh alternating validation. Each complete pair starts with the seam. Finish at the first pair boundary with at least three eligible laps per side. The cap is six pairs per finalist. Advance in rank only when the earlier comparison was inconclusive. Keep all original attempts. The target still compares the unrounded candidate median with 0.65 times the fresh baseline median.
+The [shared runner](study.py) inherits only the three initial seam references. It drives one independent start per shortlisted geometry, ranks eligible rolling times with start ID as the tiebreaker and enters fresh alternating validation. Each complete pair starts with the seam. Finish at the first pair boundary with at least three eligible laps per side. The cap is six pairs per finalist. Advance in rank only when the earlier comparison was inconclusive. Keep all original attempts. The target still compares the unrounded candidate median with 0.90 times the fresh baseline median.
 
 ## A rejected alternative on the same knots
 
@@ -153,7 +153,7 @@ The [retrospective spring calculation](../experiments/primary-polish/spring-erro
 
 ## Selection validation
 
-The first ranked script, `polish-protected`, has 316 submitted points. Its [six independent validation starts](../experiments/primary-polish/validation/polish-1.json) all completed without an exit or damage. The three seam clocks were 137.503, 137.540 and 137.580 s. The three candidate clocks were 126.605, 126.534 and 126.499 s. Their medians were **137.540 and 126.534 s**, saving **11.006 s (8.002%)**. The target was 89.401000 s.
+The first ranked script, `polish-protected`, has 316 submitted points. Its [six independent validation starts](../experiments/primary-polish/validation/polish-1.json) all completed without an exit or damage. The three seam clocks were 137.503, 137.540 and 137.580 s. The three candidate clocks were 126.605, 126.534 and 126.499 s. Their medians were **137.540 and 126.534 s**, saving **11.006 s (8.002%)**. The target was 123.786000 s.
 
 The [13 section medians](../experiments/primary-polish/sectors-polish-1.md) all improved. The largest saving, 1.523 s, came through the double right. The candidate kept a 106.5 km/h median minimum there, compared with 91.6 km/h on the reference. Brake use in that group increased from 1.94 to 2.23 s. Across the whole lap, the median time at or above 10% brake fell from 22.87 to 20.50 s. Near-full throttle stayed close at 73.87 and 73.77 s. Neutral time fell from 2.35 to 1.60 s. Peak speed remained about 180 km/h.
 

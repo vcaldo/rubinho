@@ -1,5 +1,12 @@
 # Reproducing the Gheo Interlagos experiment
 
+## Goal and retained evidence
+
+The current goal is **10%**. The screening limit is 0.90 times the median of the initial eligible seam starts. Validation recomputes 0.90 times the median of the fresh eligible seam starts and compares it with the candidate median before display rounding.
+
+The [goal amendment](../experiments/goal-change.json) documents the maintainer's revision during the last start of the first independent confirmation. The original 35% study remains in the local `experiments/exports/goal-35/Interlagos-study.zip` at revision `89a0f19`. We recalculated thresholds and dependent checksums from the same measurements, retaining every raw attempt. No additional reference starts were assigned to the external group. A fresh run uses the 10% goal throughout.
+
+
 Run the PowerShell commands from the repository root. Read the [technical method](METHOD.md) for the solver, eligibility rule and comparison.
 
 | Component | Version or input |
@@ -80,7 +87,7 @@ python -B -m racing_line --work $work --lap $lap test smooth smooth-coarse pace 
 python -B -m racing_line --work $work report --csv
 ```
 
-`reference` sends the normal thinned points with the existing seam correction. The frozen median and the 0.65 screening threshold live in `reference.json`. Stop that source if it cannot establish a reference. The `smooth` candidate changes the full lap. Use `generate` offline to save a reusable geometry JSON under `lines/`. Choose a new name for a changed line. The `test` command performs one independent start per listed line, so run it only for the unmeasured names when resuming by hand. The cohort runner handles these checks and generates the tracking refinement automatically.
+`reference` sends the normal thinned points with the existing seam correction. The frozen median and the 0.90 screening threshold live in `reference.json`. Stop that source if it cannot establish a reference. The `smooth` candidate changes the full lap. Use `generate` offline to save a reusable geometry JSON under `lines/`. Choose a new name for a changed line. The `test` command performs one independent start per listed line, so run it only for the unmeasured names when resuming by hand. The cohort runner handles these checks and generates the tracking refinement automatically.
 
 To run a single BeamLap source with the frozen budget and automatic resumption, use `python -B -u -m racing_line.campaign --manifest experiments/samples.json --only replay-3345 run`. The manual equivalent takes the `input` from that row as `$lap` and an unused `$work`, for example `experiments/manual/replay-3345`. Omit `pace-safe` from the external candidate list. Never transfer geometry to a different source.
 
@@ -105,7 +112,7 @@ python -B -m racing_line --work $work --lap $lap guide $choice --series manual
 python -B -m racing_line --work $work report --csv
 ```
 
-The validator keeps the standing and rolling times, exits, uncertainty and failures in order. Only the fresh validation rolling laps that pass the wheel audit enter the medians. Screening and validation use different starts. A gain of at least 35% requires a candidate median at or below 0.65 of the validation baseline before display rounding.
+The validator keeps the standing and rolling times, exits, uncertainty and failures in order. Only the fresh validation rolling laps that pass the wheel audit enter the medians. Screening and validation use different starts. A gain of at least 10% requires a candidate median at or below 0.90 of the validation baseline before display rounding.
 
 ## Inspect and reuse results
 

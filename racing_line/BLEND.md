@@ -58,7 +58,7 @@ The usual geometry test checks direction, spacing, the complete closing chord an
 
 For each block choice there are six connector schedules. Add the sum of the four observed block times to the nominal model's full-loop time on the new script, then subtract the sum of the four model forecasts on the parent blocks. This retains measured errors on the original blocks and uses the model for the combined effect of changing the transitions and speed continuity. Select the lowest adjusted prediction with all checks passed. Preserve all trials, including any rejection, in `offline/`. Before launch, rederive the plan, geometry and code hashes. Use each distinct survivor for one independent screen. Fastest eligible rolling time determines the first finalist, with start ID as a tiebreaker.
 
-The first three primary seam references keep their original IDs. Fresh validation alternates seam then candidate, ending after a complete pair when both sides have at least three eligible rolling starts. A series with fewer after six pairs is inconclusive. The next eligible screen may then enter its own alternating series. The 35% comparison uses only these fresh measurements.
+The first three primary seam references keep their original IDs. Fresh validation alternates seam then candidate, ending after a complete pair when both sides have at least three eligible rolling starts. A series with fewer after six pairs is inconclusive. The next eligible screen may then enter its own alternating series. The 10% comparison uses only these fresh measurements.
 
 ## Reproduction
 
@@ -114,7 +114,7 @@ The fastest new script kept the first, second and fourth blocks of `preview-inse
 
 ## Alternating validation
 
-The [six new rolling clocks](../experiments/primary-blend/validation/blend-1.json) were all eligible. The seam starts took 137.372, 137.540 and 137.503 s. The corresponding `blend-preview` starts took 126.635, 126.567 and 126.568 s. Medians of **137.503 and 126.568 s** yield a saving of **10.935 s (7.953%)**. The target was 89.376950 s. The candidate median improved by only 0.033 s over the v4 candidate median. Their observed timing ranges overlap, so the ranking alone gives little evidence of a repeatable advantage over v4.
+The [six new rolling clocks](../experiments/primary-blend/validation/blend-1.json) were all eligible. The seam starts took 137.372, 137.540 and 137.503 s. The corresponding `blend-preview` starts took 126.635, 126.567 and 126.568 s. Medians of **137.503 and 126.568 s** yield a saving of **10.935 s (7.953%)**. The target was 123.752700 s. The candidate median improved by only 0.033 s over the v4 candidate median. Their observed timing ranges overlap, so the ranking alone gives little evidence of a repeatable advantage over v4.
 
 The two scripts with 1,269 and 343 points both reached about 180 km/h. The [section medians](../experiments/primary-blend/sectors-blend-1.md) improved in all 13 groups. Median brake exposure fell from 22.50 to 20.40 s, near-full throttle rose from 73.63 to 76.07 s and time with a neutral gear reading fell from 2.37 to 1.60 s. At the first left the candidate's median minimum speed actually fell by 3.1 km/h. The following right switchback gained 1.208 s and its minimum rose from 60.0 to 83.2 km/h. Maximum speed in isolation would miss this change in the approach and exit.
 

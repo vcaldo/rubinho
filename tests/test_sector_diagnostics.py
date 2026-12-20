@@ -71,4 +71,4 @@ class SectorTests(unittest.TestCase):
         text = diagnose.summary(dict(validation=result, sector_medians=[]))
         self.assertIn("lost **1.500 s**", text)
         self.assertIn("-3.000 to +0.500 s", text)
-        self.assertIn("65.000000 s", text)
+        self.assertIn("90.000000 s", text)

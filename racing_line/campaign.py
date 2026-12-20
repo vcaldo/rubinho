@@ -292,7 +292,7 @@ def report(samples, output):
     lines = ["# Gheo Interlagos geometry campaign", "",
              "Times are in seconds. Validation counts refer to the displayed series. "
              "All exits count detected events across all starts and laps.", "",
-             "| Source | Original car | B | C | Saved | Gain | Eligible B/C | All exits | All failures | Outcome | 35% |",
+             f"| Source | Original car | B | C | Saved | Gain | Eligible B/C | All exits | All failures | Outcome | {evidence.TARGET_LABEL} |",
              "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |"]
     for row in rows:
         cells = [row["id"], " ".join(filter(None, (row.get("vehicle"), row.get("configuration"))))]
@@ -305,7 +305,7 @@ def report(samples, output):
     referenced = [row for row in rows if row.get("reference_attempts")]
     if referenced:
         lines += ["", "## Screening references", "",
-                  "| Source | Starts | Eligible rolling laps | Seam median (s) | 35% threshold (s) |",
+                  f"| Source | Starts | Eligible rolling laps | Seam median (s) | {evidence.TARGET_LABEL} threshold (s) |",
                   "| --- | ---: | ---: | ---: | ---: |"]
         for r in referenced:
             median_s = f"{r['reference_median_s']:.3f}" if r["reference_median_s"] is not None else "-"
@@ -319,7 +319,7 @@ def report(samples, output):
         lines += [f"| {r['id']} | {r['screened_line']} | {r['screened_s']:.3f} | "
                   f"{r['screened_gain_pct']:.3f} |" for r in screens]
     lines += ["", f"External comparisons improved {group['improved']} of {group['completed']}. "
-              f"{group['target_met']} met 35%. Excluded inputs {group['excluded']}, "
+              f"{group['target_met']} met {evidence.TARGET_LABEL}. Excluded inputs {group['excluded']}, "
               f"inconclusive comparisons {group['inconclusive']}, pending {group['pending']}.",
               f"Median external gain: {group['median_gain_pct']:.3f}%." if completed else
               "The external median requires a completed comparison."]

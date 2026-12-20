@@ -72,7 +72,7 @@ class CampaignTests(unittest.TestCase):
     def test_report_does_not_pool_laps_or_confirm_an_outside_lap(self):
         specs = []
         for ident, base, candidate, category in (
-            ("sample-one", 100, 65, "external"), ("sample-two", 200, 220, "external"),
+            ("sample-one", 100, 90, "external"), ("sample-two", 200, 220, "external"),
             ("sample-three", 150, 100, "primary"),
         ):
             work = self.root / ident
@@ -92,12 +92,12 @@ class CampaignTests(unittest.TestCase):
         with patch("builtins.print"):
             campaign.report(specs, self.root)
         results = bench.read(self.root / "comparison.json")
-        self.assertEqual(results["external"]["median_gain_pct"], 12.5)
+        self.assertEqual(results["external"]["median_gain_pct"], 0.0)
         self.assertEqual(results["external"]["target_met"], 1)
         self.assertEqual(results["external"]["improved"], 1)
         row = results["rows"][0]
         self.assertEqual((row["base_eligible"], row["candidate_eligible"], row["all_exits"]), (3, 3, 1))
-        self.assertEqual(row["gain_pct"], 35)
+        self.assertEqual(row["gain_pct"], 10)
         self.assertEqual(row["best_exit_gain_pct"], 80)
 
     def test_candidate_ranking_and_budget_are_frozen_by_group(self):

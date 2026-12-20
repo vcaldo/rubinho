@@ -34,15 +34,15 @@ class ComparisonTests(unittest.TestCase):
     def test_alternation_wraps_exits_and_failures(self):
         stage = "validation-test"
         rows = self.base + [attempt(i + 3, "base" if i % 2 == 0 else "line", t, stage, i != 1)
-                            for i, t in enumerate([119, 0.1, 120, 79, 140, 77, 121, 78])]
+                            for i, t in enumerate([119, 0.1, 120, 109, 140, 107, 121, 108])]
         rows[7]["status"] = "failed"
         self.assertFalse(evidence.validation(rows[:-1], "line", stage)["confirmed"])
         result = evidence.validation(rows, "line", stage)
         self.assertEqual(result["base_s"], 120)
-        self.assertEqual(result["candidate_s"], 78)
-        self.assertEqual(result["gain_pct"], 35)
+        self.assertEqual(result["candidate_s"], 108)
+        self.assertEqual(result["gain_pct"], 10)
         self.assertTrue(result["met"])
-        self.assertFalse(evidence.compare([120] * 3, [78.001] * 3)["met"])
+        self.assertFalse(evidence.compare([120] * 3, [108.001] * 3)["met"])
         with self.assertRaises(ValueError):
             evidence.validation(rows[0:4] + rows[5:], "line", stage)
 
@@ -88,7 +88,7 @@ class ComparisonTests(unittest.TestCase):
                   for i, t in enumerate([96, 81, 95, 82, 94, 83])]
         final = evidence.validation(trial, "line", stage)
         self.assertEqual(final["base_s"], 95)
-        self.assertFalse(final["met"])
+        self.assertTrue(final["met"])
         self.assertAlmostEqual(final["gain_pct"], 100 * (95 - 82) / 95)
         trial[-2]["line"] = trial[-2]["script_sha256"] = "base"
         with self.assertRaises(ValueError):
@@ -99,7 +99,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(evidence.control(trial)["line"], "seam")
         stage = "validation-seam"
         trial += [attempt(i + 3, "seam" if i % 2 == 0 else "line", t, stage)
-                  for i, t in enumerate([100, 64, 101, 65, 99, 66])]
+                  for i, t in enumerate([100, 89, 101, 90, 99, 91])]
         self.assertTrue(evidence.validation(trial, "line", stage)["met"])
 
     def test_small_seam_difference_leaves_original_in_place(self):

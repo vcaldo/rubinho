@@ -7,7 +7,8 @@ from dashboard import catalog
 from . import bench, limits
 
 MIN_RUNS = 3  # independent starts per line
-TARGET = 0.65  # maximum candidate/base median ratio
+TARGET = 0.90  # maximum candidate/base median ratio for the 10% goal
+TARGET_LABEL = f"{100 * (1 - TARGET):.0f}%"
 
 
 def partial_lap(path, number):

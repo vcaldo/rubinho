@@ -13,7 +13,7 @@ def row(i):
                 line="seam" if seam else "winner", protocol_sha256="settings",
                 script_sha256="seam" if seam else "fixed", status="finished",
                 laps=[{}, dict(start="rolling", valid=True)],
-                rolling_lap_s=100 if seam else 66)
+                rolling_lap_s=100 if seam else 91)
 
 
 class ConfirmationTests(unittest.TestCase):
@@ -36,7 +36,7 @@ class ConfirmationTests(unittest.TestCase):
         result = confirmation.check(self.rows, self.choice, set())
         self.assertTrue(result["confirmed"])
         self.assertFalse(result["met"])
-        self.assertEqual(result["gain_pct"], 34)
+        self.assertEqual(result["gain_pct"], 9)
         self.rows[4]["laps"][1]["valid"] = False
         self.assertFalse(confirmation.check(self.rows, self.choice, set())["confirmed"])
         repeated = confirmation.check(self.rows + [row(9), row(10)], self.choice, set())

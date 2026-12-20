@@ -93,10 +93,10 @@ The journal opens before installation and retains the line fingerprint, stage, r
 
 The initial reference and the validation series have separate roles. Freeze the median of at least three new eligible independent rolling laps on the seam-smoothed recording before testing candidates. Screen measured rolling laps against that median. During validation, start with the seam-only reference and alternate, keeping every attempt in order. A failed or outside lap consumes its turn. Continue in pairs until each line has at least three eligible rolling laps. The standing lap is retained even if it has an exit. Only the rolling lap determines eligibility for the time comparison.
 
-Use the existing millisecond summary times. For validation medians B and C, the improvement is **100 × (B − C) / B**. Confirm the goal only if C ≤ 0.65 B, before rounding the displayed percentage. The comparison rejects duplicate start IDs, mixed protocols, changed geometry under one name and broken alternation. Search runs never enter the final medians.
+Use the existing millisecond summary times. For validation medians B and C, the improvement is **100 × (B − C) / B**. Confirm the goal only if C ≤ 0.90 B, before rounding the displayed percentage. The comparison rejects duplicate start IDs, mixed protocols, changed geometry under one name and broken alternation. Search runs never enter the final medians.
 
 
-The same frozen optimizer and screening budget apply to every eligible external recording. The external report uses the median of the separately validated percentage gains and counts positive gains, regressions, ties and 35% outcomes. It assigns each completed driver one observation. Comparisons with too few eligible laps remain inconclusive and keep their original attempted times. The condition-based feasibility analysis in [the envelope note](ENVELOPE.md) helps assess the target independently of the optimizer. Its estimates do not certify a gain or exclude a measured result.
+The same frozen optimizer and screening budget apply to every eligible external recording. The external report uses the median of the separately validated percentage gains and counts positive gains, regressions, ties and 10% outcomes. It assigns each completed driver one observation. Comparisons with too few eligible laps remain inconclusive and keep their original attempted times. The condition-based feasibility analysis in [the envelope note](ENVELOPE.md) helps assess the target independently of the optimizer. Its estimates do not certify a gain or exclude a measured result.
 
 
 ## Primary validation and further search
@@ -148,12 +148,18 @@ the largest measured sector saving was 1.540 s through the double right. The min
 through the right switchback rose from 60.1 to 83.3 km/h. The representative trace for the
 [driving reference](../experiments/primary-preview/drive.html) comes from the validation series.
 
-The 35% cutoff for v4 was 89.378900 s. The [conditional feasibility calculation](../experiments/primary-preview/envelope.json)
-returned a 92.647 s lower bound with window-average speed capped at 52 m/s and window-average
-acceleration at 15 m/s². The 15 eligible traces in that study crossed all 365 analysis gates.
-Their maxima on the same windows were 50.074 m/s and 9.271 m/s². With the 52 m/s assumption, the
-cutoff requires a window-acceleration allowance of at least 17.286 m/s² in that model. These
-are empirical and conditional limits. They quantify the gap under the fixed car and AI controls.
+The [independent repeat](CONFIRMATION.md) used the exact 316-point v6 winner selected across these
+six studies. Its three eligible seam starts gave 137.461 s and the three fresh candidate starts
+gave 126.602 s. The saving was 10.859 s (7.900%). The revised 10% cutoff of 123.7149 s leaves a
+2.8871 s gap. The [goal amendment](../experiments/goal-change.json) records the previous archive's
+fingerprint and every changed threshold or plan fingerprint. We retained the original validation
+order, exact clocks, fixed selection, vehicle and experimental settings. Additional primary work
+under the revised goal uses a separate directory and fresh validation.
+
+The [conditional feasibility calculation](../experiments/primary-confirm/envelope.json) gives a
+92.647 s lower bound assuming a cap of 52 m/s on window-average speed and 15 m/s? on changes of
+mean velocity per second. The revised target passes these necessary conditions. This calculation
+cannot tell us which line will deliver the missing seconds.
 
 ## How precisely can one tell two fast candidates apart?
 
@@ -206,7 +212,7 @@ an entirely new shape or change which line enters validation.
 Across 32 primary screens the fastest full clock was 126.534 s. Taking the best of 13 groups
 separately gave 126.015 s using 12 changes of start. Using 43 sections of roughly 100 m
 gave 125.493 s. With 215 sections of roughly 20 m the sum fell to 124.769 s, but required
-156 changes. Even that artificial sequence was over 35 seconds above the primary screening
+156 changes. Even that artificial sequence was 0.956 s above the revised primary screening
 cutoff. Moving from one measured proposal to another in smaller pieces offered little
 prospect of meeting the requested reduction.
 
