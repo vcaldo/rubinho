@@ -3,11 +3,10 @@ import argparse
 import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from types import SimpleNamespace
 
 import ai_lap
 from . import archive, bench, campaign, control, evidence, generate, geometry as geo, headroom
-from . import followup, guide, optimize, pace, power, profile, refine, response, solver, spacing
+from . import pace, power, profile, refine, response, solver, spacing, study as runner
 
 VERSION = "interlagos-primary-v3"
 SCHEDULES = (
@@ -193,42 +192,8 @@ def live_plan(args, study):
 
 
 def drive(args, study, entry):
-    """An explicit command is required. Replaying a completed screen consumes no new start."""
-    previous = bench.read(args.work / "campaign-state.json")
-    if previous["phase"] != "complete":
-        raise ValueError("Complete the primary v1 comparison first")
-    ctx = SimpleNamespace(work=args.output, lap=args.lap, port=args.port)
-    state = ctx.work / "campaign-state.json"
-    common = campaign.fixed_protocol(campaign.preflight(args, args.lap, args.manifest.parent))
-    ctx.expected_protocol = common
-    followup.initial_evidence(entry, common)
-    rows = evidence.index(ctx.work, study.course)
-    control.verify(ctx.work, args.lap, rows)
-    if state.exists() and bench.read(state)["phase"] == "complete":
-        print("Initial development series already complete")
-        return
-    campaign.persist_state(ctx.work, phase="search")
-    search = ctx.work / "search.json"
-    decisions = bench.read(search) if search.exists() else {}
-    for key in SCREENS:
-        campaign.screen(ctx, study.course, rows, key,
-                        lambda k=key: bench.read(ctx.work / "lines" / (k + ".json")), decisions)
-    ranked = [r["line"] for r in optimize.rank(rows) if r["line"] in SCREENS]
-    campaign.freeze(ctx.work / "finalists.json", ranked)
-    campaign.persist_state(ctx.work, phase="validation")
-    for number, name in enumerate(ranked, 1):
-        result = campaign.validate(ctx, study.course, rows, name, f"development-{number}")
-        if not result["confirmed"]:
-            continue
-        control.verify(ctx.work, args.lap, rows)
-        campaign.pack_and_export(ctx.work, rows)
-        campaign.freeze(ctx.work / "best-line.json", bench.read(ctx.work / "lines" / (name + ".json")))
-        guide.build(ctx.work, args.lap, study.course, name, result["stage"])
-        campaign.persist_state(ctx.work, phase="complete", best=result, geometry="best-line.json")
-        print(result)
-        return
-    campaign.pack_and_export(ctx.work, rows)
-    campaign.persist_state(ctx.work, phase="blocked", reason="No eligible development comparison")
+    """Keep the original screen order and use the shared interruption checks."""
+    runner.drive(entry, study.course, args.port, args.manifest, SCREENS, "development")
 
 
 def main():

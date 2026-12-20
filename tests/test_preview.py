@@ -1,10 +1,14 @@
 """The preview controls only positions. Real eligibility still depends on wheel telemetry."""
 import math
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import ai_lap
 from dashboard.track import Track
-from racing_line import approach, geometry, limits, power, preview, profile, study
+from racing_line import approach, bench, campaign, geometry, limits, power, preview, profile, study
+from test_racing_line import attempt
 
 
 def ring(radius=80, count=360):
@@ -98,6 +102,48 @@ class PreviewTests(unittest.TestCase):
 
 
 class StudyTests(unittest.TestCase):
+    def test_interrupted_series_keeps_failed_turn_and_resumes_with_candidate(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        previous, work = root / "initial", root / "later"
+        campaign.persist_state(previous, phase="complete")
+        campaign.freeze(work / "lines" / "new.json", {"geometry": "mock"})
+        entry = dict(group="primary", parent_work=str(previous), work=str(work), input=str(root / "source"))
+        rows = [attempt(i, "seam", 110) for i in range(3)] + [attempt(3, "new", 97, "search")]
+        calls = []
+
+        def fake_start(ctx, course, stage, key, records):
+            calls.append(key)
+            row = attempt(len(records), key, 100 if key == "seam" else 90, stage)
+            if len(calls) == 1:
+                row.update(status="failed", rolling_lap_s=None, laps=[])
+            records.append(row)
+            if len(calls) == 1:
+                raise KeyboardInterrupt
+
+        def run():
+            study.drive(entry, None, 0, root / "samples.json", ["new"], "test")
+
+        with (patch.object(ai_lap, "connect", side_effect=AssertionError("Unexpected game contact")),
+              patch.object(campaign, "preflight", return_value={}) as preflight,
+              patch.object(study.followup, "initial_evidence"),
+              patch.object(study.evidence, "index", return_value=rows),
+              patch.object(study.evidence, "records", return_value=rows),
+              patch.object(study.control, "verify"), patch.object(campaign, "screen"),
+              patch.object(campaign, "start", side_effect=fake_start), patch.object(campaign, "pack_and_export"),
+              patch.object(study.guide, "build"), patch("builtins.print")):
+            with self.assertRaises(KeyboardInterrupt):
+                run()
+            run()
+            run()
+            self.assertEqual(preflight.call_count, 2)
+        self.assertEqual(calls, ["seam", "new"] * 4)
+        best = bench.read(work / "campaign-state.json")["best"]
+        self.assertEqual(best["ids"], list(map(str, range(4, 12))))
+        self.assertEqual(best["base_clean_s"], [100] * 3)
+        self.assertEqual(best["candidate_clean_s"], [90] * 4)
+
     def test_resume_only_when_all_screen_ids_and_pair_order_agree(self):
         def attempt(i, stage, key, time):
             return dict(id=str(i), stage=stage, line=key, status="finished", rolling_lap_s=time,

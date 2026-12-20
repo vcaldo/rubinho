@@ -76,3 +76,11 @@ The development directory inherits the initial source reference with unchanged I
 A second-order approximation, a predicted margin or a closely fitted forecast cannot establish a valid result. The eligible wheel telemetry and the independently measured clocks remain authoritative.
 
 See [the approach study](PREVIEW.md) for a test of planner sensitivity to the distribution of long chords and a second method for checking support at individual wheel frames.
+
+## Measured result on the primary input
+
+All six screens were eligible. The first three shapes took 127.600, 127.601 and 127.735 s in plan order. After the direct adjustments their respective times were 127.535, 127.334 and 127.568 s. The fastest screen was `direct-power`. The worst contact on the `direct-regular` search left only 0.0035 m beyond the stricter pit test, despite the displacement model's 0.32 m forecast floor. The mismatch motivated the [frame-by-frame support model](PREVIEW.md#measured-wheel-reserve).
+
+The new seam validation laps took 137.468, 137.465 and 137.504 s. The alternating candidate laps took 127.334, 127.335 and 127.368 s. All six qualified. The medians of **137.468 s and 127.335 s** give a 10.133 s saving, or **7.371%**. The target was 89.3542 s. The minimum candidate support was 0.181 m, and the two groups both had zero damage. Every corner group improved over the seam baseline, with the largest reduction at T6–7. See the [sector medians](../experiments/primary-dev/sectors-development-1.md).
+
+This outcome was 0.069 s slower on the candidate median than the v2 `exit-pace` result. The small gap between studies is sensitive to repeat variation. Both series retain their own fresh baselines and their own clocks. The [series index](../experiments/primary-studies.csv) includes the start IDs used for each comparison.
