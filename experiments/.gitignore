@@ -1,0 +1,35 @@
+# Results, game conditions, logs, traces and archives stay on the local machine.
+# Allow traversal to the small, reviewed plans and selection records below.
+*
+!*/
+!.gitignore
+
+# Cohort selection, public inventory and the goal amendment.
+!/samples.json
+!/optimizer-plan.json
+!/input-audit.json
+!/goal-change.json
+!/board-survey/inputs.json
+!/board-survey/plan.json
+!/board-survey/survey.md
+!/board-survey/survey.csv
+
+# Design records, frozen before the corresponding live work.
+!/response/plan.json
+!/primary-dev/development-plan.json
+!/primary-preview/preview-plan.json
+!/primary-preview/prior.json
+!/primary-preview/spring-prior.json
+!/primary-blend/blend-plan.json
+!/primary-blend/pilot.json
+!/primary-polish/polish-plan.json
+!/primary-polish/selection.json
+!/primary-polish/sparse-preview-inset-high.json
+!/primary-joint/pilot.json
+!/primary-confirm/choice.json
+!/primary-confirm/rules.json
+!/primary-explore/policy.json
+!/primary-explore/waves/*.json
+!/primary-explore/sealed.json
+!/primary-explore/rollout-predictions.json
+!/primary-explore/offline/horizon-predicted-006.json

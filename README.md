@@ -168,12 +168,13 @@ of public BeamLap replays and Rubinho recordings. The geometry campaign starts f
 seam-only reference, screens new paths and validates the selected candidate on fresh alternating
 starts. It exports an interactive driver reference, per-source gains and wheel-limit evidence.
 
-The [technical method](racing_line/METHOD.md) explains the six primary searches and their separate
-[final confirmation](racing_line/CONFIRMATION.md). In the measured workspace, open
-`experiments/overview.html` for the results and `experiments/primary-confirm/drive.html` for the
-selected lap. The [driving notes](racing_line/DRIVING.md) explain the live instruments, tyre checks
+The [technical method](racing_line/METHOD.md) explains the first six primary searches, their
+[independent confirmation](racing_line/CONFIRMATION.md) and the [later search](racing_line/ADAPTIVE.md)
+for a 10% improvement. In the measured workspace open `experiments/overview.html` and select the
+winning line or an individual turn. The [driving notes](racing_line/DRIVING.md) explain the live instruments, tyre checks
 and printable brake sheet. The [local archives](racing_line/REPRODUCE.md#local-archives) keep the
-telemetry and the ready-to-drive JSON outside Git.
+telemetry and the ready-to-drive JSON outside Git. The [retention guide](racing_line/ARCHIVE.md)
+lists the local paths, versioned plans and commands for verifying a separate copy.
 
 ### Launch and timing
 

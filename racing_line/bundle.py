@@ -35,6 +35,7 @@ REPORTS = {
     "sealed.json", "policy.json",
 }
 CHECKS = "SHA256SUMS.txt"
+GIT_FILES = (Path(".gitignore"), Path(".gitattributes"), ROOT / ".gitignore", ROOT / "interlagos" / ".gitignore")
 
 
 def public_input(row):
@@ -132,6 +133,7 @@ def study_files(manifest=MANIFEST):
     if any(p.suffix not in {".json", ".py", ".lua", ".md", ".html", ".js", ".css", ".cjs", ".rs"} for p in files):
         raise ValueError("Check unexpected project files before bundling")
     files.update(Path(p) for p in (primary["input"], manifest))
+    files.update(GIT_FILES)
     survey = bench.read(ROOT / "board-survey" / "inputs.json")
     files.update(public_input(r) for r in survey["rows"])
     for row in cohort["samples"]:

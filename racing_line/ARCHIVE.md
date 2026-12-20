@@ -1,0 +1,40 @@
+# Keeping a campaign accessible
+
+## Original workspace
+
+The local workspace contains the only live journals. Run commands from the Rubinho repository root. Read the [reproduction guide](REPRODUCE.md) before starting additional measurements. Keep one simulator owner. Use the same single-player vehicle and launch conditions for every start.
+
+- The original recording is `human_runs/human_20261219_230824_832250_lap_002.json`. Its Git entry predates this campaign. The public input selection lives in [samples.json](../experiments/samples.json) and [input-audit.json](../experiments/input-audit.json).
+- The first three primary screening starts live in `experiments/interlagos`. Later primary studies retain the same three IDs as their screening reference. Each validation has its own new starts. The [study list](REPRODUCE.md#versioned-primary-follow-up) gives the paths.
+- The five external series live in `experiments/beamlap/replay-<id>`. The original v1 [comparison table](../experiments/comparison.csv) and [reference report](../experiments/reference-limits.md) explain why no external winner was exported. Clean public inputs are in `experiments/beamlap/inputs` and `experiments/board-survey/inputs`. Keep private client exports outside the study.
+- The [primary search](../experiments/primary-explore/) contains `policy.json`, `waves/`, `lines/`, `offline/`, `diagnostics/`, `runs/`, `evidence/` and the current `campaign-state.json`. While an attempt is live its working files are under `raw/`. After archiving, the ZIP at `evidence/<start-id>.zip` preserves its original files. The [ledger](../experiments/unique-starts.csv) lists every indexed start and its digest, counting inherited references once.
+- For an interrupted primary wave, inspect `python -B -m racing_line.explore check` first. Use `python -B -u -m racing_line.explore run` to complete planned starts or resume a sealed validation. Without a seal, only add `--finish` when the entire search is ready to close. A sealed study retains its candidate order. Use a new study directory for new work.
+- The local [overview](../experiments/overview.html) connects the selected line, driving guide, brake references and per-source results. The [CSV](../experiments/validated.csv) identifies the selected study directory.
+
+## Version control
+
+The root [.gitignore](../.gitignore) covers BeamLap exports, generated AI output, Python cache files and local handoff notes. The [experiment rules](../experiments/.gitignore) keep compact cohort definitions, frozen plans, the sanitized public inventory, nomination records and the numbered chronology in Git. These small files describe the experiment. The clocks, generated geometries, raw telemetry, local log files and large bundles stay on disk. Check for ignored files already in the index with the commands below. The first command should print no paths.
+
+```powershell
+git ls-files --cached --ignored --exclude-standard
+git ls-files -- experiments
+python -B -m racing_line.storage --policy-only
+```
+
+The root [.gitattributes](../.gitattributes) protects the line endings of fingerprinted code and the bytes of recorded laps. Avoid a directory-wide cleanup, including `git clean -x`, on a working campaign. Checking out the Git history alone cannot restore the measured starts.
+
+## Verify the archives and make a second copy
+
+First run the [offline audit and full export](REPRODUCE.md#local-archives). Then verify them against the working files. The example uses a sibling directory outside the repository. Choose a new destination for a changed study.
+
+```powershell
+$copy = Join-Path (Split-Path -Parent $PWD.Path) "rubinho-backups\interlagos-20261220\goal-10"
+python -B -m racing_line.storage --copy-to $copy
+python -B -m racing_line.storage --check-copy $copy
+```
+
+The [storage command](storage.py) checks the source files against each internal digest, the membership of the two delivery archives, tracked study records, the separate files and their external SHA-256 list. It accepts a matching existing copy and refuses a changed file, a hard link or a destination inside the repository. Run it immediately after an export. If code or reports have since changed, verify the previous ZIP against that copy's `SHA256SUMS.txt` and extract into an unused directory for offline inspection. The earlier goal has a separate pair under `experiments/exports/goal-35`.
+
+An ignored file has no special protection. The local second copy survives loss of the working directory but is on the same physical drive in this example. Protection from drive loss requires another storage device. The full ZIP includes the primary human recording. Keep it private. There is no need to publish or push the archives.
+
+To inspect the stored study offline, extract `Interlagos-study.zip` to an unused directory. Read `START-HERE.txt` there and run the commands it lists. To drive the selected geometry, extract `Interlagos-reference.zip` and open its `START-HERE.txt`. The two archives have different directory structures.

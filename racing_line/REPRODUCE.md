@@ -33,7 +33,7 @@ The original workspace includes measured starts and the plans derived from their
 $fresh = Join-Path (Split-Path -Parent $PWD.Path) "rubinho-replication"
 $bundle = "$fresh.zip"
 if ((Test-Path -LiteralPath $fresh) -or (Test-Path -LiteralPath $bundle)) { throw "Choose an unused path" }
-git -c core.autocrlf=false archive --format=zip "--output=$bundle" HEAD -- "*.py" "*.lua" dashboard racing_line tests README.md LAUNCH.md AGENTS.md TODO.md human_runs/human_20261219_230824_832250_lap_002.json experiments/samples.json experiments/input-audit.json experiments/optimizer-plan.json
+git -c core.autocrlf=false archive --format=zip "--output=$bundle" HEAD -- "*.py" "*.lua" dashboard racing_line tests README.md LAUNCH.md AGENTS.md TODO.md .gitignore .gitattributes experiments/.gitignore experiments/interlagos/.gitignore human_runs/human_20261219_230824_832250_lap_002.json experiments/samples.json experiments/input-audit.json experiments/optimizer-plan.json
 if ($LASTEXITCODE) { throw "Source export failed" }
 python -B -m zipfile -e $bundle $fresh
 if ($LASTEXITCODE) { throw "Extraction failed" }
@@ -191,6 +191,8 @@ validation times or external laps. The [driving instructions](DRIVING.md) explai
 braking, throttle and the wheel close-ups.
 
 ## Local archives
+
+See [keeping a campaign accessible](ARCHIVE.md) for the versioned plans, local paths and verification of a second copy.
 
 Run the offline checks above in the original checkout before making portable copies. The small archive needs only Python and the completed study. Creating the full archive also needs Git to list tracked project files. Use this command after the independent confirmation.
 

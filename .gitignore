@@ -1,0 +1,11 @@
+# Keep raw BeamLap exports and the generated offline copies local.
+*.beamlap
+
+# Local session notes and simulator output.
+/RESUME.md
+/CAMPAIGN_ACTIVE.local.md
+/ai_runs/
+
+# The separate experiments/.gitignore lists the versioned study plans.
+__pycache__/
+*.py[cod]

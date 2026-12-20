@@ -1,0 +1,13 @@
+# The campaign compares the exact collector bytes and native solver source.
+/*.py text eol=lf
+/*.lua text eol=lf
+racing_line/*.py text eol=lf
+racing_line/*.rs text eol=lf
+experiments/**/*.json text eol=lf
+experiments/**/*.csv text eol=lf
+
+# Preserve original recordings and compressed evidence byte for byte.
+human_runs/*.json -text
+laps/*.json -text
+*.beamlap binary
+*.zip binary
