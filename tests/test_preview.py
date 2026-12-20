@@ -108,6 +108,7 @@ class StudyTests(unittest.TestCase):
         root = Path(tmp.name)
         previous, work = root / "initial", root / "later"
         campaign.persist_state(previous, phase="complete")
+        campaign.freeze(previous / "protocol.json", {"vehicle_setup": {"selection": "recorded"}, "settings": {}})
         campaign.freeze(work / "lines" / "new.json", {"geometry": "mock"})
         entry = dict(group="primary", parent_work=str(previous), work=str(work), input=str(root / "source"))
         rows = [attempt(i, "seam", 110) for i in range(3)] + [attempt(3, "new", 97, "search")]

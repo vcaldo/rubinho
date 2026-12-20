@@ -64,6 +64,7 @@ class SeamRadiusTests(unittest.TestCase):
     def simulate(self, argv, start):
         with patch.object(sys, "argv", argv), patch.object(ai_lap, "McpClient") as client, \
                 patch.object(Path, "mkdir"), patch.object(ai_lap.telemetry, "write_json") as write, \
+                patch("vehicle_config.prepare_vehicle", return_value=dict(vehicle="test", level="test")), \
                 contextlib.redirect_stdout(io.StringIO()):
             game = client.return_value
             game.lua_json.side_effect = [

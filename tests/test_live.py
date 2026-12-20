@@ -357,7 +357,7 @@ class LiveTests(unittest.TestCase):
         def lua_json(code):
             if "saveNewLocalConfig" in code:
                 self.assertFalse(ai)
-                return dict(model="car", path="vehicles/car/rubinho_test.pc")
+                return dict(model="car", path="vehicles/car/rubinho_test.pc", sha256="a" * 64, tuning={})
             if "extensions.lapLab.readTrace" in code:
                 return trace
             n = next(sizes)
@@ -387,6 +387,7 @@ class LiveTests(unittest.TestCase):
                 patch.object(module, "Session", partial(Session, root=self.root)), \
                 patch("ai_lap.load_lap", return_value=("example.json", lap)), \
                 patch("ai_lap.connect", return_value=(client, check)), \
+                patch("vehicle_config.prepare_vehicle", return_value=check), \
                 patch("ai_lap.install", return_value=dict(length=180)) as install, \
                 patch("ai_lap.LIVE_POLL_SECONDS", 0), patch("ai_lap.POLL_SECONDS", 0):
             clock.now.return_value = datetime(2026, 12, 19, 14)

@@ -186,8 +186,7 @@ def run(manifest, port, tag=SERIES, finish=False):
     if finish or seal.exists():
         campaign.freeze(seal, seal_for(work, order))
         return study.drive(entry, course, port, manifest, order, tag)
-    ctx.expected_protocol = campaign.fixed_protocol(campaign.preflight(ctx, ctx.lap, manifest.parent))
-    followup.initial_evidence(entry, ctx.expected_protocol)
+    followup.prepare_inherited(ctx, entry, manifest.parent)
     rows = evidence.index(work, course)
     control.verify(work, ctx.lap, rows)
     decisions = bench.read(work / "search.json") if (work / "search.json").exists() else {}

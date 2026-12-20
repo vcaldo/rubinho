@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import ai_lap
 import outlap
 import telemetry
+import vehicle_config
 from dashboard import track
 
 LEVEL = "gheo_interlagos"
@@ -57,6 +58,8 @@ def settings(short_start):
 
 def protocol(client, check, source, short_start=None):
     fixed = {k: check[k] for k in ("game", "vehicle", "configuration", "level")}
+    if "vehicle_setup" in check:
+        fixed.update(vehicle_setup=check["vehicle_setup"], configuration=check["vehicle_setup"]["path"])
     conditions = client.lua_json(CONDITIONS)
     if fixed["level"].lower() != LEVEL or not conditions.get("parts"):
         raise ValueError("Load a car on Gheo Interlagos in single player")
@@ -138,11 +141,22 @@ def recover(client, check, attempt, label, reference, gate, record):
         telemetry.write_json(attempt / "partial.json", trace[max(end - 1, 0):])
 
 
+def prepare(client, original, *, use_current=False, legacy_config=None, historical=False):
+    settle(client)
+    return vehicle_config.prepare_vehicle(client, original, use_current=use_current,
+                                          legacy_config=legacy_config, historical=historical)
+
+
+@telemetry.vehicle_session()
 def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
-        smooth_seam=False, expected_protocol=None, short_start=None):
+        smooth_seam=False, expected_protocol=None, short_start=None,
+        use_current=False, legacy_config=None, historical=False):
     """Use one separate directory per start so errors cannot overwrite prior evidence."""
     name, lap = ai_lap.load_lap(candidate or source)
+    original = ai_lap.original_recording(lap, candidate, source if candidate else None)
     client, check = ai_lap.connect(port)
+    if check["level"].lower() != LEVEL:
+        raise ValueError("Load Gheo Interlagos in single player")
     points = ai_lap.prepare_lap(lap, check)
     if smooth_seam:
         if candidate is not None:
@@ -155,16 +169,17 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
     if not candidate:
         from .geometry import check_lap
         check_lap(lap, course)
-        if lap.get("vehicle") and lap["vehicle"] != check["vehicle"]:
-            raise ValueError("Load the recorded vehicle before measuring a reference")
     placement = outlap.plan(points, short_start)
     directory.mkdir(parents=True, exist_ok=True)
-    settle(client)
+    check = prepare(client, original, use_current=use_current,
+                    legacy_config=legacy_config, historical=historical)
     spec = protocol(client, check, source, short_start)
     if expected_protocol is not None:
         conditions = {k: v for k, v in spec.items() if k not in ("source", "source_sha256")}
-        if conditions != expected_protocol:
-            raise ValueError("Game conditions changed across campaign sources")
+        changes = sorted(k for k in conditions.keys() | expected_protocol.keys()
+                         if conditions.get(k) != expected_protocol.get(k))
+        if changes:
+            raise ValueError("Frozen source conditions changed in " + ", ".join(changes))
     check_protocol(directory, spec)
     started = time.monotonic()
     label = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
@@ -173,18 +188,20 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
     record = dict(id=label, stage=stage, line=candidate.stem if candidate else ("seam" if smooth_seam else "base"),
                   script_sha256=digest(ai_lap.lua_points(points).encode()),
                   protocol_sha256=digest((directory / "protocol.json").read_bytes()),
-                  vehicle_id=check["vehicle_id"], started=timestamp(), status="pending", outlap=placement)
+                  vehicle_id=check["vehicle_id"], vehicle_setup=check["vehicle_setup"],
+                  started=timestamp(), status="pending", outlap=placement)
     meta = attempt / "attempt.json"
     telemetry.write_json(meta, record)
     print(f"{label} {stage} {name}", flush=True)
     args = SimpleNamespace(**spec["settings"], dir=attempt, label=label, smooth_seam=smooth_seam,
                            timeout=ai_lap.RUN_TIMEOUT)
     try:
-        route = ai_lap.install(client, points)
+        route = ai_lap.install(client, points, check=check)
         ai_lap.drive(args, Journal(client, meta, record), check, points, route, None, lap, name, None, placement)
         summary, = attempt.glob("ai_*.json")
-        end = client.lua_json(ai_lap.PREFLIGHT)
-        if end["vehicle_id"] != check["vehicle_id"] or protocol(client, end, source, short_start) != spec:
+        end = client.lua_json(vehicle_config.SNAPSHOT)
+        if (end.get("vehicle_id") != check["vehicle_id"] or end.get("setup") != check["setup"]
+                or protocol(client, dict(end, vehicle_setup=check["vehicle_setup"]), source, short_start) != spec):
             raise ValueError("Conditions changed during run")
         record.pop("state", None)
         record.update(status="finished", summary=summary.name)

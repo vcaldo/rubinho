@@ -6,6 +6,7 @@ from pathlib import Path
 
 import ai_lap
 import outlap
+import vehicle_config
 from dashboard.catalog import MAX_GAP
 from . import archive, bench, campaign, evidence, export, profile, samples
 
@@ -80,22 +81,25 @@ def report(root, rows):
 
 def next_start(args, rows):
     root = args.work
-    source = bench.digest(SOURCE.read_bytes())
-    if bench.read(BEST)["source_sha256"] != source:
+    recording = getattr(args, "lap", None) or SOURCE
+    best = getattr(args, "best_line", None) or BEST
+    source = bench.digest(recording.read_bytes())
+    if bench.read(best)["source_sha256"] != source:
         raise ValueError("Use the confirmed geometry for this source")
     if root.exists() and any(root.iterdir()) and not (root / "pilot.json").exists():
         raise ValueError("Use a new pilot directory")
     mode, line = ORDER[len(rows) % len(ORDER)]
     distance = args.short_start if mode == "short" else None
-    client, check = ai_lap.connect(args.port)
-    spec = campaign.fixed_protocol(bench.protocol(client, check, SOURCE, distance))
+    spec = campaign.fixed_protocol(campaign.preflight(args, recording))
+    spec.update(settings=bench.settings(distance), start_mode=mode)
     common = {k: v for k, v in spec.items() if k not in ("settings", "start_mode")}
-    campaign.freeze(root / "pilot.json", dict(conditions=common, source=source, best=bench.digest(BEST.read_bytes()),
+    campaign.freeze(root / "pilot.json", dict(conditions=common, source=source, best=bench.digest(best.read_bytes()),
                                              full=bench.settings(None), short=bench.settings(args.short_start)))
     folder = root / mode
     try:
-        bench.run(folder, SOURCE, None if line == "seam" else BEST, "pilot", args.port,
-                  smooth_seam=line == "seam", expected_protocol=spec, short_start=distance)
+        bench.run(folder, recording, None if line == "seam" else best, "pilot", args.port,
+                  smooth_seam=line == "seam", expected_protocol=spec, short_start=distance,
+                  **campaign.vehicle_choice(args))
     finally:
         if (folder / "protocol.json").exists():
             measured = evidence.index(folder, archive.calibration(folder))
@@ -106,6 +110,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
+    parser.add_argument("--lap", type=Path, help="original recording")
+    parser.add_argument("--best-line", type=Path, help="confirmed optimized geometry for that recording")
+    vehicle_config.vehicle_options(parser)
     outlap.option(parser)
     parser.add_argument("action", choices=("report", "next"))
     args = parser.parse_args()

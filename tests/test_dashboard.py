@@ -90,7 +90,7 @@ class CaptureTests(unittest.TestCase):
         frames = driver_frames()
         client.lua.side_effect = ["true", "ok", "ok", "ok"]
         client.lua_json.side_effect = [
-            dict(model="test-car", path="vehicles/test-car/rubinho_test.pc"),
+            dict(model="test-car", path="vehicles/test-car/rubinho_test.pc", sha256="a" * 64, tuning={}),
             dict(cuts=[1, 6], samples=6, laps=[.32], status="finished", t=3.32, speed=20),
             frames,
         ]

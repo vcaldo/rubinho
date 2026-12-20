@@ -1,6 +1,9 @@
 """Store measured BeamNG samples, independently of the AI's input line."""
 import json
 import math
+import os
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 CHUNK = 250  # frames per MCP reply
@@ -19,6 +22,24 @@ WHEEL_SIGNAL_UNITS = {"wheelSpeed": "m/s", "steerDeg": "deg"}
 COMMON_UNITS = {**UNITS, **SIGNAL_UNITS, **WHEEL_SIGNAL_UNITS, "gear": "index"}
 HUMAN_UNITS = {**COMMON_UNITS, **INPUT_UNITS}
 LEGACY_HUMAN_UNITS = {**UNITS, **SIGNAL_UNITS, **INPUT_UNITS, "wheelSpeed": "m/s"}
+
+
+@contextmanager
+def vehicle_session():
+    """Keep local recorders and AI runs from sharing the player car, even without MCP."""
+    path = Path(tempfile.gettempdir()) / "rubinho-beamng-player.lock"
+    with path.open("a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise ValueError("Stop the other Rubinho recording or test before using the player vehicle") from error
+        yield
 
 
 def finite(value):

@@ -190,6 +190,17 @@ assert(sample().phase == 'driving')
 stop('arcade')
 expect('save,hold,drive,realistic,gear2,stop')
 
+start('realistic', 'sequentialGearbox')
+assert(place('realistic').phase == 'engagement')
+e.gearIndex, box.gearIndex, e.clutch = 1, 1, 0
+assert(sample().phase == 'engagement')
+e.clutch = 1
+assert(sample().phase == 'driving')
+e.clutch, e.rpm, e.throttle = 0, 7700, 1
+sample()
+stop('realistic')
+expect('save,hold,drive,gear1,gear2,stop')
+
 start('realistic')
 assert(sample(4.99).status == 'placement failed')
 stop('realistic')

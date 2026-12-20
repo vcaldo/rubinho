@@ -118,6 +118,20 @@ def initial_evidence(entry, common):
     return rows
 
 
+def prepare_inherited(ctx, entry, root):
+    prior = bench.read(Path(entry["parent_work"]) / "protocol.json")
+    setup = prior.get("vehicle_setup")
+    if setup is None:
+        raise ValueError("Use the original collector for historical evidence without a verified vehicle setup")
+    ctx.historical_fixed_vehicle = setup["selection"] == "historical_fixed"
+    ctx.use_current_vehicle = setup["selection"] == "explicit_current"
+    if setup["selection"] == "explicit_config":
+        ctx.legacy_vehicle_config = setup["path"]
+    ctx.short_start = prior["settings"].get("short_start_m")
+    ctx.expected_protocol = campaign.fixed_protocol(campaign.preflight(ctx, ctx.lap, root))
+    return initial_evidence(entry, ctx.expected_protocol)
+
+
 def proposal_data(ctx, course, old, parents, proposal):
     refs = [r for r in parents if r["stage"] == "reference"]
     calibration = profile.representative(refs, "seam")
@@ -146,11 +160,11 @@ def verify_stages(rows):
         raise ValueError("A follow-up cannot return to search after validation starts")
 
 
-def run_source(entry, common, course, port):
+def run_source(entry, course, port, conditions_root):
     old, work = Path(entry["parent_work"]), Path(entry["work"])
-    parents = initial_evidence(entry, common)
+    ctx = SimpleNamespace(work=work, lap=Path(entry["input"]), port=port)
+    parents = prepare_inherited(ctx, entry, conditions_root)
     rows = evidence.index(work, course)
-    ctx = SimpleNamespace(work=work, lap=Path(entry["input"]), port=port, expected_protocol=common)
     verify_stages(rows)
     control.verify(work, ctx.lap, rows)
     if evidence.reference(rows) != bench.read(work / "reference.json"):
@@ -183,8 +197,6 @@ def run_source(entry, common, course, port):
 
 
 def run(args, root, entries):
-    initial = next(Path(e["input"]) for e in entries if e["group"] == "primary")
-    common = campaign.fixed_protocol(campaign.preflight(args, initial, args.manifest.parent))
     course = track.load_track()
     if not course.sections:
         raise ValueError("Install the matching Gheo Interlagos track")
@@ -200,13 +212,13 @@ def run(args, root, entries):
             print(f"{entry['id']} is still active in v1", flush=True)
             continue
         try:
-            run_source(entry, common, course, args.port)
+            run_source(entry, course, args.port, args.manifest.parent)
         except (ValueError, ai_lap.McpError, OSError) as exc:
             campaign.persist_state(work, phase="blocked", reason=str(exc))
             print(f"{entry['id']} blocked: {exc}", flush=True)
             if (work / "protocol.json").exists():
                 campaign.pack_and_export(work, evidence.records(work))
-            campaign.preflight(args, initial, args.manifest.parent)
+            ai_lap.connect(args.port)
         finally:
             campaign.report(entries, root)
 

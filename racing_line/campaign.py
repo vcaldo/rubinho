@@ -11,13 +11,14 @@ from types import SimpleNamespace
 import ai_lap
 import outlap
 import telemetry
+import vehicle_config
 from dashboard import track
 from . import __main__ as cli
 from . import archive, bench, control, evidence, export, generate, guide, optimize
 
 SCHEMA = "rubinho.cohort/1"
 SOURCE_FIELDS = {"source", "source_sha256"}
-TEST_CONFIGURATION = "vehicles/sunburst2/rally_am_asphalt.pc"
+VEHICLE_FIELDS = {"vehicle", "configuration", "parts", "tuning", "autoClutch", "vehicle_setup"}
 MAX_REFERENCE = 12  # independent starts before declaring a source's reference inconclusive
 MAX_VALIDATION = 12  # independent starts in each alternating series
 COLUMNS = (
@@ -45,17 +46,33 @@ def fixed_protocol(protocol):
     return {key: value for key, value in protocol.items() if key not in SOURCE_FIELDS}
 
 
-def preflight(args, primary, directory):
+def shared_protocol(protocol):
+    return {key: value for key, value in fixed_protocol(protocol).items() if key not in VEHICLE_FIELDS}
+
+
+def matches_conditions(protocol, conditions):
+    # Historical workspaces froze one car across the cohort.
+    return (fixed_protocol(protocol) if "vehicle" in conditions else shared_protocol(protocol)) == conditions
+
+
+def vehicle_choice(args):
+    return dict(use_current=getattr(args, "use_current_vehicle", False),
+                legacy_config=getattr(args, "legacy_vehicle_config", None),
+                historical=getattr(args, "historical_fixed_vehicle", False))
+
+
+@telemetry.vehicle_session()
+def preflight(args, source, directory=None):
+    _, original = ai_lap.load_lap(source)
     client, check = ai_lap.connect(args.port)
-    if (check["vehicle"] != "sunburst2" or check["configuration"] != TEST_CONFIGURATION
-            or check["level"].lower() != bench.LEVEL):
-        raise ValueError(f"Load {TEST_CONFIGURATION} on Gheo Interlagos")
-    protocol = bench.protocol(client, check, primary, getattr(args, "short_start", None))
-    if not protocol["autoClutch"]:
-        raise ValueError("Enable clutch assist on the rally manual")
-    if client.lua_json(bench.MOVEMENT)["paused"]:
-        raise ValueError("The simulation is paused")
-    freeze(directory / "game-conditions.json", fixed_protocol(protocol))
+    if check["level"].lower() != bench.LEVEL:
+        raise ValueError("Load Gheo Interlagos in single player")
+    check = bench.prepare(client, original, **vehicle_choice(args))
+    protocol = bench.protocol(client, check, source, getattr(args, "short_start", None))
+    if directory is not None:
+        conditions = directory / "game-conditions.json"
+        if not matches_conditions(protocol, bench.read(conditions)):
+            raise ValueError(f"Frozen campaign data differs at {conditions}")
     return protocol
 
 
@@ -211,7 +228,12 @@ def report_row(entry):
         return dict(summary, outcome="excluded", reason=entry["reason"])
     work = Path(entry["work"])
     state = bench.read(work / "campaign-state.json") if (work / "campaign-state.json").exists() else {}
-    rows = evidence.records(work) if (work / "protocol.json").exists() else []
+    protocol = work / "protocol.json"
+    if protocol.exists():
+        spec = bench.read(protocol)
+        if "vehicle_setup" in spec:
+            summary.update(vehicle=spec["vehicle"], configuration=spec["configuration"])
+    rows = evidence.records(work) if protocol.exists() else []
     reference_rows = [r for r in rows if r["stage"] == "reference"]
     refs = evidence.times(reference_rows, "seam")
     search = [r for r in rows if r["stage"] == "search"]
@@ -327,7 +349,7 @@ def report(samples, output):
     print("\n".join(lines), flush=True)
 
 
-def plan_for(manifest_path, short_start=None):
+def plan_for(manifest_path, short_start=None, selection=None):
     """Compute the exact v1 run settings and file hashes without contacting BeamNG."""
     module_dir = Path(__file__).parent
     files = ("optimize.py", "generate.py", "geometry.py", "pace.py", "solver.py", "limits.py", "evidence.py",
@@ -335,6 +357,8 @@ def plan_for(manifest_path, short_start=None):
     return json.loads(json.dumps(
         dict(primary=optimize.specification(optimize.PRIMARY), external=optimize.specification(optimize.EXTERNAL),
              source_manifest_sha256=bench.digest(manifest_path.read_bytes()),
+             vehicle_selection=selection or vehicle_choice(None),
+             vehicle_selector_sha256=bench.digest(Path(vehicle_config.__file__).read_bytes()),
              settings=bench.settings(short_start),
              placement_sha256=bench.digest(Path(outlap.__file__).read_bytes()),
              lap_lab_sha256=bench.digest(ai_lap.LAPLAB.read_bytes()),
@@ -344,8 +368,8 @@ def plan_for(manifest_path, short_start=None):
              reference_starts_max=MAX_REFERENCE, validation_starts_max=MAX_VALIDATION)))
 
 
-def verify_plan(path, directory=None, short_start=None):
-    if bench.read((directory or path.parent) / "optimizer-plan.json") != plan_for(path, short_start):
+def verify_plan(path, directory=None, short_start=None, selection=None):
+    if bench.read((directory or path.parent) / "optimizer-plan.json") != plan_for(path, short_start, selection):
         raise ValueError("Check the original optimizer, collector and manifest before resuming")
 
 
@@ -366,10 +390,8 @@ def workspace(path, manifest, short_start, output=None):
 
 
 def run(args, manifest, directory):
-    primary = next(e for e in manifest["samples"] if e["group"] == "primary")
-    plan = plan_for(args.manifest, args.short_start)
+    plan = plan_for(args.manifest, args.short_start, vehicle_choice(args))
     freeze(directory / "optimizer-plan.json", plan)
-    common = fixed_protocol(preflight(args, Path(primary["input"]), directory))
     course = track.load_track()
     if not course.sections:
         raise ValueError(f"Missing or incompatible track mod at {track.DEFAULT_MOD}")
@@ -377,14 +399,20 @@ def run(args, manifest, directory):
         if not entry["eligible"] or args.only not in ("all", entry["group"], entry["id"]):
             continue
         ctx = SimpleNamespace(work=Path(entry["work"]), lap=Path(entry["input"]), port=args.port,
-                              expected_protocol=common, short_start=args.short_start)
+                              short_start=args.short_start, **vars_for_vehicle(args))
+        started = time.monotonic()
+        if bench.digest(ctx.lap.read_bytes()) != entry["input_sha256"]:
+            raise ValueError("Input differs from the frozen sample fingerprint")
+        spec = preflight(ctx, ctx.lap)
+        ctx.expected_protocol = fixed_protocol(spec)
+        shared = (ctx.expected_protocol if ctx.historical_fixed_vehicle else
+                  shared_protocol(spec))
+        freeze(directory / "game-conditions.json", shared)
+        ctx.work.mkdir(parents=True, exist_ok=True)
+        bench.check_protocol(ctx.work, spec)
         state = ctx.work / "campaign-state.json"
-        spec = ctx.work / "protocol.json"
-        if spec.exists() and fixed_protocol(bench.read(spec)) != common:
-            raise ValueError("Existing source conditions differ from this campaign")
         if state.exists() and bench.read(state).get("phase") == "complete":
             continue
-        started = time.monotonic()
         try:
             recipes = optimize.PRIMARY if entry["group"] == "primary" else optimize.EXTERNAL
             run_source(ctx, course, recipes, entry)
@@ -396,10 +424,15 @@ def run(args, manifest, directory):
                 if rows:
                     pack_and_export(ctx.work, rows)
             # If the shared simulator is unavailable, stop before assigning failures to other sources.
-            preflight(args, Path(primary["input"]), directory)
+            ai_lap.connect(args.port)
         finally:
             print(f"{entry['id']} session elapsed: {time.monotonic() - started:.0f} wall seconds", flush=True)
             report(manifest["samples"], directory)
+
+
+def vars_for_vehicle(args):
+    return {key: getattr(args, key, None) for key in
+            ("use_current_vehicle", "legacy_vehicle_config", "historical_fixed_vehicle")}
 
 
 def main():
@@ -407,10 +440,18 @@ def main():
     parser.add_argument("--manifest", type=Path, default=Path("experiments/samples.json"))
     parser.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
     outlap.option(parser)
+    parser.add_argument("--legacy-vehicle-config", metavar="PATH",
+                        help="explicit BeamNG .pc for sources without a saved setup")
+    parser.add_argument("--historical-fixed-vehicle", action="store_true",
+                        help="use the Sunburst Rally Asphalt manual for every source in a separate workspace")
     parser.add_argument("--output", type=Path, help="separate root for a new campaign or its resume")
     parser.add_argument("--only", default="all", help="all, primary, external, or a sample ID")
     parser.add_argument("action", choices=("run", "report", "check-plan"))
     args = parser.parse_args()
+    if args.historical_fixed_vehicle and args.legacy_vehicle_config:
+        parser.error("--historical-fixed-vehicle cannot be combined with a legacy vehicle override")
+    if args.historical_fixed_vehicle and args.action == "run" and args.output is None:
+        parser.error("--historical-fixed-vehicle requires a separate --output")
     manifest = bench.read(args.manifest)
     if manifest["schema"] != SCHEMA:
         raise ValueError("Unknown cohort schema")
@@ -424,11 +465,12 @@ def main():
     entries = manifest["samples"]
     if args.output or args.short_start is not None:
         if (directory / "optimizer-plan.json").exists():
-            verify_plan(args.manifest, directory, args.short_start)
+            if args.action != "report":
+                verify_plan(args.manifest, directory, args.short_start, vehicle_choice(args))
         elif args.action != "run" or (directory.exists() and any(directory.iterdir())):
             raise ValueError("Use an empty directory for a new campaign or resume a matching plan")
     if args.action == "check-plan":
-        verify_plan(args.manifest, directory, args.short_start)
+        verify_plan(args.manifest, directory, args.short_start, vehicle_choice(args))
         print("Verified the original optimizer, collector and cohort plan")
     elif args.action == "report":
         report(entries, directory)

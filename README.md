@@ -18,7 +18,7 @@ The read-only server runs on Python 3 (tested with 3.12) and binds to IPv4 loopb
 | --- | --- | --- |
 | `python -B record_lap.py` | Human · MotionSim | Wall clock with pauses removed. The first pass is provisional until the recorder finds its line. |
 | `python -B record_telemetry.py` | Human · Telemetry | Simulation time from the first forward gate crossing. |
-| `python -B ai_lap.py` | AI · Telemetry | Simulation time from the standing start, then rolling laps. |
+| `python -B ai_lap.py --lap human_runs/FILE_NAME.json` | AI · Telemetry | Simulation time from the standing start, then rolling laps. |
 
 Select a point on the live chart or map to hold it for inspection. **Follow live** returns to the newest sample. **AI target** shows the line sent to the game. The sidebar lists completed laps and links to files in the archive once saved. Switching tabs keeps the Recordings comparison, filters and camera. Closing the page or stopping the server leaves the recorder running.
 
@@ -43,7 +43,7 @@ In BeamNG.drive 0.41, load the track in **single player**, enable **Options → 
 
 Each recorder asks the game to create one new local `.pc` from the player's active setup. It checks the file and model before recording, without moving the car, opening a menu or taking a thumbnail. All laps from that session link to the same file. **Restart the recorder after changing cars, parts or tuning.** MotionSim cannot detect those changes.
 
-To find the save, open the active BeamNG user folder and follow the printed `vehicle_config_path`, for example `vehicles/sunburst2/rubinho_20261219_143312_123456.pc`. The usual Windows user folder is `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current`. Keep the save with its companion `info_*.json` there. The lap JSON contains a link only. The AI still uses the car you select.
+To find the save, open the active BeamNG user folder and follow the printed `vehicle_config_path`, for example `vehicles/sunburst2/rubinho_20261219_143312_123456.pc`. The usual Windows user folder is `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current`. Keep the save with its companion `info_*.json` there. Each new lap JSON records the path, the SHA-256 of the file contents and the tuning values applied at recording time, including defaults.
 
 If MCP is unavailable, the player has no car or the save cannot be verified, recording stops before collecting samples. A timeout may leave a file in the user folder. The recorder never retries the save. For UDP alone, run `python -B record_lap.py --no-vehicle-save`.
 
@@ -123,6 +123,8 @@ MotionSim writes each lap to `lap_YYYYMMDD_HHMMSS.json`. This example shows the 
 {
   "vehicle": "sunburst2",
   "vehicle_config_path": "vehicles/sunburst2/rubinho_20261219_143312_123456.pc",
+  "vehicle_config_sha256": "<64 hexadecimal characters>",
+  "vehicle_config_effective_tuning": {"$fuel": 45},
   "info": {"time_s": 83.412, "distance_m": 2667.0, "top_speed_kmh": 201.3, "points": 2480},
   "path": [
     {"x": 0.0, "y": 0.0, "z": 0.0, "t": 0.0, "v": 41.2, "dir": {}, "up": {}},
@@ -137,6 +139,8 @@ The numbers above are only an example. Both human recorders use the same two top
 |---|---|
 | `vehicle` | JBeam model of the player's vehicle at session start |
 | `vehicle_config_path` | Verified virtual path to the new local `.pc`, relative to the BeamNG user folder |
+| `vehicle_config_sha256` | SHA-256 of the saved `.pc` bytes when recording started |
+| `vehicle_config_effective_tuning` | Applied JBeam tuning values when recording started |
 | `path` | Ordered trajectory samples |
 | `time_s` | Lap time, in seconds |
 | `distance_m` | Lap length, in meters |
@@ -182,10 +186,25 @@ In single player you can use the game's own recorder: **F11 → Window → Gamep
 
 With no `--lap`, the default is the fastest Rubinho JSON in `laps/`. Pass `--lap` to choose another Rubinho JSON or a BeamLap export. The AI follows the recorded line with `ai.driveUsingPath{script = ...}` and chooses its own speeds. The script sends XYZ points spaced at least 3 m apart in the horizontal plane and the initial orientation when available. By default it starts the car from standstill at the beginning of the line and times it across a gate at that point. MotionSim and simulation clocks differ.
 
+### Replay a recorded setup
+
+Open Gheo Interlagos in single player, enable MCP and leave the player car stopped with the game unpaused.
+
+```powershell
+python -B ai_lap.py --lap human_runs/human_20261219_230824_832250_lap_002.json
+python -B ai_lap.py --lap path/to/optimized-line.json --source-lap path/to/original.json
+```
+
+Rubinho reads the exact `.pc` named by the original recording. Optimized lines use the source fingerprint to locate the recording alongside the line or in the standard input folders. Use `--source-lap` when the recording is stored elsewhere. The source, references, candidates and validation all use the same setup.
+
+Before installing the route, Rubinho verifies the effective model, selected parts and applied tuning. It reuses a matching car or saves the outgoing setup to a new `rubinho_backup_*.pc` in the user folder and replaces the player car in place. If the file, model, parts or tuning cannot be verified, the AI stays off. The `vehicle_setup` result includes the selection method, file path, file fingerprint, transmission and effective setup.
+
+For older recordings with a `.pc` and no recording-time fingerprint, Rubinho verifies against the file currently in the game and records that limit. For a recording without a saved setup, select the car in BeamNG and pass `--use-current-vehicle`, or supply a specific virtual path with `--legacy-vehicle-config vehicles/sunburst2/rally_am_asphalt.pc`. Results identify either choice as explicit. A broken recorded path still stops the replay.
+
 ### BeamLap on Gheo Interlagos
 
 ```powershell
-python -B ai_lap.py --lap "C:\path\to\volta.beamlap"
+python -B ai_lap.py --lap "C:\path\to\volta.beamlap" --use-current-vehicle
 ```
 
 Use the offline `.beamlap` export for the forward [Interlagos GP Circuit](https://beamlap.com/records?track=1156) with a complete trace. BeamLap saves exports in `settings/beamlap/outbox` under the BeamNG user folder. Rubinho reads them locally and uses the game's MCP server for driving. Keep your exports private because they can contain your BeamLap client key. See the [BeamLap export instructions](https://beamlap.com/upload).
@@ -203,6 +222,13 @@ of public BeamLap replays and Rubinho recordings. The geometry campaign starts f
 seam-only reference, screens new paths and validates the selected candidate on fresh alternating
 starts. It exports an interactive driver reference, per-source gains and wheel-limit evidence.
 
+```powershell
+python -B -m racing_line.campaign --manifest experiments/samples.json --output experiments/recorded-setups --only primary run
+python -B -m racing_line.campaign --manifest experiments/samples.json --output experiments/historical-car --historical-fixed-vehicle run
+```
+
+Use the same output and options to resume. Each recording freezes its verified setup in its own protocol. A cohort with legacy inputs can use `--legacy-vehicle-config PATH` for those inputs. The historical option uses the stock Sunburst Rally Asphalt manual for the whole cohort in a separate workspace.
+
 The [technical method](racing_line/METHOD.md) explains the first six primary searches, their
 [independent confirmation](racing_line/CONFIRMATION.md) and the [later search](racing_line/ADAPTIVE.md)
 for a 10% improvement. In the measured workspace open `experiments/overview.html` and select the
@@ -213,15 +239,15 @@ lists the local paths, versioned plans and commands for verifying a separate cop
 
 ### Launch and timing
 
-For the **Sunburst rally manual** (`rally_am_asphalt.pc`), use the game's clutch assistant. Rubinho leaves your assist settings alone and reports an error if automatic clutch control is unavailable. Reproduce the launch on Gheo Interlagos with
+Manual and sequential gearboxes require the game's clutch assistant. Rubinho also supports the DCT launch. Other transmissions are rejected before the attempt. To reproduce the Sunburst rally manual launch on Gheo Interlagos, select that car and run
 
 ```powershell
-python -B ai_lap.py --lap laps/lap_20261219_143312.json --aggression 1
+python -B ai_lap.py --lap laps/lap_20261219_143312.json --aggression 1 --use-current-vehicle
 ```
 
 Rubinho saves your gearbox mode and holds the throttle at zero while the AI places the car. The placement reset can select Arcade and turn the engine off. Once the reset and position are confirmed, Rubinho requests **Realistic** only if necessary. It verifies engine operation, starts the engine if needed and waits for first gear and a disengaged clutch. The RS DCT uses Drive. Preparation has a five-second simulation limit. The existing 1 m/s launch check still runs at 15 simulation seconds from the start command.
 
-After release, the AI owns steering, throttle and braking. For a manual, Rubinho requests adjacent gears through the vehicle controller using engine RPM. The DCT shifts itself. Do not press **Q** during a run. A mode change aborts the attempt. The game restores your saved mode when the AI stops. Errors include the phase and the most recent vehicle readings, with `?` for missing signals.
+After release, the AI owns steering, throttle and braking. For manuals and sequentials, Rubinho requests adjacent gears through the vehicle controller using engine RPM. The DCT shifts itself. Do not press **Q** during a run. A mode change aborts the attempt. The game restores your saved mode when the AI stops. Errors include the phase and the most recent vehicle readings, with `?` for missing signals.
 
 **In the default mode, lap 1 includes all preparation time** from the start command, even when the first accepted sample is later. Use the rolling lap for comparisons. Keep vehicle, assists, settings and shift logic consistent. See the [launch investigation](LAUNCH.md) for the reset sequence and measurements.
 
@@ -231,7 +257,7 @@ After release, the AI owns steering, throttle and braking. For a manual, Rubinho
 2. In this folder, run:
 
    ```powershell
-   python ai_lap.py
+   python -B ai_lap.py --lap human_runs/human_20261219_230824_832250_lap_002.json
    ```
 
 3. The script starts the AI. Lap 1 starts from standstill. **Lap 2 is a rolling lap, and it is the result.** The AI is given one extra lap so that lap 2 ends at racing speed; afterwards the car is braked to a stop and the result is saved to `ai_runs/`. Ctrl+C stops the AI.
@@ -245,6 +271,9 @@ The script sends `lapLab.lua` to the game with the `run_lua` tool, so the game a
 | Option | Default | Purpose |
 |---|---|---|
 | `--lap` | fastest in `laps/` | Recorded lap to drive |
+| `--source-lap` | resolve by fingerprint | Original recording for optimized geometry |
+| `--use-current-vehicle` | off | Explicitly use the current setup for legacy inputs |
+| `--legacy-vehicle-config PATH` | off | Load a specific BeamNG `.pc` for legacy inputs |
 | `--smooth-seam` | off | Smooth the last 60 m of a finish straight into the first segment |
 | `--seam-radius-scale FACTOR` | off | Increase the AI point radius at the line by a factor greater than 1, tapering over 60 m on each side |
 | `--short-start METRES` | off | Experimental approach on Gheo Interlagos, measured along this target |
@@ -264,8 +293,8 @@ The summary is written to `ai_runs/ai_YYYYMMDD_HHMMSS_ffffff.json`. Its `telemet
 The car can cross the same line at slightly different lateral positions on consecutive laps. Closing the recorded path onto its first point can then create two sharp turns on a straight. To test whether this makes the AI brake, use the same car and settings for both runs on Gheo Interlagos.
 
 ```powershell
-python -B ai_lap.py --lap laps/lap_20261219_143312.json
-python -B ai_lap.py --lap laps/lap_20261219_143312.json --smooth-seam
+python -B ai_lap.py --lap laps/lap_20261219_143312.json --use-current-vehicle
+python -B ai_lap.py --lap laps/lap_20261219_143312.json --use-current-vehicle --smooth-seam
 ```
 
 After thinning the points, `--smooth-seam` adjusts only lateral positions in the last 60 m on an in-memory copy. A cubic curve matches the incoming direction at the start of the adjustment and lines up the closing segment with the first segment. The first point, `dir`, `up`, elevations, point count and timing method stay the same. The AI still chooses its speeds. The option requires a straight approach within 5 degrees of the exit and rejects shifts over 2 m.
@@ -277,7 +306,7 @@ Smoothed runs have `settings.smooth_seam` set to `true` in the result. A missing
 To see whether extra lateral room reduces steering corrections or braking, compare the baseline above with this run using the same car and settings.
 
 ```powershell
-python -B ai_lap.py --lap laps/lap_20261219_143312.json --seam-radius-scale 2
+python -B ai_lap.py --lap laps/lap_20261219_143312.json --use-current-vehicle --seam-radius-scale 2
 ```
 
 In BeamNG 0.41, the default script point radius is the vehicle's initial width in meters. A factor of 2 doubles that radius at the first point, which the AI reuses on each lap. The multiplier follows a smooth cubic curve on both sides of the line. It drops to 1.5 at 30 m and returns to the default at 60 m, measured along the route including the closing segment. Points outside that window use the game's default.

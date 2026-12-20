@@ -3,7 +3,7 @@
 BeamNG.drive 0.41.0.0.332972, single player, Gheo Interlagos. The manual was the player's `sunburst2`, `vehicles/sunburst2/rally_am_asphalt.pc`, with clutch assist on. The RS DCT was a separate vehicle. The active spawn ignition setting was 0. No game settings or installed files were changed.
 
 ```powershell
-python -B ai_lap.py --lap laps/lap_20261219_143312.json --aggression 1
+python -B ai_lap.py --lap laps/lap_20261219_143312.json --aggression 1 --use-current-vehicle
 ```
 
 ## What turned the engine off
@@ -29,10 +29,12 @@ Removing the unconditional call still produced Arcade and key 0 at 0.023 s, then
 
 ## Current sequence
 
+The Python driver verifies the saved model, selected parts, tuning and supported transmission before installing the route. Manual and sequential controllers require clutch assist. DCT controllers select Drive. This check is outside the timed start sequence below.
+
 1. Save the original mode with `ai.saveGearboxMode()`, preserve the throttle input filter and hold throttle at zero. Queue the original geometry and AI settings. The clock starts here.
 2. Require the GE reset event and a later sample within the existing placement radius and speed limits. A pre-reset reading can already satisfy both near the gate. The vehicle handles the mode check once, even if several GE requests are pending. It requests Realistic only on mismatch.
-3. For the manual and DCT, require ignition 2, positive RPM and `engineRunning == 1`. The controller excludes cranking from this flag. Request starter level 3 once if needed. Confirm first gear and a disengaged clutch for the manual, or D and first for the DCT. Keep the five-second preparation limit and the 15-second movement check.
-4. Restore the input filter. The AI chooses speed. For the manual, request one gear up at 94% of maximum RPM under throttle or one down below 48% when the lower ratio leaves room. Wait through shifts and clutch slip. These thresholds are experiment settings, not a performance optimum. The DCT handles its own shifts. A mode mismatch or stopped engine interrupts the run. No driving command selects a gearbox mode.
+3. Require ignition 2, positive RPM and `engineRunning == 1`. The controller excludes cranking from this flag. Request starter level 3 once if needed. Confirm first gear and a disengaged clutch for manual and sequential gearboxes. Confirm D and first for the DCT. Keep the five-second preparation limit and the 15-second movement check.
+4. Restore the input filter. The AI chooses speed. For manual and sequential gearboxes, request one gear up at 94% of maximum RPM under throttle or one down below 48% when the lower ratio leaves room. Wait through shifts and clutch slip. The DCT handles its own shifts. A mode mismatch or stopped engine interrupts the run. No driving command selects a gearbox mode.
 5. On cancellation during preparation, release the filter, return the key to its prior level if still cranking, disable AI and engage the parking brake. Otherwise use the game's stop mode to brake. BeamNG restores the saved mode when disabled, which can include a same-mode setter call after driving ends.
 
 ## Corrected manual trace

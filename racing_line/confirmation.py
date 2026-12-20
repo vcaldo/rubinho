@@ -45,6 +45,9 @@ def selection(manifest):
     source = Path(entry["input"])
     root = manifest.parent
     common = bench.read(root / "game-conditions.json")
+    initial = bench.read(Path(entry["parent_work"]) / "protocol.json")
+    if not campaign.matches_conditions(initial, common):
+        raise ValueError("Check the initial primary game conditions")
     reference = bench.read(Path(entry["parent_work"]) / "reference.json")
     comparisons = []
     observed = set()
@@ -55,7 +58,7 @@ def selection(manifest):
             raise ValueError(f"Finish {study} before choosing a line")
         rows = evidence.records(work)
         control.verify(work, source, rows)
-        if (campaign.fixed_protocol(bench.read(work / "protocol.json")) != common
+        if (campaign.fixed_protocol(bench.read(work / "protocol.json")) != campaign.fixed_protocol(initial)
                 or evidence.reference(rows) != reference or reference["line"] != "seam"):
             raise ValueError(f"Check initial primary reference and protocol in {study}")
         for row in rows:
@@ -124,8 +127,7 @@ def run(manifest, port):
         control.verify(ctx.work, ctx.lap, rows)
         print(check(rows, choice, prior_ids))
         return
-    ctx.expected_protocol = campaign.fixed_protocol(campaign.preflight(ctx, ctx.lap, manifest.parent))
-    followup.initial_evidence(entry, ctx.expected_protocol)
+    followup.prepare_inherited(ctx, entry, manifest.parent)
     rows = evidence.index(ctx.work, course)
     control.verify(ctx.work, ctx.lap, rows)
     check(rows, choice, prior_ids)

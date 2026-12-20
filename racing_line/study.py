@@ -58,8 +58,7 @@ def drive(entry, course, port, manifest, keys, series):
         check_order(rows, keys, series, rejected)
         print("Primary comparison already complete")
         return
-    ctx.expected_protocol = campaign.fixed_protocol(campaign.preflight(ctx, ctx.lap, manifest.parent))
-    followup.initial_evidence(entry, ctx.expected_protocol)
+    followup.prepare_inherited(ctx, entry, manifest.parent)
     rows = evidence.index(ctx.work, course)
     control.verify(ctx.work, ctx.lap, rows)
     check_order(rows, keys, series, rejected)

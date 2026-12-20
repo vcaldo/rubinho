@@ -62,16 +62,20 @@ def read_screen(work, study, course, source, row, grids):
 
 
 def collect(manifest, studies=confirmation.STUDIES):
-    source = Path(confirmation.primary(manifest)["input"])
+    primary = confirmation.primary(manifest)
+    source = Path(primary["input"])
     root = manifest.parent
     common = bench.read(root / "game-conditions.json")
+    initial = bench.read(Path(primary["parent_work"]) / "protocol.json")
+    if not campaign.matches_conditions(initial, common):
+        raise ValueError("Check the initial primary game conditions")
     course = archive.calibration(root / studies[0])
     grids = partitions(course.length)
     output = []
     seen = set()
     for study in studies:
         work = root / study
-        if campaign.fixed_protocol(bench.read(work / "protocol.json")) != common:
+        if campaign.fixed_protocol(bench.read(work / "protocol.json")) != campaign.fixed_protocol(initial):
             raise ValueError("Screens require the same simulation conditions")
         rows = [r for r in evidence.records(work) if r["stage"] in ("reference", "search")]
         control.verify(work, source, rows)

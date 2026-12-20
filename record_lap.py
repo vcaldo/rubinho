@@ -22,6 +22,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 import ai_lap
+import telemetry
 from dashboard.live import Session
 from vehicle_config import save_vehicle_config
 
@@ -176,6 +177,14 @@ def main():
                         help="shortest lap accepted, in meters")
     args = parser.parse_args()
 
+    try:
+        with telemetry.vehicle_session():
+            record(args)
+    except ValueError as error:
+        sys.exit(f"error: {error}")
+
+
+def record(args):
     # Bind only after the save so no packets queue up during the MCP request.
     vehicle = None
     if not args.no_vehicle_save:

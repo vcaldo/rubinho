@@ -13,6 +13,7 @@ import ai_lap
 import outlap
 import record_telemetry
 import telemetry
+import vehicle_config
 from dashboard import catalog, track
 from dashboard.live import Session
 from racing_line import archive, bench, campaign, check_lap, evidence, generate, pilot, profile
@@ -214,7 +215,8 @@ class ShortStartTests(unittest.TestCase):
         data = bench.read(track.REFERENCE)
         course = track.Track(data["sections"], data["outlines"])
         game = SimulatedGame(course)
-        common = campaign.fixed_protocol(bench.protocol(game, CHECK, HUMAN, 1080))
+        check = vehicle_config.prepare_vehicle(game, ai_lap.load_lap(HUMAN)[1])
+        common = campaign.fixed_protocol(bench.protocol(game, check, HUMAN, 1080))
         ctx = SimpleNamespace(work=self.root, lap=HUMAN, port=0, short_start=1080, expected_protocol=common)
         entry = dict(group="primary", input_sha256=bench.digest(HUMAN.read_bytes()))
 
@@ -269,6 +271,8 @@ class SimulatedGame:
         self.trace.insert(0, dict(frame(.9), x=wheel["x"], y=wheel["y"], wheels=dict.fromkeys(catalog.WHEELS, wheel)))
 
     def lua(self, code):
+        if "rubinhoVehicleProbe = nil" in code:
+            self.probe_token = re.search(r"token = \[\[\n(.*?)\]\]", code)[1]
         if "package.preload" in code:
             return "true"
         if "lapLab.start" in code:
@@ -280,6 +284,13 @@ class SimulatedGame:
         return "ok"
 
     def lua_json(self, code):
+        if code == vehicle_config.SNAPSHOT:
+            return dict(CHECK, speed=0, setup=dict(parts={"slot": "part"}, tuning={}, defaults={}))
+        if "loadJbeamOnlyConfig" in code:
+            return dict(parts={"slot": "part"}, tuning={}, sha256="a" * 64)
+        if code == vehicle_config.PROBE_RESULT:
+            return dict(token=self.probe_token, transmission="manualGearbox", engine="combustionEngine",
+                        can_launch=True, ai_mode="disabled", auto_clutch=True)
         if code == bench.CONDITIONS:
             return dict(parts={"test": True}, environment={}, simulationSpeed=1, autoClutch=True)
         if code == ai_lap.PREFLIGHT:

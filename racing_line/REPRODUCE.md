@@ -61,16 +61,19 @@ The restore command reads the public replay metadata and trace endpoints. It kee
 
 For a separate cohort use a new manifest path with the sample command. Selection prefers Sunburst manual recordings, then other Sunburst configurations, then earlier board rank. Only one eligible trace per driver and distinct submitted geometry is admitted. You can supply an offline local export with `--local ALIAS DRIVER FILE`. Keep that export outside the repository. The command takes only the importer fields and each sample's time, XYZ and heading to a sanitized copy. It records the original fingerprint and a local alias. The replay endpoints used by the public cohort need no account credentials.
 
-Load the test car on Gheo Interlagos in single player, enable the MCP server in **Options → Advanced**, unpause and leave the car stopped. Keep other recorders stopped. Use the same car parts, tuning, environment and assists. If your MCP server uses a port other than 29292, put `--port NUMBER` before the action.
+Open Gheo Interlagos in single player, enable the MCP server in **Options → Advanced**, unpause and leave the car stopped. Keep other recorders stopped. Each recording supplies its own saved setup for a fresh campaign. Use the same environment and assists across attempts. If your MCP server uses a port other than 29292, put `--port NUMBER` before the action.
 
-## Resume the frozen cohort
+## Run a fresh campaign or report the frozen cohort
 
 ```powershell
-python -B -u -m racing_line.campaign --manifest experiments/samples.json run
+python -B -u -m racing_line.campaign --manifest experiments/samples.json --output experiments/recorded-setups --only primary run
+python -B -u -m racing_line.campaign --manifest experiments/samples.json --output experiments/historical-car --historical-fixed-vehicle run
 python -B -m racing_line.campaign --manifest experiments/samples.json report
 ```
 
-The run command processes the primary recording first. For each eligible source it completes the seam-only reference, screens the planned candidates, selects the fastest eligible result and runs a separate alternating series. Use `--only primary`, `--only external` or a sample ID before `run` to limit the scope. Run the same command after an interruption. Completed sources are skipped. The program checks the input fingerprint and the common simulator conditions for new starts, then continues with the next recorded turn. One blocked source can be reported while the other recordings continue under the same game conditions.
+For each eligible source the runner completes the seam-only reference, screens the planned candidates, selects the fastest eligible result and runs a separate alternating series. Use `--only primary`, `--only external` or a sample ID before `run` to limit the scope. Omit `--only` to process every eligible source in manifest order. For sources without a saved setup, pass `--legacy-vehicle-config PATH` to choose their car. The historical option deliberately uses the Rally Asphalt manual for every recording.
+
+Run the same command after an interruption. The program checks the input fingerprint, effective setup and common simulator conditions before reusing prior results or starting the next attempt. An incompatible saved configuration stops the preflight with the reason. The historical archive can still be reported from its original root.
 
 The normal budget per source is three reference starts, up to three fixed candidates and one tracking refinement for each external recording, then six validation starts. The primary also screens a more conservative pace line. A reference can use up to 12 starts to obtain three eligible rolling laps. Each alternating series can use up to 12 starts. The primary may continue with the next ranked candidate if an alternating series cannot qualify enough laps. Each series starts with the reference. An interrupted pair resumes with the unmeasured turn.
 
@@ -94,7 +97,9 @@ python -B -m racing_line --work $work report --csv
 
 `reference` sends the normal thinned points with the existing seam correction. The frozen median and the 0.90 screening threshold live in `reference.json`. Stop that source if it cannot establish a reference. The `smooth` candidate changes the full lap. Use `generate` offline to save a reusable geometry JSON under `lines/`. Choose a new name for a changed line. The `test` command performs one independent start per listed line, so run it only for the unmeasured names when resuming by hand. The cohort runner handles these checks and generates the tracking refinement automatically.
 
-To run a single BeamLap source with the frozen budget and automatic resumption, use `python -B -u -m racing_line.campaign --manifest experiments/samples.json --only replay-3345 run`. The manual equivalent takes the `input` from that row as `$lap` and an unused `$work`, for example `experiments/manual/replay-3345`. Omit `pace-safe` from the external candidate list. Never transfer geometry to a different source.
+To run a single BeamLap source with the frozen budget and automatic resumption, use `python -B -u -m racing_line.campaign --manifest experiments/samples.json --output experiments/external-replay --only replay-3345 --legacy-vehicle-config vehicles/sunburst2/rally_am_asphalt.pc run`. For manual starts use the `input` from that row as `$lap`, an unused `$work`, and the same explicit config option. Omit `pace-safe` from the external candidate list. Never transfer geometry to a different source.
+
+The launch pilot accepts the original recording and its confirmed optimized file with `python -B -m racing_line.pilot --work experiments/launch-pilot --lap $lap --best-line path/to/best-line.json --short-start 1080 next`. The pilot runs one start per invocation and freezes the setup across both launch modes.
 
 | Option | Default | Effect |
 | --- | ---: | --- |

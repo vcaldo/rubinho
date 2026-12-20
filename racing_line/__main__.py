@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import ai_lap
+import vehicle_config
 import outlap
 import telemetry
 from dashboard import track
@@ -24,6 +25,7 @@ def parser():
     p.add_argument("--work", type=Path, required=True, help="directory for this experiment")
     p.add_argument("--lap", type=Path, help="original Rubinho JSON or offline BeamLap input")
     p.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
+    vehicle_config.vehicle_options(p)
     outlap.option(p)
     modes = p.add_subparsers(dest="action", required=True)
     baseline = modes.add_parser("reference", help="measure three clean rolling laps with --smooth-seam")
@@ -103,7 +105,10 @@ def measure(args, course, stage, key, rows):
     try:
         bench.run(args.work, args.lap, path, stage, args.port, smooth_seam=key == "seam",
                   short_start=getattr(args, "short_start", None),
-                  expected_protocol=getattr(args, "expected_protocol", None))
+                  expected_protocol=getattr(args, "expected_protocol", None),
+                  use_current=getattr(args, "use_current_vehicle", False),
+                  legacy_config=getattr(args, "legacy_vehicle_config", None),
+                  historical=getattr(args, "historical_fixed_vehicle", False))
     finally:
         if (args.work / "protocol.json").exists():
             rows[:] = evidence.index(args.work, course)

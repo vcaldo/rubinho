@@ -19,6 +19,7 @@ from dashboard.catalog import read_lap
 MODEL = "sunburst2"
 NAME = "Rubinho_20261219_143312_123456"
 SAVE = f"vehicles/{MODEL}/{NAME.lower()}.pc"
+SHA256 = "a" * 64
 ORIGINAL = f"vehicles/{MODEL}/sport_RS_DCT.pc"
 
 
@@ -35,7 +36,7 @@ class VehicleConfigTests(unittest.TestCase):
         self.trace = [dict(x=i*10, y=0, z=0, v=10, t=i) for i in range(3)]
         self.reference = self.root / "reference.json"
         self.reference.write_text(json.dumps(dict(info={}, path=self.trace)), encoding="utf-8")
-        self.reply = dict(model=MODEL, path=SAVE)
+        self.reply = dict(model=MODEL, path=SAVE, sha256=SHA256, tuning={"$fuel": 45})
         self.events = []
 
     def respond(self, request, timeout):
@@ -68,7 +69,7 @@ class VehicleConfigTests(unittest.TestCase):
             self.assertIn("generateThumbnail = false", code)
             self.assertIn("getConfigVehicleId()", code)
             self.assertIn("FS:fileExists", code)
-            self.assertIn("jsonReadFile", code)
+            self.assertIn("hashStringSHA256", code)
             return self.reply
         if "lapLab.arm(0)" in code:
             self.events.append("arm")
@@ -116,7 +117,7 @@ class VehicleConfigTests(unittest.TestCase):
 
         # The same requested timestamp can yield a distinct filename in BeamNG.
         renamed = SAVE.removesuffix(".pc") + "654321.pc"
-        self.reply = dict(model=MODEL, path=renamed)
+        self.reply = dict(model=MODEL, path=renamed, sha256=SHA256, tuning={"$fuel": 45})
         human, = self.record(record_telemetry)
         self.assertEqual(self.events[-3:], ["route", "save", "arm"])
         self.assertEqual(self.events.count("initialize"), 2)
@@ -127,6 +128,8 @@ class VehicleConfigTests(unittest.TestCase):
             lap = read_lap(file)
             self.assertEqual(lap["vehicle"], MODEL)
             self.assertEqual(lap["vehicle_config_path"], renamed if file == human else SAVE)
+            self.assertEqual(lap["vehicle_config_sha256"], SHA256)
+            self.assertEqual(lap["vehicle_config_effective_tuning"], {"$fuel": 45})
             self.assertEqual(ai_lap.load_lap(file)[1]["path"], lap["path"])
 
     def test_motion_without_mcp_keeps_old_files_compatible(self):
@@ -142,12 +145,16 @@ class VehicleConfigTests(unittest.TestCase):
             self.assertNotIn("vehicle_config_path", read_lap(file))
         for file, original in zip(self.drive(), originals, strict=True):
             saved = ai_lap.load_lap(file)[1]
-            self.assertEqual(saved, dict(original, vehicle=MODEL, vehicle_config_path=SAVE))
+            self.assertEqual(saved, dict(original, vehicle=MODEL, vehicle_config_path=SAVE,
+                                         vehicle_config_sha256=SHA256,
+                                         vehicle_config_effective_tuning={"$fuel": 45}))
 
     def test_older_wheel_telemetry_without_a_save(self):
         file, = self.record(record_telemetry)
         old = json.loads(file.read_text(encoding="utf-8"))
         del old["vehicle_config_path"]
+        del old["vehicle_config_sha256"]
+        del old["vehicle_config_effective_tuning"]
         file.write_text(json.dumps(old), encoding="utf-8")
         self.assertEqual(read_lap(file), old)
         self.assertEqual(ai_lap.load_lap(file)[1], old)

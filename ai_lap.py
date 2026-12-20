@@ -18,6 +18,7 @@ Options > Advanced > Enable MCP server turned on. BeamMP disables the MCP server
 connected to a server. Nothing to install.
 """
 import argparse
+import hashlib
 import json
 import math
 import socket
@@ -25,6 +26,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 from contextlib import nullcontext
 from datetime import datetime
@@ -152,6 +154,29 @@ def load_lap(path):
     except (OSError, ValueError, KeyError):
         raise McpError(f"{path} is not a lap written by record_lap.py")
     return path.name, lap
+
+
+def original_recording(line, line_path, source=None):
+    """Resolve optimized geometry by its original file's content fingerprint."""
+    if line.get("schema") != "rubinho.line/1":
+        if source is not None:
+            raise McpError("--source-lap requires optimized Rubinho geometry")
+        return line
+    name = line.get("source_file")
+    if not isinstance(name, str) or not name or Path(name).name != name or name in (".", ".."):
+        raise McpError("optimized line has an invalid source filename")
+    paths = [source] if source is not None else [
+        Path(line_path).parent / name, HERE / "human_runs" / name, LAPS_DIR / name,
+        HERE / "experiments" / "beamlap" / "inputs" / name,
+    ]
+    for path in paths:
+        path = Path(path)
+        if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == line.get("source_sha256"):
+            original = load_lap(path)[1]
+            if original.get("schema") == "rubinho.line/1":
+                raise McpError("the line source must be a recording")
+            return original
+    raise McpError(f"cannot verify original recording {name}; pass its unchanged file with --source-lap")
 
 
 # ---- Recorded lap -> points for the AI to drive
@@ -287,7 +312,8 @@ return jsonEncode({{points = points, length = length}})
 """
 
 START = """
-return extensions.lapLab.start({{laps = {laps}, aggression = {aggression}, racing = {racing}, label = {label}, startIndex = {index}}})
+return extensions.lapLab.start({{laps = {laps}, aggression = {aggression}, racing = {racing}, label = {label},
+                                startIndex = {index}, startToken = {token}}})
 """
 
 STATE = "return jsonEncode(extensions.lapLab.state() or {})"
@@ -388,21 +414,28 @@ def connect(port, request_timeout=REQUEST_TIMEOUT):
     return client, check
 
 
-def install_extension(client):
-    if client.lua(INSTALL.format(source=lua_string(LAPLAB.read_text(encoding="utf-8")))) != "true":
+def install_extension(client, guard=""):
+    if client.lua(guard + INSTALL.format(source=lua_string(LAPLAB.read_text(encoding="utf-8")))) != "true":
         raise McpError("the game did not load lapLab.lua; see beamng.log")
 
 
-def install(client, points, scales=None):
-    install_extension(client)
+def install(client, points, scales=None, check=None):
+    from vehicle_config import assert_current
+
+    guard = assert_current(check) if check and "vehicle_setup" in check else ""
+    install_extension(client, guard)
     route = client.lua_json(SET_SCRIPT.format(points=lua_points(points, scales)))
     if "error" in route:
         raise McpError(f"could not set the route: {route['error']}")
     return route
 
 
+@telemetry.vehicle_session()
 def run(args):
+    from vehicle_config import prepare_vehicle
+
     lap_name, lap = load_lap(args.lap)
+    source = original_recording(lap, args.lap, getattr(args, "source_lap", None))
     client, check = connect(args.port, args.request_timeout)
     points = prepare_lap(lap, check)
     if args.smooth_seam:
@@ -411,7 +444,9 @@ def run(args):
         raise McpError("Short starts require Gheo Interlagos")
     placement = outlap.plan(points, args.short_start)
     scales = seam_radius_scales(points, args.seam_radius_scale) if args.seam_radius_scale else None
-    route = install(client, points, scales)
+    check = prepare_vehicle(client, source, use_current=getattr(args, "use_current_vehicle", False),
+                            legacy_config=getattr(args, "legacy_vehicle_config", None))
+    route = install(client, points, scales, check)
     session = nullcontext() if getattr(args, "no_live", False) else Session(
         "ai", check=check, gate=script_gate(points), target=target_line(points), total=args.laps,
         short_start=args.short_start is not None)
@@ -427,6 +462,8 @@ def script_gate(points):
 
 
 def drive(args, client, check, points, route, scales, lap, lap_name, preview, placement=None):
+    from vehicle_config import assert_current
+
     line = "the recorded line with a smoothed seam" if args.smooth_seam else "the recorded line"
     if scales:
         line += f", peak seam radius {args.seam_radius_scale:g}x over {SEAM_RADIUS_LENGTH:g} m each side"
@@ -437,18 +474,29 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview, pl
     short = placement and placement["mode"] == "short"
     if short:
         print(f"Experimental short start {placement['distance_m']:.1f} m before the gate.")
-    start = START.format(laps=args.laps, aggression=args.aggression, label=lua_string(args.label),
+    guarded = "vehicle_setup" in check
+    token = lua_string(uuid.uuid4().hex) if guarded else "nil"
+    start = START.format(laps=args.laps, aggression=args.aggression, label=lua_string(args.label), token=token,
                          index=placement["index"] if short else "nil",
                          racing="true" if args.racing else "false")
+    if guarded:
+        start = assert_current(check) + start
     started = time.monotonic()
+    queued = False
     try:
         if (answer := client.lua(start)) != "ok":
             raise McpError(f"could not start the AI: {answer}")
+        queued = True
         state = wait_for_laps(client, args.laps, args.timeout, preview=preview)
     finally:
         # The AI is on one extra lap when the last timed lap ends (or the run failed): brake the car.
         try:
-            client.lua(STOP)
+            if queued or not guarded:
+                client.lua(STOP)
+            else:
+                client.lua("local lab = extensions.lapLab\n"
+                           "local state = lab and lab.state()\n"
+                           f"if state and state.startToken == {token} then {STOP} end")
         except McpError as error:
             print(f"\nwarning: could not stop the AI: {error}", file=sys.stderr)
 
@@ -475,6 +523,10 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview, pl
         "outlap": placement,
         "entry": state.get("entry"),
     }
+    if guarded:
+        result["vehicle_setup"] = check["vehicle_setup"]
+    if lap.get("schema") == "rubinho.line/1":
+        result.update(source_file=lap["source_file"], source_sha256=lap["source_sha256"])
     if "released" in state:
         result["launch"] = {key: state.get(key) for key in ("resetAt", "modeChange", "released")}
     if args.smooth_seam:
@@ -506,6 +558,8 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview, pl
     for data in telemetry.split_laps(trace, state, check, "ai", run_id, lap_name, points[0]):
         name = f"lap_{data['lap']:03}.json"
         data["outlap"] = placement
+        if guarded:
+            data["vehicle_setup"] = check["vehicle_setup"]
         if data["start"] == "rolling":
             data["entry"] = outlap.crossing(data["path"][0])
         telemetry.write_json(directory / name, data)
@@ -538,9 +592,13 @@ def seam_radius_value(text):
 
 
 def main():
+    from vehicle_config import vehicle_options
+
     parser = argparse.ArgumentParser(description="Time the BeamNG AI on a recorded circuit through MCP.")
     parser.add_argument("--no-live", action="store_true", help="disable the dashboard preview")
     parser.add_argument("--lap", type=Path, help="Rubinho JSON or offline .beamlap lap (default: fastest JSON in laps/)")
+    parser.add_argument("--source-lap", type=Path, help="original recording for an optimized line")
+    vehicle_options(parser)
     parser.add_argument("--smooth-seam", action="store_true",
                         help=f"smooth the last {SEAM_LENGTH:g} m into the first segment on a finish straight")
     parser.add_argument("--seam-radius-scale", type=seam_radius_value, metavar="FACTOR",

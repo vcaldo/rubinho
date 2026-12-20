@@ -305,11 +305,13 @@ local LAUNCH = [[
     local e = electrics.values
     local manual = box and box.type == 'manualGearbox'
     local dct = box and box.type == 'dctGearbox'
+    local sequential = box and box.type == 'sequentialGearbox'
+    local assistedClutch = manual or sequential
     if phase == 'placement' then
       if not placed then return end
       phase = 'mode'
       if not m then return 'missing controller' end
-      if not box then return 'missing gearbox' end
+      if not (assistedClutch or dct) then return 'unsupported gearbox' end
       if m.gearboxBehavior ~= requested then
         frame.modeBefore = m.gearboxBehavior
         m.setGearboxMode(requested)
@@ -318,15 +320,15 @@ local LAUNCH = [[
     end
     if m.gearboxBehavior ~= requested then return 'gearbox changed' end
     if phase == 'driving' then
-      if manual or dct then
+      if assistedClutch or dct then
         if e.engineRunning ~= 1 then return 'engine stopped' end
-        if manual then shift(e, box) end
+        if assistedClutch then shift(e, box) end
       end
       return
     end
-    if manual or dct then
-      if manual and not settings.getValue('autoClutch', true, playerInfo.persona) then
-        return 'manual requires clutch assist'
+    if assistedClutch or dct then
+      if assistedClutch and not settings.getValue('autoClutch', true, playerInfo.persona) then
+        return manual and 'manual requires clutch assist' or 'sequential requires clutch assist'
       end
       -- engineRunning excludes cranking. RPM and the key alone can be stale during reset.
       if e.engineRunning ~= 1 or (e.rpm or 0) <= 0 or e.ignitionLevel ~= 2 then
@@ -346,9 +348,13 @@ local LAUNCH = [[
           return
         end
       end
+      if sequential and box.gearIndex ~= 1 and not e.isShifting then
+        m.shiftToGearIndex(1) -- the controller permits one step at a time
+        return
+      end
       if e.gearIndex ~= 1 or e.isShifting then return end
       if dct and e.gear ~= 'D' then return end
-      if manual and (box.gearIndex ~= 1 or (e.clutch or 0) < 0.9) then return end
+      if assistedClutch and (box.gearIndex ~= 1 or (e.clutch or 0) < 0.9) then return end
     end
     release()
     phase = 'driving'
@@ -650,7 +656,7 @@ local function state()
     label = r.label, status = r.status, t = r.t, laps = r.laps, gearbox = r.gearbox,
     phase = r.phase, car = r.car, resetAt = r.resetAt, modeChange = r.modeChange, released = r.released,
     cuts = r.cuts, samples = r.offset + #r.trace, lastTime = r.lastTime,
-    shortStart = r.opts.startIndex, entry = r.entry,
+    shortStart = r.opts.startIndex, startToken = r.opts.startToken, entry = r.entry,
     speed = veh and veh:getVelocity():length() or 0, topSpeed = r.maxSpeed, damage = r.maxDamage,
   }
 end

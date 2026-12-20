@@ -74,6 +74,7 @@ return 'ok'
     print(f"Positioned {point['distance_m']:.1f} m before the line.", flush=True)
 
 
+@telemetry.vehicle_session()
 def record(args, spawn_distance=None):
     if args.reference is not None:
         name, lap = ai_lap.load_lap(args.reference)

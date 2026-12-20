@@ -126,7 +126,7 @@ def inspect(sample, study, common, ledger, packed):
     folder, source = Path(sample["work"]), Path(sample["input"])
     if not (folder / "protocol.json").exists():
         return dict(sample=sample["id"], study=study, indexed=0, unique=0)
-    if campaign.fixed_protocol(bench.read(folder / "protocol.json")) != common:
+    if not campaign.matches_conditions(bench.read(folder / "protocol.json"), common):
         raise ValueError(f"Unexpected game conditions in {folder}")
     rows = evidence.records(folder)
     course = archive.calibration(folder)
