@@ -12,13 +12,13 @@ The initial recording and the map use the same metre-based, z-up coordinate syst
 
 ## Isolating the join on the finish straight
 
-The original AI script is sampled from the recording in its original order, keeping a point after at least 3 m in XY and dropping a closing near-duplicate. Crossing the same line twice at different lateral positions can leave a sharp closing chord. To keep this recording artifact out of the optimization gain, the default control **seam** repeats the original loading and thinning, then calls the existing `ai_lap.smooth_seam` once. The optional **base** control retains the original script for a separate diagnostic. The search entry named `smooth` is a full-lap candidate, distinct from `seam`.
+The original AI script is sampled from the recording in its original order, keeping a point after at least 3 m in XY and dropping a closing near-duplicate. Crossing the same line twice at different lateral positions can leave a sharp closing chord. To keep this recording artifact out of the optimization gain, the default control **seam** repeats the original loading and thinning, then calls the existing `ai_lap.smooth_seam` once. The search entry named `smooth` is a full-lap candidate, distinct from `seam`.
 
 The seam procedure projects the last 60 m onto the extension of the first segment. A cubic Hermite displacement matches the recorded lateral position and slope at the upstream end. It reaches zero lateral offset and slope at the last point so that the closing chord continues straight into the first segment. It preserves point count, heights, gate and placement, and refuses large shifts or a curved approach. On this recording, 17 of 1,269 points move by at most 0.558 m. The two signed heading changes go from +7.645° and −7.762° to −0.132° and effectively 0° before serialization. The comparison hashes the exact Lua point string and the separately archived target array.
 
-In an optional raw-versus-corrected diagnostic, the program selects the corrected control if **all its eligible laps beat all the original eligible laps** and the median time saved exceeds the greater of the two within-group ranges. This checks separation against observed repeatability in a small sample. The correction gain uses the original reference median as its denominator. The optimization gain uses a fresh alternating comparison against the selected control. The two percentages have different denominators and must not be added.
+Each replay is checked before observing AI outcomes. The BeamLap loader validates the forward GP course, full XYZ coverage, ordered sample times, closure, heading at the GP gate and forward winding around the calibrated circuit. The cohort tool also checks corridor construction and the existing seam correction. The source fingerprint covers the whole sanitized input. The geometry fingerprint covers the XYZ sequence submitted for the seam reference. Human times and original configurations describe the sample, then the same Rally Asphalt manual runs the whole cohort.
 
-To localize the effect, the report also measures speed at the two gate crossings and adds dashboard splits from 4,200 m through the reference origin to 200 m. These diagnostic splits interpolate between samples. The official lap clock and eligibility use the original Rubinho measurements.
+The position and direction used for each experiment remain those of that source. The existing AI measurement uses the line across the first submitted point, in the forward direction of the route, with a 35 m total gate width. This keeps previously recorded measurements reproducible while holding the crossing definition constant between the two lines for each source.
 
 ## From a measured lap to a strip of feasible positions
 
@@ -55,7 +55,7 @@ The optional second stage in `pace.Model` optimizes the curve together with a **
 | Acceleration | Cap positive longitudinal demand at power × (85 / v − 0.8) m/s² before normalization. The inverse-speed form approximates constant wheel power with a loss term. It discourages sacrificing speed before long uphill straights. |
 | Top speed | Keep v below 50 m/s. The recorded Sunburst reached about 180 km/h in fifth on both the human and AI laps. |
 
-The acceleration expression is a rough envelope. On the first AI reference, full-throttle same-gear windows ten samples apart, corrected for height change, gave median accelerations of about 3.41, 2.30, 1.69 and 0.98 m/s² in the 20–24, 28–32, 36–40 and 44–48 m/s bins. There is no fitted gearbox simulation. The approximation omits clutch delay, gear selection, explicit aerodynamic loads, suspension motion, kerb impacts, transient slip and steering-controller delay. Model grip, power and braking assumptions only affect the geometry calculated offline. The game's actual parameters stay fixed.
+The acceleration expression is a fixed, approximate envelope for the Sunburst. It omits clutch delay, gear selection, explicit aerodynamic loads, suspension motion, kerb impacts, transient slip and steering-controller delay. The lateral and longitudinal settings only affect the geometry calculated offline. All candidates use the same car and AI controls in the game.
 
 ### Numerical method
 
@@ -68,6 +68,14 @@ The solver uses a positive approximation to the Hessian with local derivative ou
 `generate.resample` uses cubic Hermite interpolation in cumulative XY chord length. The normalized sum of incoming and outgoing unit directions gives each tangent. Sample equal intervals around the loop, interpolate the height, retain the first placement and round the rest to millimetres. Reject a result that Rubinho's usual 3 m thinning would change. Inspect every chord, including the closing chord, at intervals below 1 m for painted-edge crossings, direction and circuit coverage.
 
 The reusable JSON has a geometry-only `path`. Its `info` is the recorded source metadata expected by `ai_lap.py`. The separate candidate length and any proxy estimate describe the planned line. `ai_lap.lua_points` sends XYZ and the initial orientation. Rubinho's standard extra lap prevents planned end-of-route braking on the measured rolling lap. There are no custom radii, speed fields, replay timestamps or additional control commands.
+
+## Screening geometries and correcting tracking
+
+The fixed sequence screens a minimum-bending line, the same smooth method at coarser node spacing, and a time-model line with a smaller reserve. Coarser spacing changes the submitted chords and can reduce the influence of closely spaced heading changes on the AI. The pace model seeks wider and straighter exits, while its smaller reserve leaves less room for tracking error. A fourth, more conservative time-model line is screened on the primary input. Exact Lua-script hashes catch redundant translations of the same submitted geometry.
+
+For the tracking candidate, `optimize.refine` projects the fastest eligible screened target and its measured rolling path on the same dashboard reference. When every screened lap is ineligible, it uses the fastest finished one to look for recoverable tracking error. At each corridor station take the difference between the two XY positions along the source's local normal. This signed error indicates where the AI went inside or outside the requested line. Smooth the errors periodically with an 18 m Gaussian and subtract 65% of the result from the corresponding target offset, capped at 1.1 m in either direction. A second constrained smoothing solve uses these corrected offsets as its preferred positions. It retains the original gate and the parent's painted-edge reserve, and the same chord-by-chord legality check applies. The process uses only that recording's own measured lap. It can correct a sustained steering bias, while isolated errors, saturation and different braking after moving the target can reduce its effectiveness.
+
+For each completed screen, `optimize.diagnose` compares the measured rolling trace with a representative eligible seam lap. In each 100 m reference interval it stores the elapsed-time difference, minimum speeds, the fraction of reference samples above the brake and throttle thresholds, lateral target-to-car error, lowest centre clearance and any detected wheel events. A sampled distance fraction describes where a pedal is used along the track. The candidate ranking uses verified rolling time from the independent starts.
 
 ## Testing the driven lap
 
@@ -83,6 +91,26 @@ This is a sampled, map-based classification. Wheel hubs approximate tyre footpri
 
 The journal opens before installation and retains the line fingerprint, stage, run ID and protocol fingerprint. Successful runs retain both lap times and audits. When the game still has the trace after a failure, `bench.recover` saves each completed cut plus the partial trace. A reset, aborted launch, lost telemetry or change in conditions cannot enter the comparison as a valid rolling result.
 
-The initial reference and the validation series have separate roles. Freeze the median of at least three new eligible independent rolling laps on the seam-smoothed recording before testing candidates. Screen measured rolling laps against that median. During validation, start with the selected control and alternate, keeping every attempt in order. A failed or outside lap consumes its turn. Continue in pairs until each line has at least three eligible rolling laps. The standing lap is retained even if it has an exit. Only the rolling lap determines eligibility for the time comparison.
+The initial reference and the validation series have separate roles. Freeze the median of at least three new eligible independent rolling laps on the seam-smoothed recording before testing candidates. Screen measured rolling laps against that median. During validation, start with the seam-only reference and alternate, keeping every attempt in order. A failed or outside lap consumes its turn. Continue in pairs until each line has at least three eligible rolling laps. The standing lap is retained even if it has an exit. Only the rolling lap determines eligibility for the time comparison.
 
-Use the existing millisecond summary times. For validation medians B and C, the improvement is **100 × (B − C) / B**. Confirm the goal only if C ≤ 0.85 B, before rounding the displayed percentage. The comparison rejects duplicate start IDs, mixed protocols, changed geometry under one name and broken alternation. Search runs never enter the final medians.
+Use the existing millisecond summary times. For validation medians B and C, the improvement is **100 × (B − C) / B**. Confirm the goal only if C ≤ 0.65 B, before rounding the displayed percentage. The comparison rejects duplicate start IDs, mixed protocols, changed geometry under one name and broken alternation. Search runs never enter the final medians.
+
+
+The same frozen optimizer and screening budget apply to every eligible external recording. The external report uses the median of the separately validated percentage gains and counts positive gains, regressions, ties and 35% outcomes. It assigns each completed driver one observation. Comparisons with too few eligible laps remain inconclusive and keep their original attempted times. The condition-based feasibility analysis in [the envelope note](ENVELOPE.md) helps assess the target independently of the optimizer. Its estimates do not certify a gain or exclude a measured result.
+
+
+## Primary validation and further search
+
+In the v1 primary validation, the three eligible seam starts gave a median of 137.471 s and the
+three eligible pace starts gave a median of 128.537 s. The time saved was 8.934 s, or 6.499%.
+The right switchback and the double right made two of the largest contributions. The right
+switchback's median minimum speed rose from 60.1 to 82.5 km/h and its median braking time fell
+from 0.80 to 0.07 s. The full [sector comparison](../experiments/interlagos/sectors-final-1.md)
+uses independent rolling laps and the same distance boundaries for both lines.
+
+The tracked candidate reduced the median absolute section tracking bias from 0.534 to 0.506 m
+in screening. Its 131.003 s rolling lap was slower than pace, with about half a second lost between
+3,900 and 4,100 m. Improving lateral tracking alone did not maintain the upstream braking and
+exit speed of the submitted parent. The primary investigates further shapes in the versioned
+[controller-response study](RESPONSE.md). Its results are distinct from the original external
+evaluation. See [the development notes](DEVELOPMENT.md) for the offline tests that motivate this extension.

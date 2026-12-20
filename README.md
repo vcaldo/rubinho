@@ -161,6 +161,13 @@ The BeamLap 0.1.275 exporter writes JSON with a lap time in seconds and chronolo
 
 The import was checked with the public samples from [BeamLap replay 3345](https://beamlap.com/replay/3345), saved locally in the verified export format. A Sunburst rally manual on BeamNG.drive 0.41 completed a 137.704 s standing lap and a 132.241 s rolling lap in single player.
 
+### Racing-line experiments
+
+See the [reproduction guide](racing_line/REPRODUCE.md) for a single source or a resumable comparison
+of public BeamLap replays and Rubinho recordings. The geometry campaign starts from each source's
+seam-only reference, screens new paths and validates the selected candidate on fresh alternating
+starts. It exports an interactive driver reference, per-source gains and wheel-limit evidence.
+
 ### Launch and timing
 
 For the **Sunburst rally manual** (`rally_am_asphalt.pc`), use the game's clutch assistant. Rubinho leaves your assist settings alone and reports an error if automatic clutch control is unavailable. Reproduce the launch on Gheo Interlagos with

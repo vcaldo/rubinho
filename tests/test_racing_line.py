@@ -34,15 +34,15 @@ class ComparisonTests(unittest.TestCase):
     def test_alternation_wraps_exits_and_failures(self):
         stage = "validation-test"
         rows = self.base + [attempt(i + 3, "base" if i % 2 == 0 else "line", t, stage, i != 1)
-                            for i, t in enumerate([119, 0.1, 120, 103, 140, 101, 121, 102])]
+                            for i, t in enumerate([119, 0.1, 120, 79, 140, 77, 121, 78])]
         rows[7]["status"] = "failed"
         self.assertFalse(evidence.validation(rows[:-1], "line", stage)["confirmed"])
         result = evidence.validation(rows, "line", stage)
         self.assertEqual(result["base_s"], 120)
-        self.assertEqual(result["candidate_s"], 102)
-        self.assertEqual(result["gain_pct"], 15)
+        self.assertEqual(result["candidate_s"], 78)
+        self.assertEqual(result["gain_pct"], 35)
         self.assertTrue(result["met"])
-        self.assertFalse(evidence.compare([120] * 3, [102.001] * 3)["met"])
+        self.assertFalse(evidence.compare([120] * 3, [78.001] * 3)["met"])
         with self.assertRaises(ValueError):
             evidence.validation(rows[0:4] + rows[5:], "line", stage)
 
@@ -99,7 +99,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(evidence.control(trial)["line"], "seam")
         stage = "validation-seam"
         trial += [attempt(i + 3, "seam" if i % 2 == 0 else "line", t, stage)
-                  for i, t in enumerate([100, 84, 101, 85, 99, 86])]
+                  for i, t in enumerate([100, 64, 101, 65, 99, 66])]
         self.assertTrue(evidence.validation(trial, "line", stage)["met"])
 
     def test_small_seam_difference_leaves_original_in_place(self):

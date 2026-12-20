@@ -4,6 +4,7 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass
 
+import beamlap
 import telemetry
 from .bench import LEVEL
 
@@ -12,7 +13,7 @@ SMOOTH = 12.0  # m standard deviation for the local frame
 HEIGHT_SMOOTH = 4.0  # m standard deviation for recorded elevation
 WINDOW = 22  # sections searched either way for a stripe intersection
 OUTLINE_BIN = 4  # m per bucket in the ray crossing index
-MAX_INPUT_GAP = 12  # m between consecutive input samples including the seam
+MAX_INPUT_GAP = 12  # m between consecutive Rubinho samples including the seam
 TERRAIN_STEPS = (0.25, 0.75, 1.5, 2.5)  # m outside each stripe for surface probes
 
 
@@ -141,19 +142,24 @@ class Station:
 
 
 def check_lap(lap, track):
-    if lap.get("source", "human") != "human" or lap.get("level", LEVEL).lower() != LEVEL:
+    level = lap.get("level", LEVEL)
+    if (lap.get("source", "human") not in ("human", "beamlap")
+            or not isinstance(level, str) or level.lower() != LEVEL):
         raise ValueError("Provide one human lap of Gheo Interlagos")
     if not track.sections or not track.outlines:
         raise ValueError("The calibrated Gheo Interlagos mod is required")
     points = lap["path"]
-    if len(points) < 3 or not all(telemetry.finite(p.get(k)) for p in points for k in "xyz"):
+    if not isinstance(points, list) or len(points) < 3 or not all(
+            isinstance(p, dict) and all(telemetry.finite(p.get(k)) for k in "xyz") for p in points):
         raise ValueError("A finite XYZ trajectory is required")
     for name in ("dir", "up"):
         vec = points[0].get(name, {})
-        if not all(telemetry.finite(vec.get(k)) for k in "xyz") or abs(math.hypot(*[vec[k] for k in "xyz"]) - 1) > 0.05:
+        if (not isinstance(vec, dict) or not all(telemetry.finite(vec.get(k)) for k in "xyz")
+                or abs(math.hypot(*(vec[k] for k in "xyz")) - 1) > 0.05):
             raise ValueError("The recording needs initial unit dir and up vectors")
     path = list(map(xy, points))
-    if max(abs(a - b) for a, b in zip(path, path[1:] + path[:1])) > MAX_INPUT_GAP:
+    gap = beamlap.MAX_SEGMENT if lap.get("source") == "beamlap" else MAX_INPUT_GAP
+    if max(abs(a - b) for a, b in zip(path, path[1:] + path[:1])) > gap:
         raise ValueError("The recording has a gap or does not close")
     return path
 

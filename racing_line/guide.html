@@ -80,7 +80,8 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
       <section class="panel">
         <div class="bar">
           <div class="legend">
-            <label><input id="showDriven" type="checkbox" checked><i class="swatch" style="color:var(--mint)"></i>Actual AI</label>
+            <label><input id="showDriven" type="checkbox" checked><i class="swatch" style="color:var(--mint)"></i>Candidate AI</label>
+            <label><input id="showBase" type="checkbox" checked><i class="swatch" style="color:#9eacb2"></i>Baseline AI</label>
             <label><input id="showTarget" type="checkbox" checked><i class="swatch" style="color:var(--orange);border-top-style:dashed"></i>Target</label>
             <label><input id="showHuman" type="checkbox"><i class="swatch" style="color:var(--blue)"></i>Human</label>
           </div>
@@ -95,9 +96,10 @@ footer{padding-top:17px;padding-bottom:28px;display:grid;gap:6px;overflow-wrap:a
           <div class="metric"><small>From centre</small><b id="side"></b></div>
           <div class="pedals"><small>Throttle <b id="gasPct"></b></small><div class="meter"><i id="gas"></i></div><small>Brake <b id="brakePct"></b></small><div class="meter"><i id="brake"></i></div></div>
         </div>
+        <div class="caption"><span id="baselineSignals"></span></div>
       </section>
       <section class="panel chart-panel">
-        <div class="bar"><h2>Rolling speed <small>km/h</small></h2><div class="legend"><span><i class="swatch" style="color:var(--mint)"></i>Actual AI</span><span><i class="swatch" style="color:#9eacb2"></i>Base AI</span></div></div>
+        <div class="bar"><h2>Rolling speed <small>km/h</small></h2><div class="legend"><span><i class="swatch" style="color:var(--mint)"></i>Candidate AI</span><span><i class="swatch" style="color:#9eacb2"></i>Baseline AI</span></div></div>
         <canvas id="chart" tabindex="0" aria-label="Rolling speed against reference distance"></canvas>
         <input id="seek" type="range" min="0" value="0" step="1" aria-label="Reference metres">
       </section>
@@ -125,6 +127,8 @@ const N = samples.length;
 const time = t => Math.floor(t/60) + ":" + (t%60).toFixed(3).padStart(6,"0");
 const put = (id, value) => $(id).textContent = value;
 const distance = s => s == null ? "—" : s + " m";
+const pedal = value => value == null ? "—" : value + "%";
+const gear = value => value === 0 ? "N" : value ?? "—";
 const mint = "#76f6c2", orange = "#ffac73", blue = "#8ebeff";
 put("base", time(comparison.base_s));
 if(comparison.base === "seam") put("baseLabel","Seam-only median");
@@ -135,7 +139,7 @@ put("provenance", "Measured lap " + time(data.time) + "  ·  " + data.id + "  ·
     (comparison.base === "seam" ? "Seam-only control " : "Original-line control ") + data.base_id);
 $("seek").max = N - 1;
 const point = p => [p[0] / scale, p[1] / scale];
-const paths = ["source", "target", "driven"].map(k => data[k].map(point));
+const paths = ["source", "target", "driven", "baseline"].map(k => data[k].map(point));
 const rails = [0,2].map(j => sections.map(r => [r[j],r[j+1]]));
 let station = turns[0].slow_m, turn = 0, mode = "fit", camera, dragging;
 let chartArea;
@@ -226,6 +230,7 @@ function drawMap() {
   const vx=next[0]-gate[0],vy=next[1]-gate[1],L=Math.hypot(vx,vy);
   stroke(ctx,[-17.5,17.5].map(t=>[gate[0]-t*vy/L,gate[1]+t*vx/L]),"#f7f5de",2/z,[],false);
   if($("showHuman").checked) stroke(ctx,paths[0],blue,1.8/z,[3/z,3/z]);
+  if($("showBase").checked) stroke(ctx,paths[3],"#9eacb2",1.6/z);
   if($("showDriven").checked) stroke(ctx,paths[2],mint,2.4/z);
   if($("showTarget").checked) stroke(ctx,paths[1],orange,1.7/z,[6/z,6/z]);
   ctx.restore();
@@ -316,12 +321,14 @@ function select(s) {
   });
   put("station",station);
   put("speed",p[2].toFixed(1));
-  put("gear",p[4]===0?"N":p[4]??"—");
+  put("gear",gear(p[4]));
   put("side",Math.abs(p[7]).toFixed(1)+" m "+(p[7]>0?"L":"R"));
   for(const [key,value] of [["brake",p[5]],["gas",p[6]]]){
-    $(key).style.width=value+"%";
-    put(key+"Pct",value+"%");
+    $(key).style.width=(value ?? 0)+"%";
+    put(key+"Pct",pedal(value));
   }
+  put("baselineSignals", "Baseline AI · "+p[3].toFixed(1)+" km/h · Gear "+gear(p[8])+
+      " · Brake "+pedal(p[9])+" · Throttle "+pedal(p[10]));
   const lateral=samples[t.slow_m][7];
   const position=Math.abs(lateral)<.5 ? "near the centre" :
      Math.abs(lateral).toFixed(1)+" m "+(lateral>0?"left":"right")+" of centre";
@@ -383,7 +390,7 @@ function chartPick(e){
 $("chart").onpointerdown=e=>{$("chart").setPointerCapture(e.pointerId);chartPick(e);};
 $("chart").onpointermove=e=>{if($("chart").hasPointerCapture(e.pointerId)) chartPick(e);};
 $("seek").oninput=e=>{if(mode==="manual") mode="fit";select(+e.target.value);};
-for(const id of ["showTarget","showDriven","showHuman"]) $(id).onchange=drawMap;
+for(const id of ["showTarget","showDriven","showHuman","showBase"]) $(id).onchange=drawMap;
 $("plus").onclick=()=>zoom(1.5);
 $("minus").onclick=()=>zoom(1/1.5);
 $("fit").onclick=()=>{mode="fit";drawMap();};
@@ -396,7 +403,7 @@ document.addEventListener("keydown",e=>{
 });
 $("print").innerHTML="<tr><th>Section</th><th>Brake ≥10%</th><th>Min km/h</th><th>At</th><th>Gear</th><th>Throttle ≥90%</th></tr>"+
   turns.map(t=>"<tr><td>T"+t.number+" · "+t.name+"</td><td>"+distance(t.brake_m)+"</td><td>"+
-    t.speed_kmh.toFixed(1)+"</td><td>"+distance(t.slow_m)+"</td><td>"+(t.gear||"N")+"</td><td>"+
+    t.speed_kmh.toFixed(1)+"</td><td>"+distance(t.slow_m)+"</td><td>"+gear(t.gear)+"</td><td>"+
     distance(t.power_m)+"</td></tr>").join("");
 window.addEventListener("resize",()=>{drawMap();drawChart();});
 window.addEventListener("beforeprint",()=>{mode="fit";drawMap();});

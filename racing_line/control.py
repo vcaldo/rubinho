@@ -46,7 +46,7 @@ def verify(folder, source, rows):
     spec = bench.read(folder / "protocol.json")
     if bench.digest(source.read_bytes()) != spec["source_sha256"]:
         raise ValueError("Source recording changed")
-    raw = ai_lap.script_from_lap(bench.read(source))
+    raw = ai_lap.script_from_lap(ai_lap.load_lap(source)[1])
     scripts = {"base": raw}
     for r in rows:
         key = r["line"]
@@ -64,7 +64,7 @@ def verify(folder, source, rows):
 
 def measurements(folder, source, rows):
     verify(folder, source, rows)
-    result = geometry_report(bench.read(source))
+    result = geometry_report(ai_lap.load_lap(source)[1])
     result.update(evidence.control(rows))
     for key, stage in (("base", "reference"), ("seam", "seam-control")):
         samples = []
@@ -91,7 +91,7 @@ def measurements(folder, source, rows):
 
 def chart(folder, source, rows, course):
     """Plot observed speed and brake response either side of the unchanged timing gate."""
-    first = bench.read(source)["path"][0]
+    first = ai_lap.load_lap(source)[1]["path"][0]
     origin = course.locate(first["x"], first["y"])[1]
     output = ['''<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="510" viewBox="0 0 1000 510"
  role="img" aria-labelledby="title description">

@@ -125,7 +125,8 @@ def recover(client, check, attempt, label, reference, gate, record):
         telemetry.write_json(attempt / "partial.json", trace[max(end - 1, 0):])
 
 
-def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *, smooth_seam=False):
+def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
+        smooth_seam=False, expected_protocol=None):
     """Use one separate directory per start so errors cannot overwrite prior evidence."""
     name, lap = ai_lap.load_lap(candidate or source)
     client, check = ai_lap.connect(port)
@@ -146,6 +147,10 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *, smooth
     directory.mkdir(parents=True, exist_ok=True)
     settle(client)
     spec = protocol(client, check, source)
+    if expected_protocol is not None:
+        conditions = {k: v for k, v in spec.items() if k not in ("source", "source_sha256")}
+        if conditions != expected_protocol:
+            raise ValueError("Game conditions changed across campaign sources")
     check_protocol(directory, spec)
     label = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     attempt = directory / "raw" / label

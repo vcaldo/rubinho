@@ -7,7 +7,7 @@ from dashboard import catalog
 from . import bench, limits
 
 MIN_RUNS = 3  # independent starts per line
-TARGET = 0.85  # maximum candidate/base median ratio
+TARGET = 0.65  # maximum candidate/base median ratio
 
 
 def partial_lap(path, number):
@@ -134,7 +134,9 @@ def reference(rows):
         raise ValueError("Measure three clean independent base runs first")
     if line not in ("base", "seam") or any(r["line"] != line for r in series) or rows[:len(series)] != series:
         raise ValueError("A single reference geometry must precede all candidates")
-    return dict(line=line, ids=[r["id"] for r in series], clean_s=values, median_s=statistics.median(values))
+    median = statistics.median(values)
+    return dict(line=line, ids=[r["id"] for r in series], clean_s=values, median_s=median,
+                threshold_s=TARGET * median)
 
 
 def control(rows):

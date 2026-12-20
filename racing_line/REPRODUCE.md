@@ -1,94 +1,115 @@
 # Reproducing the Gheo Interlagos experiment
 
-Read [the method](METHOD.md) first for the track-limit rule, solver and selection logic. Run commands in PowerShell at the repository root. None of the offline replay commands launches a car.
-
-## What was used
+Run the PowerShell commands from the repository root. Read the [technical method](METHOD.md) for the solver, eligibility rule and comparison.
 
 | Component | Version or input |
 | --- | --- |
-| Python | CPython 3.12.10 on Windows, standard library only. Use `-B` to avoid bytecode files. |
+| Python | CPython 3.12.10 on Windows, standard library only |
 | Simulator | BeamNG.drive Steam 0.41.0.0.332972, single player, normal speed, static time of day |
-| Level | `gheo_interlagos`, installed as `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods\Gheo_Interlagos.zip` |
-| Track revision | Four ZIP entry CRCs in [the calibration builder](../dashboard/build_map.py). The regular workflow reads the checked-in [numeric calibration](../dashboard/interlagos.json). No rebuild or Python 3.14 is required. |
-| Human recording | [Rolling lap 2](../human_runs/human_20261219_230824_832250_lap_002.json). Each new campaign records the source SHA-256, game configuration and environment in `protocol.json`. |
-| Vehicle | `sunburst2`, `vehicles/sunburst2/rally_am_asphalt.pc`, manual, clutch assistant on. The active parts and tuning must match. |
-| AI | Aggression 0.9, racing on, traffic avoidance off, Realistic. The original [launch and shifting procedure](../LAUNCH.md) applies. No radius changes. |
-| Measurements | `rubinho.telemetry/1`, two timed laps and one extra AI lap. Use the rolling result from each independent start. |
+| Level | Gheo Interlagos at %LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods\Gheo_Interlagos.zip |
+| Track revision | Four ZIP entry CRCs in the [calibration builder](../dashboard/build_map.py). The live workflow checks the installed ZIP against the [numeric calibration](../dashboard/interlagos.json). |
+| Primary recording | [Human rolling lap 2](../human_runs/human_20261219_230824_832250_lap_002.json) |
+| External recordings | The frozen [sample manifest](../experiments/samples.json) identifies public replay IDs, exact input hashes, selection rules and reasons for exclusions. The [input audit](../experiments/input-audit.json) covers both pages of the public leaderboard and the local aliases. |
+| Test vehicle | Sunburst Rally Asphalt manual, vehicles/sunburst2/rally_am_asphalt.pc, clutch assist on |
+| AI | Aggression 0.9, racing on, traffic avoidance off, Realistic. Follow the [launch procedure](../LAUNCH.md). |
+| Measurements | rubinho.telemetry/1 with the unified AI and human collector. Two timed laps per start and an extra lap of route. The elapsed time, run-wide peak speed and damage keep their existing definitions. |
+| Optimizer | interlagos-geometry-v1. The frozen optimizer plan records the full recipes, search and validation budgets and measurement-code fingerprints. |
 
-No external model, weights, driving data, package manager or GPU runtime is involved. A browser with JavaScript and Canvas is enough to open the driver reference. The code only needs the locally installed game for live measurement.
+No external model, weights or GPU runtime is used. A browser with JavaScript and Canvas is enough for the driving reference.
 
-## Inspect a completed campaign
+## Prepare the recordings and simulator
 
-The trial data has been cleared. Use these commands after completing and packing a new campaign in the directory named below.
+The main campaign uses every eligible source in the frozen manifest. Restore the sanitized public replay files into their original paths and verify the bytes before launching.
 
 ```powershell
-$lap = "human_runs/human_20261219_230824_832250_lap_002.json"
-$saved = "experiments/interlagos"
-python -B -m racing_line --work $saved report
-python -B -m racing_line --work $saved --lap $lap verify --audit
+python -B -m racing_line.samples --manifest experiments/samples.json --restore
 python -B -m unittest discover -s tests -v
 ```
 
-`report` computes medians from the individual journals in `runs/`. Add `--csv` to rebuild `attempts.csv` and `events.csv`. The column `vs_selected_control_pct` compares each candidate rolling time with the selected reference. The column `vs_original_pct` stays blank unless the raw recording was measured separately. The table includes times with exits. Check eligibility before interpreting a gain. Only the alternating validation series decides the target.
+The restore command reads the public replay metadata and trace endpoints. It keeps the original sample rows in order and in their original units. The public time in milliseconds is converted to the seconds field of the offline format. A fingerprint mismatch stops restoration.
 
-`verify` independently regenerates the original script and the seam-only script from the source recording. It checks every submitted script hash, the archived target hash for each completed attempt and the protocol identity. `--audit` additionally opens the portable ZIPs for reference runs, optional seam comparisons, failed starts and validation, re-reads both timed lap files when present, recomputes wheel eligibility and compares the entire derived record. It uses the archived calibration fingerprint, so the mod and game are unnecessary for this check.
+For a separate cohort use a new manifest path with the sample command. Selection prefers Sunburst manual recordings, then other Sunburst configurations, then earlier board rank. Only one eligible trace per driver and distinct submitted geometry is admitted. You can supply an offline local export with `--local ALIAS DRIVER FILE`. Keep that export outside the repository. The command takes only the importer fields and each sample's time, XYZ and heading to a sanitized copy. It records the original fingerprint and a local alias. The replay endpoints used by the public cohort need no account credentials.
 
-The test suite includes optional cases for historical recordings and a standalone Lua 5.1 interpreter. It can skip those cases on a clean Windows installation. The live path uses BeamNG's own Lua runtime.
+Load the test car on Gheo Interlagos in single player, enable the MCP server in **Options → Advanced**, unpause and leave the car stopped. Keep other recorders stopped. Use the same car parts, tuning, environment and assists. If your MCP server uses a port other than 29292, put `--port NUMBER` before the action.
 
-## Run a new experiment
+## Resume the frozen cohort
 
-1. Select the input in `$lap`. Use a single compatible human `record_telemetry.py` or `record_lap.py` JSON from this circuit. It needs `info.time_s`, `info.distance_m` and a complete forward `path` of XYZ points with initial `dir` and `up`. Record a straight finish for the existing seam option. The older flat Lua files have a different format. The human recorder's clock is never used for comparing the AI's two lines.
-2. Load the correct car in single player, enable the MCP server in **Options → Advanced**, use static time of day, unpause the simulation and leave the car stopped. Do not join BeamMP. Use the same car, configuration, assists and environment for the entire comparison. Keep other recorders stopped. Use the global `--port` option before the subcommand if the server does not use 29292.
-3. Use a fresh work directory for a new experiment. Reusing an existing session resumes its recorded counts. The following commands actually drive the car.
+```powershell
+python -B -u -m racing_line.campaign --manifest experiments/samples.json run
+python -B -m racing_line.campaign --manifest experiments/samples.json report
+```
+
+The run command processes the primary recording first. For each eligible source it completes the seam-only reference, screens the planned candidates, selects the fastest eligible result and runs a separate alternating series. Use `--only primary`, `--only external` or a sample ID before `run` to limit the scope. Run the same command after an interruption. Completed sources are skipped. The program checks the input fingerprint and the common simulator conditions for new starts, then continues with the next recorded turn. One blocked source can be reported while the other recordings continue under the same game conditions.
+
+The normal budget per source is three reference starts, up to three fixed candidates and one tracking refinement for each external recording, then six validation starts. The primary also screens a more conservative pace line. A reference can use up to 12 starts to obtain three eligible rolling laps. Each alternating series can use up to 12 starts. The primary may continue with the next ranked candidate if an alternating series cannot qualify enough laps. Each series starts with the reference. An interrupted pair resumes with the unmeasured turn.
+
+The offline report rebuilds `comparison.md`, `comparison.csv` and `comparison.json` next to the manifest. Each driver stays separate. Eligible counts and exit and failure fields identify the displayed comparison and the whole history. The external median gives equal weight to completed per-driver gains. A best time with a detected exit is stored separately with its stage.
+
+## Run one recording by hand
+
+Use the source's own work directory. A compatible source is a complete forward Rubinho JSON lap with an initial direction and up vector, or a sanitized offline BeamLap file for GP track 1156. Each source keeps its own placement and timing gate. The human lap time only identifies the source.
 
 ```powershell
 $lap = "human_runs/human_20261219_230824_832250_lap_002.json"
 $work = "experiments/interlagos"
 python -B -m racing_line --work $work --lap $lap reference
-```
-
-`reference` applies **only** the existing `--smooth-seam` operation to the normally loaded human line. It saves the median of at least three new eligible independent rolling laps in `reference.json`. Final validation uses the same corrected geometry for fresh reference starts. No earlier trial times are needed.
-
-For an optional diagnostic in a separate fresh directory, run `reference --original` followed by `seam-control` there. This measures both versions, records the repeatability decision in `control.json` and writes the crossing diagnostics to `seam_analysis.json` and `seam.svg`. The command below reproduces a single corrected run directly through the original driver, outside the experiment journal.
-
-```powershell
-python -B ai_lap.py --lap $lap --smooth-seam --no-live
-```
-
-### Generate and test candidates
-
-```powershell
 python -B -m racing_line --work $work --lap $lap generate smooth
+python -B -m racing_line --work $work --lap $lap generate smooth-coarse --spacing 6.7
 python -B -m racing_line --work $work --lap $lap generate pace --pace --reserve 1.15 --bending 4
-python -B -m racing_line --work $work --lap $lap test smooth pace
+python -B -m racing_line --work $work --lap $lap generate pace-safe --pace --reserve 1.95 --spacing 5 --bending 9
+python -B -m racing_line --work $work --lap $lap test smooth smooth-coarse pace pace-safe
 python -B -m racing_line --work $work report --csv
 ```
 
-`generate` works offline with the calibrated ZIP. It writes one JSON file in `lines/`. A different geometry needs a new name. The example `smooth` is a full-lap candidate. The seam-only reference is named `seam`. `test` measures each named target once. It requires a completed reference and blocks during an incomplete seam comparison. An exit never ends a trial. Keep the same work folder after a cancelled attempt. The saved cut times, partial trace when recoverable and failure reason remain available on resumption.
+`reference` sends the normal thinned points with the existing seam correction. The frozen median and the 0.65 screening threshold live in `reference.json`. The `smooth` candidate changes the full lap. Use `generate` offline to save a reusable geometry JSON under `lines/`. Choose a new name for a changed line. The `test` command performs one independent start per listed line, so run it only for the unmeasured names when resuming by hand. The cohort runner handles these checks and generates the tracking refinement automatically.
 
-| Generation option | Default | Meaning |
+| Option | Default | Effect |
 | --- | ---: | --- |
-| `--reserve` | 1.65 | Distance in metres from the stripes before terrain adjustments |
-| `--tension` | 0.00006 | Cost of extra length relative to bending, in 1/m² |
-| `--memory` | 0.000000001 | Pull toward recorded lateral positions, in 1/m⁴ |
-| `--spacing` | 3.35 | Metres between resampled points. The existing thinning must leave every point intact. |
-| `--pace` | off | Run the offline minimum-time refinement after smoothing |
-| `--grip`, `--brake` | 0.9 each | Offline acceleration assumptions in g |
-| `--power` | 1 | Multiplier of the offline acceleration envelope |
-| `--bending` | 1 | Additional offline bending cost in s m |
+| Reserve | 1.65 m | Painted-edge clearance before terrain adjustment |
+| Tension | 0.00006 1/m² | Length cost relative to bending |
+| Memory | 0.000000001 1/m⁴ | Pull toward recorded lateral positions |
+| Spacing | 3.35 m | Resampling interval before the normal 3 m input thinning |
+| Grip and braking | 0.9 g each | Lateral and longitudinal limits in the offline pace model |
+| Power | 1.0 | Multiplier of the offline acceleration envelope |
+| Bending | 1.0 s m | Additional offline bending cost for the pace refinement |
 
-### Validate the selected geometry
+Choose the fastest eligible screened candidate. The name below is an example.
 
 ```powershell
 $choice = "pace"
-python -B -m racing_line --work $work --lap $lap validate $choice --series final
+python -B -m racing_line --work $work --lap $lap validate $choice --series manual
 python -B -m racing_line --work $work --lap $lap pack
-python -B -m racing_line --work $work --lap $lap guide $choice --series final
+python -B -m racing_line --work $work --lap $lap verify --audit
+python -B -m racing_line --work $work --lap $lap guide $choice --series manual
 python -B -m racing_line --work $work report --csv
 ```
 
-Use the name of the selected candidate instead of the example. Validation alternates the selected control with that candidate in complete pairs. At least three eligible rolling times per line are required. The report computes the gain from the two fresh validation medians. A failed trial occupies its original position. Resolve the cause and rerun the same command to continue. Give a new comparison a new series name. A guard stops a series after 12 attempts for investigation.
+The validator keeps the standing and rolling times, exits, uncertainty and failures in order. Only the fresh validation rolling laps that pass the wheel audit enter the medians. Screening and validation use different starts. A gain of at least 35% requires a candidate median at or below 0.65 of the validation baseline before display rounding.
 
-Raw game files are stored under `raw/<UTC start ID>/`. `pack` preserves their byte streams in the portable `evidence/` archives for references, optional seam comparisons, failures and validation. Search summaries retain both lap audits, splits, events and target hashes. The local raw directories also retain every search trace. No command rewrites the input human laps.
+## Inspect and reuse results
 
-Open `drive.html` in a browser. Select a turn to zoom, click the map or the speed plot and use the arrow keys to advance by reference distance. The switch for the human route starts off. The measured AI lap nearest its validation median supplies the speed, selected gear, pedal positions and physical path. The dashed target is the reusable geometry. `corners.csv` lists the first brake reading of at least 10% in each section, the section minimum speed and the first throttle reading of at least 90% at or after that minimum. A missing threshold crossing leaves the cell empty. Those values describe a single simulated drive.
+Raw game files and attempt journals are in `raw/<UTC-start-ID>/`. The portable ZIPs in `evidence/` preserve the original bytes. The manual `pack` command and the cohort runner preserve reference, screening, validation and failed starts. `runs/` contains both lap audits and their hashes. `attempts.csv` and `events.csv` include completed times and exit locations. The `diagnostics/` per-candidate files compare timing, brake and throttle use, line tracking and event locations in 100 m sections. The shared protocol fingerprints the collection code and the calibration.
+
+The cohort runner exports each confirmed selection as `best-line.json`. To drive it again with the same AI settings and regular launch, run the following command on the same level.
+
+```powershell
+python -B ai_lap.py --lap experiments/interlagos/best-line.json --aggression 0.9 --no-live
+```
+
+Open the primary `drive.html` in a browser after validation. The map shows the submitted candidate, the actual candidate and seam-only AI trajectories and the original human line on request. Click the map or the speed plot for measured speed, gear, brake and throttle on both validation laps. Each group uses its actual lap nearest the validation median. `corners.csv` lists the first brake of at least 10%, the minimum speed and the first subsequent throttle of at least 90%, where the measured pedal crosses those thresholds.
+
+
+## Versioned primary follow-up
+
+The stock cohort remains on interlagos-geometry-v1. The separate [controller-response study](RESPONSE.md)
+uses this campaign's frozen screening reference and fresh candidate and validation starts. Run the
+primary-only repeat after the v1 runner stops. Keep both versions' work directories.
+
+```powershell
+python -B -u -m racing_line.followup --manifest experiments/samples.json --only primary run
+python -B -m racing_line.followup --manifest experiments/samples.json report
+python -B -m racing_line.envelope --work experiments/interlagos --series final-1
+```
+
+See [the development notes](DEVELOPMENT.md) for additional offline primary experiments and
+[the feasibility estimate](ENVELOPE.md) for the assumptions behind the time bound.

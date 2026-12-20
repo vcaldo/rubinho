@@ -21,7 +21,7 @@ def name(value):
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--work", type=Path, required=True, help="directory for this experiment")
-    p.add_argument("--lap", type=Path, help="original human JSON (required except for report)")
+    p.add_argument("--lap", type=Path, help="original Rubinho JSON or offline BeamLap input")
     p.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
     modes = p.add_subparsers(dest="action", required=True)
     baseline = modes.add_parser("reference", help="measure three clean rolling laps with --smooth-seam")
@@ -29,7 +29,7 @@ def parser():
     modes.add_parser("seam-control", help="repeat the original lap with only --smooth-seam enabled")
     verify = modes.add_parser("verify", help="check script and target hashes against the original and generated lines")
     verify.add_argument("--audit", action="store_true", help="recompute the archived tyre classifications")
-    modes.add_parser("pack", help="compress reference and validation raw evidence into portable ZIPs")
+    modes.add_parser("pack", help="compress all raw attempts into portable ZIPs")
     build = modes.add_parser("generate", help="write one geometry-only target offline")
     build.add_argument("name", type=name)
     build.add_argument("--reserve", type=float, default=solver.Recipe.reserve, help="stripe reserve in m")
@@ -89,7 +89,7 @@ def verify_line(args, key, course, rows):
     line = bench.read(path)
     if line.get("schema") != generate.SCHEMA or line["source_sha256"] != bench.digest(args.lap.read_bytes()):
         raise ValueError(f"{key} does not belong to this source lap")
-    generate.geometry_check(line, bench.read(args.lap), course)
+    generate.geometry_check(line, ai_lap.load_lap(args.lap)[1], course)
     fingerprint = bench.digest(ai_lap.lua_points(line["path"]).encode())
     if any((row["script_sha256"] == fingerprint) != (row["line"] == key) for row in rows):
         raise ValueError("Do not rename, duplicate or replace measured geometry")
@@ -99,7 +99,8 @@ def verify_line(args, key, course, rows):
 def measure(args, course, stage, key, rows):
     path = None if key in ("base", "seam") else verify_line(args, key, course, rows)
     try:
-        bench.run(args.work, args.lap, path, stage, args.port, smooth_seam=key == "seam")
+        bench.run(args.work, args.lap, path, stage, args.port, smooth_seam=key == "seam",
+                  expected_protocol=getattr(args, "expected_protocol", None))
     finally:
         if (args.work / "protocol.json").exists():
             rows[:] = evidence.index(args.work, course)
@@ -108,9 +109,14 @@ def measure(args, course, stage, key, rows):
 def show(rows):
     for row in rows:
         print(evidence.describe(row))
-    base = evidence.reference(rows)
+    try:
+        base = evidence.reference(rows)
+    except ValueError:
+        print("Reference incomplete. See the attempt statuses above.")
+        return
     print(f"Reference ({base['line']}): {base['median_s']:.3f} s from {base['clean_s']}")
     selected = evidence.control(rows)
+    print(f"Screening threshold ({selected['line']}): {selected['threshold_s']:.6f} s")
     if "adopted" in selected:
         print(f"Seam only: {selected['seam_median_s']:.3f} s from {selected['seam_clean_s']},"
               f" gain {selected['seam_gain_pct']:.3f}%")
@@ -130,9 +136,10 @@ def show(rows):
 
 def execute(args):
     if args.action == "report":
-        rows = evidence.records(args.work)
+        rows = evidence.records(args.work) if (args.work / "protocol.json").exists() else []
         show(rows)
         if args.csv:
+            args.work.mkdir(parents=True, exist_ok=True)
             export.export(args.work, rows)
         return
     if not args.lap:
@@ -148,8 +155,6 @@ def execute(args):
         if args.action == "pack" or args.audit:
             course = archive.calibration(args.work)
             for row in rows:
-                if row["stage"] == "search" and row["status"] == "finished":
-                    continue
                 if args.action == "pack":
                     archive.pack(args.work, row)
                 with archive.attempt(args.work, row, packed=True) as path:
@@ -185,7 +190,9 @@ def execute(args):
             if len(rows) >= MAX_ATTEMPTS or any(r["stage"] != "reference" for r in rows):
                 raise ValueError("Review failed or incomplete reference runs")
             measure(args, course, "reference", key, rows)
-        print(f"Reference median: {freeze(args.work, rows)['median_s']:.3f} s")
+        reference = freeze(args.work, rows)
+        print(f"Reference median: {reference['median_s']:.3f} s, "
+              f"screening threshold: {reference['threshold_s']:.6f} s", flush=True)
         return
     baseline = freeze(args.work, rows)
     control.verify(args.work, args.lap, rows)

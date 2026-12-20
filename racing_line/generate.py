@@ -77,7 +77,7 @@ def geometry_check(data, original, track):
 
 
 def build(source, track, recipe=solver.Recipe(), model=None):
-    original = bench.read(source)
+    _, original = ai_lap.load_lap(source)
     rows = geo.corridor(original, track)
     first = original["path"][0]
     path = solver.smooth(rows, first, recipe)
@@ -86,13 +86,18 @@ def build(source, track, recipe=solver.Recipe(), model=None):
         variables = approximation.optimize(approximation.initial(path))
         path = approximation.line(variables)
     points = resample(path, rows, first, recipe.spacing)
+    result = line_data(source, original, points, track, recipe)
+    if model is not None:
+        result["pace"] = asdict(model)
+        result["proxy_s"] = round(approximation.evaluate(variables, 0)[1], 4)
+    return result
+
+
+def line_data(source, original, points, track, recipe):
     # ai_lap expects the recorded lap's metadata. Only path describes the new target.
     result = dict(schema=SCHEMA, level=bench.LEVEL, source_file=source.name,
                   source_sha256=bench.digest(source.read_bytes()), recipe=asdict(recipe),
                   info={k: original["info"][k] for k in ("distance_m", "time_s")}, path=points)
-    if model is not None:
-        result["pace"] = asdict(model)
-        result["proxy_s"] = round(approximation.evaluate(variables, 0)[1], 4)
     result["minimum_stripe_m"] = geometry_check(result, original, track)
     result["length_m"] = round(sum(map(telemetry.distance, points, points[1:] + points[:1])), 3)
     return result
