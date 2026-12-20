@@ -54,3 +54,25 @@ python -B -u -m racing_line.apex apex-flow apex-guard
 ```
 
 The [sector study](SCOUT.md) follows these probes. It uses a separate eligible parent from wave 7 and fixed attachment points to test more than one idea in the same start.
+
+## Live results of the mesh search
+
+The first five choices were wave 8. The sixth uses the more conservative `grip-entry-wide` parent and ran first in wave 9. The predicted change is the final snapshot score. The observed change compares a single eligible rolling clock with its own eligible search parent. Both columns use seconds and negative values mean a saving.
+
+| Line | Parent | Predicted change | Measured change | Clock (s) | Minimum overlap (m) | Loaded grass readings |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| mesh-hard | grip-entry | ?0.367 | +0.104 | 126.405 | 0.0393 | 64 |
+| mesh-flow | join-flow | ?0.357 | ?0.134 | 126.102 | 0.1168 | 62 |
+| mesh-turn | coupled-turn | ?0.569 | ?0.193 | 126.353 | 0.0944 | 32 |
+| mesh-line | join-safe | ?0.296 | ?0.035 | 126.300 | 0.0659 | 36 |
+| mesh-early | grip-inset | ?0.468 | +0.044 | 126.501 | 0.0600 | 26 |
+| mesh-sweep | grip-entry-wide | ?0.373 | ?0.201 | 126.235 | 0.1216 | 18 |
+
+The model overestimated all six improvements. The fastest measured path gained 0.104 s over its parent from 1,130 to 1,820 m, but only 0.030 s on the rest of the lap. The `mesh-early` car was 0.154 s quicker from 3,050 to 4,130 m but lost 0.201 s between 30 and 1,130 m. It helps to measure the sectors independently before combining changes. Unlike a count of frames, exposure in seconds accounts for variable sampling frequency. In particular `mesh-hard` recorded about 48 readings per second and `mesh-flow` about 30. The wheel rule is applied to every recorded frame in both cases.
+
+For the next wave use the sixth mesh variant followed by the two strongest reach forecasts, the first-sector parent, the minimum-change recipe and a deliberately larger reach. This covers several measured parents before committing more starts to a particular part of the track.
+
+```powershell
+python -B -m racing_line.explore plan mesh-sweep apex-flow apex-safe apex-first apex-fit apex-risk
+python -B -u -m racing_line.explore run
+```
