@@ -102,14 +102,17 @@ def settle(client):
 
 class Journal:
     """Checkpoint completed cuts from the driver's existing polls, without extra game calls."""
-    def __init__(self, client, meta, record):
+    def __init__(self, client, meta, record, cancel=None):
         self.client, self.meta, self.record = client, meta, record
         self.saved = 0
+        self.cancel = cancel
 
     def lua(self, code):
         return self.client.lua(code)
 
     def lua_json(self, code):
+        if code == ai_lap.STATE and self.cancel is not None and self.cancel.exists():
+            raise KeyboardInterrupt
         result = self.client.lua_json(code)
         if (code == ai_lap.STATE and isinstance(result, dict) and result.get("label") == self.record["id"]
                 and (len(result.get("cuts") or []) > self.saved or result.get("status") != "running")):
@@ -150,7 +153,7 @@ def prepare(client, original, *, use_current=False, legacy_config=None, historic
 @telemetry.vehicle_session()
 def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
         smooth_seam=False, expected_protocol=None, short_start=None,
-        use_current=False, legacy_config=None, historical=False):
+        use_current=False, legacy_config=None, historical=False, mod=None, cancel=None):
     """Use one separate directory per start so errors cannot overwrite prior evidence."""
     name, lap = ai_lap.load_lap(candidate or source)
     original = ai_lap.original_recording(lap, candidate, source if candidate else None)
@@ -163,7 +166,7 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
             raise ValueError("The seam control must use the original recording")
         # Exactly the same post-thinning operation as ai_lap.py --smooth-seam.
         points = ai_lap.smooth_seam(points)
-    course = track.load_track()
+    course = track.load_track() if mod is None else track.load_track(mod)
     if not course.sections:
         raise ValueError("Missing or incompatible Gheo Interlagos calibration")
     if not candidate:
@@ -197,7 +200,7 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
                            timeout=ai_lap.RUN_TIMEOUT)
     try:
         route = ai_lap.install(client, points, check=check)
-        ai_lap.drive(args, Journal(client, meta, record), check, points, route, None, lap, name, None, placement)
+        ai_lap.drive(args, Journal(client, meta, record, cancel), check, points, route, None, lap, name, None, placement)
         summary, = attempt.glob("ai_*.json")
         end = client.lua_json(vehicle_config.SNAPSHOT)
         if (end.get("vehicle_id") != check["vehicle_id"] or end.get("setup") != check["setup"]
