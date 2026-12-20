@@ -1,7 +1,7 @@
 """The guide exposes the same wheel rule and clocks as the measured comparison."""
 import unittest
 
-from racing_line import guide, limits, profile
+from racing_line import guide, limits, profile, tyres
 
 
 class Loop:
@@ -31,6 +31,28 @@ def lap(period, risk=None):
 
 
 class GuideTests(unittest.TestCase):
+    def test_stricter_tyres_are_advisory_and_each_episode_uses_actual_frames(self):
+        path = []
+        for i in range(3):
+            wheels = {name: dict(x=250 + i, y=3.95, load=1, width=.2, surface="ASPHALT")
+                      for name in limits.WHEELS}
+            for name in list(wheels)[:i]:
+                wheels[name].update(y=4.8, surface="GRASS")
+            path.append(dict(x=250 + i, y=4, t=i / 10, wheels=wheels))
+        groups, summary = tyres.inspect(Loop, path)
+        self.assertEqual(summary["minimum_whole"], 0)
+        self.assertEqual(summary["worst_full_margin_m"], -.05)
+        self.assertEqual(summary["soft_s"], .1)
+        self.assertEqual(groups[0]["soft_frames"], 2)
+        self.assertEqual(groups[0]["soft"]["count"], 2)
+        self.assertEqual(groups[0]["soft"]["t"], .2)
+        self.assertAlmostEqual(groups[0]["tightest"]["support"], .15)
+        self.assertNotIn("exit", limits.frame(Loop, path[-1], 0)[0])
+        self.assertNotIn("unresolved", limits.frame(Loop, path[-1], 0)[0])
+        path[0]["wheels"][limits.WHEELS[0]].update(y=0, load=0)
+        path[0]["wheels"][limits.WHEELS[1]].update(y=0, surface="unknown")
+        self.assertEqual(len(tyres.whole(Loop, path[0], 0)), 2)
+
     def test_replay_preserves_time_order_through_a_projection_reversal(self):
         x = [4308, 4309, 0, 2, 1, 3, 4, 5, 6, 8, 9, 10, 11]
         path = [dict(x=s, y=0, z=0, t=i / 10, gear=3, v=20, brake=.5 if 3 <= i <= 8 else 0,

@@ -2,13 +2,12 @@
 import bisect
 import csv
 import json
-import math
 import statistics
 from pathlib import Path
 
 import ai_lap
 import telemetry
-from . import bench, braking, diagnose, evidence, limits, profile
+from . import bench, braking, diagnose, evidence, profile, tyres
 
 TEMPLATE = Path(__file__).with_name("guide.html")
 REFERENCE_STEP = 1  # m between samples of the speed chart
@@ -90,26 +89,11 @@ def details(track, measured, series):
             return []
     if not all(sides.values()):
         return []
-    closest = [None] * len(profile.SECTORS)
-    for p in measured["path"]:
-        index, s = track.locate(p["x"], p["y"])
-        group = bisect.bisect_right(diagnose.GATES, s) - 1
-        _, outside, support, pit, _ = limits.frame(track, p, index)
-        if support is None or (closest[group] and closest[group]["support"] <= support):
-            continue
-        wheels = []
-        for name in limits.WHEELS:
-            wheel = p.get("wheels", {}).get(name, {})
-            if ("x" in wheel and "y" in wheel and
-                    math.hypot(wheel["x"] - p["x"], wheel["y"] - p["y"]) < limits.MAX_HUB_DISTANCE):
-                surface = wheel.get("surface") if wheel.get("load", 0) > 0 else None
-                wheels.append([name, wheel["x"], wheel["y"], surface])
-        closest[group] = dict(s=s, support=support, pit=pit, outside=outside, wheels=wheels,
-                              x=p["x"], y=p["y"], t=p["t"])
+    groups, _ = tyres.inspect(track, measured["path"])
     result = []
-    for i, frame in enumerate(closest):
+    for i, group in enumerate(groups):
         times = {key: statistics.median(row[i] for row in values) for key, values in sides.items()}
-        result.append(dict(**times, tightest=frame))
+        result.append(dict(**times, **group))
     return result
 
 

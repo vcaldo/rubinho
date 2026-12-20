@@ -25,6 +25,7 @@ python -B -m racing_line.braking --work $work --lap $lap --series confirm-1
 python -B -m racing_line.envelope --work $work --series confirm-1
 python -B -m racing_line.envelope --work $work --series confirm-1 --exceptions
 python -B -m racing_line.budget --work $work
+python -B -m racing_line.tyres --work $work
 python -B -m racing_line.excursions --manifest experiments/samples.json --primary $work
 python -B -m racing_line.results --manifest experiments/samples.json --confirmation --audit
 ```

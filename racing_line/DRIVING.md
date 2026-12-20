@@ -13,6 +13,10 @@ Open `drive.html` in a browser. Select a turn on the right, or use **[** and **]
 
 The header uses the two validation medians. Each plotted line comes from one entire eligible rolling lap nearest its own median, breaking ties by the earlier start ID. The map uses recorded positions. The chart and manual point readings use the nearest recorded frame at each integer metre. The wheel close-up uses the actual frame time and fractional station. Section medians include every eligible validation start in the group. Their differences can fail to sum to the lap gain because the median can come from different laps in different corners.
 
+The **Minimum whole tyres inside** label is a stricter diagnostic for the displayed candidate lap. [The supplementary check](tyres.py) subtracts half the tyre width from the hub clearance. It accepts a loaded tyre on asphalt, cobblestone or a rumble strip only when that value is nonnegative. At the pits the full 0.35 m reserve and asphalt rule also apply. The label is the smallest count over all measured frames. This diagnostic leaves the common eligibility rule unchanged.
+
+Orange contact buttons identify groups with a loaded tyre on grass, gravel, sand or dirt. Click one to see the frame with the most simultaneous soft contacts, breaking ties by the smallest measured support. The frame count includes every contact in that group, counting a frame with two tyres once. For the full location ranges use `events.csv`. The [validation tyre report](../experiments/primary-confirm/tyres.csv) gives a separate row per eligible lap, including the time spent on each surface. A nonzero exposure can occur with two whole tyres on the circuit.
+
 ## Following the measured lap
 
 Use **↤** to return to the timing gate, then **Play** to follow the selected validation lap. The speed button cycles through normal, half and quarter speed. Selecting a position, inspecting a wheel frame, zooming manually or leaving the browser tab pauses playback. A new play request after the finish starts at the gate. This works locally without BeamNG.
@@ -41,6 +45,7 @@ python -B -m racing_line --work $work --lap $lap verify --audit
 python -B -m racing_line --work $work --lap $lap guide $selected.candidate --series $series
 python -B -m racing_line.braking --work $work --lap $lap --series $series
 python -B -m racing_line.diagnose --work $work --lap $lap --series $series
+python -B -m racing_line.tyres --work $work
 ```
 
 These commands read the archived evidence. They produce `drive.html`, `corners.csv`, `braking.html`, `braking.csv` and section comparisons in Markdown, JSON and CSV. Node.js is optional. We used 20.10.0 to exercise the JavaScript and check the extracted values with simulated canvas dimensions.

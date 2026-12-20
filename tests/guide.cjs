@@ -62,6 +62,23 @@ function check(width, height) {
     assert.ok(e.difference.textContent.includes((row[2]-row[3]).toFixed(1) + " km/h"));
   }
   signals();
+  if(payload.details?.length && payload.details.every(d=>Number.isFinite(d.minimum_whole))){
+    const least=Math.min(...payload.details.map(d=>d.minimum_whole));
+    assert.ok(e.wholeCount.textContent.includes(least+" of 4"));
+    const alerts=payload.details.filter(d=>d.soft);
+    assert.equal(e.contactJumps.children.length,alerts.length);
+    for(const [i,d] of alerts.entries()){
+      const b=e.contactJumps.children[i];
+      assert.ok(b.textContent.includes(d.soft_frames+" frames"));
+      b.onclick();
+      assert.ok(e.wheelInfo.textContent.includes(d.soft.s.toFixed(2)+" m"));
+      assert.ok(e.wheelInfo.textContent.includes(d.soft.whole+" whole inside"));
+      const index=payload.timeline.frames.findIndex(r=>r[0]===Math.round(d.soft.t*1000));
+      assert.equal(e.speed.textContent,payload.timeline.frames[index][3].toFixed(1));
+      e.inspect.onclick();
+      assert.ok(e.wheelInfo.textContent.includes(d.tightest.s.toFixed(2)+" m"));
+    }
+  }
   for (const [i,button] of e.turns.children.entries()) {
     button.onclick();
     assert.equal(button["aria-pressed"], true);
