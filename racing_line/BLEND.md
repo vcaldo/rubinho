@@ -64,6 +64,8 @@ The first three primary seam references keep their original IDs. Fresh validatio
 
 Use the repository root and the same environment and data as in [REPRODUCE.md](REPRODUCE.md). `pilot` needs the eligible v2 and v3 screens. `plan` also needs all [preview screens](PREVIEW.md). Only `run` accesses BeamNG. The same command resumes an interrupted search or comparison.
 
+For the full sequence through v6, first compute the six [local proposals on preview parents](POLISH.md#reproduction) and run `python -B -m racing_line.shortlist reserve` before the first live block start. The last slot depends on the block screens and is filled afterward.
+
 ```powershell
 python -B -m racing_line.blend_study pilot
 python -B -m racing_line.blend_study plan
@@ -74,6 +76,8 @@ python -B -m racing_line --work $work --lap $lap verify --audit
 python -B -m racing_line.diagnose --work $work --lap $lap --series blend-1
 python -B -m racing_line.braking --work $work --lap $lap --series blend-1
 python -B -m racing_line.envelope --work $work --series blend-1
+python -B -m racing_line.budget --work $work
+python -B -m racing_line.springs --extra $work
 python -B -m racing_line.excursions --manifest experiments/samples.json --primary $work
 python -B -m racing_line.results --manifest experiments/samples.json --extra-primary experiments/primary-dev --extra-primary experiments/primary-preview --extra-primary $work --audit
 ```

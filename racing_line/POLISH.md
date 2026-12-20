@@ -66,9 +66,29 @@ Two additional variants use the same guarded settings on the lower-headroom seed
 ```powershell
 python -B -m racing_line.polish --parent preview-inset-low --guarded --floor 0.28 polish-low
 python -B -m racing_line.polish --parent preview-dense --guarded --floor 0.28 polish-dense
+python -B -m racing_line.shortlist reserve
 ```
 
 Before the first block-combination start we also reserved one slot for the fastest eligible **screen** in that study with observed support at least 0.22 m. Break ties by start ID. Omit the slot if no parent qualifies or there is no distinct acceptable new script. Apply the default v6 settings. No earlier validation trajectory influences the changes.
+
+Run the [v5 block study](BLEND.md) after the reservation. Once the planned block screens are all recorded, `fill` checks the frozen log hashes, selects that last parent, computes its local refinements, rejects a duplicate script and freezes the final v6 order. The refinement and checks run offline. Start the new live runner only after the block runner has stopped. Reuse the same `run` command to resume. The suffix below assumes that the first eligible finalist completed its comparison.
+
+```powershell
+python -B -m racing_line.shortlist fill
+python -B -u -m racing_line.polish_study run
+$lap = "human_runs/human_20261219_230824_832250_lap_002.json"
+$work = "experiments/primary-polish"
+python -B -m racing_line --work $work --lap $lap verify --audit
+python -B -m racing_line.diagnose --work $work --lap $lap --series polish-1
+python -B -m racing_line.braking --work $work --lap $lap --series polish-1
+python -B -m racing_line.envelope --work $work --series polish-1
+python -B -m racing_line.budget --work $work
+python -B -m racing_line.springs --extra $work
+python -B -m racing_line.excursions --manifest experiments/samples.json --primary $work
+python -B -m racing_line.results --manifest experiments/samples.json --extra-primary experiments/primary-dev --extra-primary experiments/primary-preview --extra-primary experiments/primary-blend --extra-primary $work --audit
+```
+
+After these comparisons, continue with [the independent confirmation](CONFIRMATION.md).
 
 [`polish_study.replay`](polish_study.py) reconstructs the winner of every move from the log. It checks the proposal schedule, cost acceptance, resulting polygon and initial and final forecasts, along with the final geometry, contact and guarded subdivision checks. The plan records the full log hash per proposal and the submitted script hash, and refuses repeated scripts. Regenerate the logs in a separate workspace to repeat the computation of all rejected alternatives independently.
 

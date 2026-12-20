@@ -134,6 +134,8 @@ python -B -m racing_line.envelope --work experiments/interlagos --series final-1
 
 Execute the linked generation and planning steps in order, followed by each document's live command.
 Keep exclusive access to the game. Each `run` command resumes the corresponding frozen study.
+After v4, complete the [v6 offline reservation](POLISH.md#reproduction) before starting v5 in the
+simulator. Complete the reserved slot using the v5 screens before starting v6.
 
 | Study | Offline inputs and parameter choices | Saved work directory |
 | --- | --- | --- |
