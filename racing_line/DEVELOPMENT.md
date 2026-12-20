@@ -74,3 +74,5 @@ The three seeds cover the new point distribution on the same continuous v2 solut
 The development directory inherits the initial source reference with unchanged IDs and archive bytes. No other study's validation enters the journal. Run each of the six distinct candidates once. Rank eligible rolling times, breaking ties by start ID. Start a new alternating series against `seam` for the fastest, always with the baseline first. Use up to six pairs, stopping once both sides have three eligible rolling laps at a pair boundary. If the series is inconclusive, try the next screen in rank order in a separate series. The measured result is the difference of the eligible rolling medians divided by the baseline median. The 35% decision uses the unrounded comparison C ≤ 0.65 B.
 
 A second-order approximation, a predicted margin or a closely fitted forecast cannot establish a valid result. The eligible wheel telemetry and the independently measured clocks remain authoritative.
+
+See [the approach study](PREVIEW.md) for a test of planner sensitivity to the distribution of long chords and a second method for checking support at individual wheel frames.
