@@ -13,7 +13,8 @@ FIELDS = (
     "id", "group", "driver", "vehicle", "configuration", "outcome", "study", "series", "candidate", "base_s",
     "candidate_s", "seconds_saved", "gain_pct", "target_met", "base_eligible", "candidate_eligible",
     "validation_exits", "validation_uncertain", "validation_failures", "starts", "all_exits", "all_failures",
-    "uncertain_rolling", "reference_attempts", "reference_eligible", "reference_median_s",
+    "eligible_rolling", "rolling_laps_with_exits", "uncertain_rolling", "reference_attempts",
+    "reference_eligible", "reference_median_s", "best_exit_s", "best_exit_gain_pct", "best_exit_stage",
     "screening_threshold_s", "geometry", "geometry_sha256", "guide", "braking_sheet", "reason",
 )
 STUDY_FIELDS = ("study", "stage", "line", "confirmed", "attempts", "base_eligible", "candidate_eligible",
@@ -62,12 +63,15 @@ def report_unavailable(manifest):
 
 
 def totals(folder):
-    result = defaultdict(lambda: dict(starts=0, all_exits=0, all_failures=0, uncertain_rolling=0))
+    result = defaultdict(lambda: dict(starts=0, all_exits=0, all_failures=0, uncertain_rolling=0,
+                                      eligible_rolling=0, rolling_laps_with_exits=0))
     with (folder / "unique-starts.csv").open(newline="", encoding="utf-8") as file:
         for record in csv.DictReader(file):
             fields = result[record["sample"]]
             fields["starts"] += 1
             fields["all_exits"] += sum(int(record[k]) for k in ("standing_exits", "rolling_exits", "partial_exits"))
+            fields["rolling_laps_with_exits"] += int(record["rolling_exits"]) > 0
+            fields["eligible_rolling"] += record["eligible"] == "True"
             fields["all_failures"] += record["status"] != "finished"
             fields["uncertain_rolling"] += record["rolling_uncertain"] == "True"
     return result
@@ -84,6 +88,11 @@ def selection(entry, alternatives, counts):
         result.pop("study", None)
         return result
     result.update(counts)
+    outside = [r for r in rows if r.get("best_exit_gain_pct") is not None]
+    if outside:
+        fastest = max(outside, key=lambda r: r["best_exit_gain_pct"])
+        result.update(best_exit_s=fastest["best_exit_s"], best_exit_gain_pct=fastest["best_exit_gain_pct"],
+                      best_exit_stage=fastest["study"] + "/" + fastest["best_exit_stage"])
     if "candidate_s" not in selected:
         result.pop("study", None)
         return result
@@ -164,11 +173,13 @@ def render(folder, rows, repeat, series=()):
         "median for each source and keeps the baseline from the same alternating series. Selection across "
         "studies can favor a lucky measurement. Use the individual study comparisons above to judge transfer.",
         "",
-        "All medians are simulation seconds. Counts show eligible baseline and candidate laps in that series. "
-        "Exits and failed starts cover the full source history, counting each shared reference once.",
+        "B and C are the seam and candidate medians in simulation seconds. Eligible B/C counts refer to that "
+        "series. Rolling exits count rolling laps with at least one confirmed departure. Events count every "
+        "departure on standing, rolling and partial laps. Both counts and failures span the source history. "
+        "A shared reference start counts once.",
         "",
-        "| Source | Original car | Study | B | C | Saved | Gain | Eligible B/C | Exits | Failures | Outcome | 35% | Geometry |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
+        "| Source | Driver | Original car | Study | B | C | Saved | Gain | Eligible B/C | Rolling exits | Events | Failures | Outcome | 35% | Geometry |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
     ]
 
     def link(label, path):
@@ -176,20 +187,38 @@ def render(folder, rows, repeat, series=()):
 
     for r in rows:
         vehicle = " ".join(filter(None, (r.get("vehicle"), r.get("configuration"))))
-        cells = [r["id"], vehicle, r.get("study", "—")]
+        cells = [r["id"], r.get("driver", "—"), vehicle, r.get("study", "—")]
         cells += [f"{r[k]:.3f}" if k in r else "—" for k in ("base_s", "candidate_s", "seconds_saved")]
         cells += [f"{r['gain_pct']:.3f}%" if "gain_pct" in r else "—",
                   f"{r['base_eligible']}/{r['candidate_eligible']}" if "base_eligible" in r else "—",
+                  str(r.get("rolling_laps_with_exits", "—")),
                   str(r.get("all_exits", "—")), str(r.get("all_failures", "—")), r["outcome"],
                   ("Yes" if r["target_met"] else "No") if "target_met" in r else "—",
                   link(r["candidate"], r["geometry"]) if "geometry" in r else "—"]
         text.append("| " + " | ".join(x.replace("|", r"\|") for x in cells) + " |")
     for r in rows:
+        if r.get("best_exit_gain_pct") is not None:
+            text += ["", f"**{r['id']}** recorded {r['best_exit_s']:.3f} s with an exit in "
+                     f"`{r['best_exit_stage']}` ({r['best_exit_gain_pct']:+.3f}% against its own reference). "
+                     "That lap is excluded from the comparison."]
         if r.get("guide"):
             reference = link("Open the measured driving guide", r["guide"])
             if r.get("braking_sheet"):
                 reference += " · " + link("Printable braking points", r["braking_sheet"])
             text += ["", reference]
+            if r["group"] == "primary":
+                work = Path(r["geometry"]).parent
+                suffix = r["series"].removeprefix("validation-")
+                choices = (("Section gains", f"sectors-{suffix}.md"), ("Timing and control data", f"sectors-{suffix}.csv"),
+                           ("Validation clocks", f"validation/{suffix}.json"), ("Speed budget", "speed-budget.json"),
+                           ("Motion bounds", "envelope.json"))
+                reports = [link(label, work / path) for label, path in choices if (work / path).is_file()]
+                if reports:
+                    text += ["", " · ".join(reports)]
+                text += ["", "To drive the selected geometry again, use the same car and level in single player. "
+                         "Start in the repository root with the simulation running and the car stopped.",
+                         "", "```powershell", f'python -B ai_lap.py --lap "{r["geometry"]}" --aggression 0.9 --no-live',
+                         "```"]
     if series:
         text += ["", "## Primary comparisons", "",
                  "Each row uses only fresh alternating starts from one series. The [series CSV](primary-studies.csv) "

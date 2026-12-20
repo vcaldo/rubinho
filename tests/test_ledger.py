@@ -68,6 +68,29 @@ class LedgerTests(unittest.TestCase):
         self.assertIs(results.best([incomplete, faster_gain, faster_lap]), faster_lap)
         self.assertIs(results.best([incomplete, dict(outcome="pending")]), incomplete)
 
+    def test_one_departing_lap_can_have_multiple_events_and_uncertain_frames(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "unique-starts.csv").write_text(
+                "sample,standing_exits,rolling_exits,partial_exits,status,eligible,rolling_uncertain\n"
+                "chosen,2,3,0,finished,False,True\nchosen,0,0,0,finished,True,False\n"
+                "chosen,0,0,1,failed,False,False\n", encoding="utf-8")
+            fields = results.totals(root)["chosen"]
+            self.assertEqual(fields, dict(starts=3, eligible_rolling=1, rolling_laps_with_exits=1,
+                                          all_exits=6, uncertain_rolling=1, all_failures=1))
+
+    def test_invalid_gain_remains_separate_even_in_another_version(self):
+        entries = [dict(id="a", group="external", outcome="inconclusive"),
+                   dict(id="a", group="external", outcome="inconclusive",
+                        best_exit_s=60, best_exit_gain_pct=40, best_exit_stage="search")]
+        with patch.object(campaign, "report_row", side_effect=entries):
+            selection = results.selection(dict(eligible=True), [("one", Path("one")), ("two", Path("two"))], {})
+        self.assertEqual(selection["best_exit_stage"], "two/search")
+        self.assertNotIn("gain_pct", selection)
+        report = results.render(Path("."), [selection], True)
+        self.assertIn("with an exit", report)
+        self.assertIn("median is undefined", report)
+
     def test_external_gain_counts_sources_once_without_the_primary_or_exclusions(self):
         samples = [dict(group="external", outcome=status) for status in ("excluded", "inconclusive")]
         samples.append(dict(group="primary", outcome="improved", gain_pct=45.0, target_met=True))
