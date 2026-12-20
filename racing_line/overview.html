@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rubinho · Interlagos results</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0e1518;--panel:#172125;--dim:#a9bdc2;--line:#34444a;--ink:#edf5f5;--green:#76f6c2;--orange:#ffb37d}
+body{margin:0 auto;padding:24px clamp(14px,4vw,65px) 44px;background:var(--bg);color:var(--ink);font:15px/1.48 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;max-width:1450px}
+header,nav,.pair,.links{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{font-size:clamp(28px,3vw,42px);line-height:1.2;letter-spacing:-.04em}
+h2{font-size:21px;font-weight:600;letter-spacing:-.025em}
+a{color:var(--green);text-decoration:none}
+a:hover,a:focus-visible{text-decoration:underline;outline-offset:3px}
+a.button{display:inline-block;font-size:14px;font-weight:600;border:1px solid var(--line);border-radius:8px;padding:10px 15px}
+a.primary{background:var(--green);color:var(--bg);border-color:transparent}
+p,small,th,footer{color:var(--dim)}
+small,.note,footer{font-size:13px}
+.kicker{color:var(--green);text-transform:uppercase;letter-spacing:.14em;font-size:11px;font-weight:700;margin-bottom:6px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:22px 0 0;border:1px solid var(--line);background:var(--panel);border-radius:12px 12px 0 0}
+.stats div{padding:16px clamp(12px,2vw,24px)}
+.stats div+div{border-left:1px solid var(--line)}
+.stats b{display:block;font-size:clamp(24px,2.4vw,34px);line-height:1.3}
+.gain{color:var(--green)}
+.loss{color:var(--orange)}
+.goal{padding:12px 22px;background:#1f2c30;border:1px solid var(--line);border-top:0;border-radius:0 0 12px 12px}
+.goal strong{color:var(--ink)}
+section{padding:23px 0;border-bottom:1px solid var(--line)}
+section>p,.pair+p,footer{margin-top:7px}
+.layout{display:grid;grid-template-columns:37% minmax(0,1fr);gap:22px;margin-top:16px;align-items:stretch}
+.map{display:grid;place-items:center;gap:3px;padding:12px 0;background:var(--panel);border-radius:12px}
+svg{display:block;width:100%;height:100%;max-height:490px}
+.route,.slice{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.route{stroke:#34454c;stroke-width:24}
+.slice{stroke-width:12}
+svg a:hover .slice,svg a:focus-visible .slice{stroke-width:22;stroke:#fff}
+svg text{font:700 29px "Segoe UI",sans-serif;fill:var(--ink);text-anchor:middle;paint-order:stroke;stroke-width:1px}
+svg circle{fill:#101b20;stroke-width:5}
+svg a:hover circle,svg a:focus-visible circle{stroke:#fff}
+.caption{padding:0 14px;text-align:center;font-size:12px;color:var(--dim)}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px}
+th,td{text-align:right;border-bottom:1px solid #29383d;padding:8px 10px}
+th{font-size:12px;font-weight:500;letter-spacing:.01em}
+th:first-child,td:first-child,.left{text-align:left}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover,.marked{background:#1b302e}
+.turns th,.turns td{padding:7px 8px}
+.turns td:first-child a{color:var(--ink);display:block}
+.num{display:inline-block;min-width:55px;color:var(--dim)}
+.bar{width:19%;min-width:56px}
+.bar span{display:block;border-radius:2px;height:7px}
+.details{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:16px}
+.details article{background:var(--panel);border-radius:10px;padding:18px}
+.details p{margin:4px 0 10px;font-size:14px}
+.details strong{font-size:17px}
+.links{justify-content:flex-start;column-gap:17px;margin-top:16px;font-size:14px}
+@media(max-width:980px){.layout{grid-template-columns:32% minmax(0,1fr);gap:12px}.bar{display:none}table{font-size:13px}.turns th,.turns td{padding:8px 5px}}
+@media(max-width:820px){.layout,.details{grid-template-columns:1fr}.map svg{height:390px}.stats{grid-template-columns:repeat(2,1fr)}.stats div:nth-child(3){border:0}.stats div:nth-child(n+3){border-top:1px solid var(--line)}.stats div{padding:10px 14px}.goal{padding:12px 14px}.bar{display:table-cell}}
+@media(max-width:540px){.bar,.times{display:none}nav{gap:7px}a.button{font-size:13px;padding:8px 9px}.turns td:first-child{white-space:normal}.num{min-width:45px}.stats b{font-size:22px}}
+@media print{body{max-width:none;padding:0;--bg:white;--ink:#0c2022;--green:#075243;--dim:#384f52;--line:#ccc;--panel:#fff;--orange:#803006}.goal,.marked{background:white}nav,.links{display:none}.layout{grid-template-columns:32% 1fr}.stats{grid-template-columns:repeat(4,1fr)}section{break-inside:avoid}th,td{font-size:10px;padding:3px}.map svg{height:340px}svg text{fill:white}svg a{outline:none}}
+</style>
+</head>
+<body>
+<header>
+  <div><p class="kicker">Rubinho &nbsp; / &nbsp; $series</p><h1>Gheo Interlagos GP</h1><p>Sunburst Rally Asphalt · Manual · $line</p></div>
+  <nav><a class="button primary" href="$folder/drive.html">Open driving guide →</a><a class="button" href="$folder/braking.html">Braking sheet</a><a class="button" href="$folder/best-line.json" download>Geometry ↓</a></nav>
+</header>
+<main>
+<div class="stats">
+  <div><small>Seam median</small><b>$base</b></div>
+  <div><small>Candidate median</small><b>$candidate</b></div>
+  <div><small>Saved</small><b>$saved s</b></div>
+  <div><small>Measured gain</small><b class="$sign">$gain%</b></div>
+</div>
+<p class="goal">$goal</p>
+<section>
+  <div class="pair"><h2>Where the time changed</h2><a href="$folder/sectors-$suffix.csv">Section data ↗</a></div>
+  <p>Choose a number on the map or a corner name to open the measured minimum-speed point. Each row compares the section medians.</p>
+  <div class="layout">
+    <div class="map">$map<div class="caption">Measured path · Brighter mint indicates more time saved</div></div>
+    <div class="scroll"><table class="turns">
+      <thead><tr><th>Corner group</th><th class="times">Seam (s)</th><th class="times">Line (s)</th><th>Min km/h</th><th class="bar">Change</th><th>Saved (s)</th></tr></thead>
+      <tbody>$sections</tbody>
+    </table></div>
+  </div>
+  <p class="note">Speeds show the median minimum from seam to candidate. Different laps can set each median, so the section savings may not sum to the lap saving. The numbered markers identify groups, not braking points.</p>
+  <div class="details">$contacts</div>
+</section>
+<section>
+  <div class="pair"><h2>Independent starts</h2><a href="primary-studies.csv">Validation clocks ↗</a></div>
+  <p>$procedure</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Study</th><th class="left">Candidate</th><th>Eligible B / C</th><th>Seam B (s)</th><th>Line C (s)</th><th>Saved (s)</th><th>Gain</th></tr></thead>
+    <tbody>$studies</tbody>
+  </table></div>
+  <p class="note">$clocks</p>
+</section>
+<section>
+  <div class="pair"><h2>Other drivers</h2><a href="reference-map.html">Inspect wheel positions ↗</a></div>
+  <p>$external</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Replay</th><th class="left">Driver</th><th class="left">Original car</th><th>Eligible refs</th><th>Exit laps</th><th>Deepest (m)</th><th>Failures</th><th>Result</th></tr></thead>
+    <tbody>$drivers</tbody>
+  </table></div>
+  <p class="note">All AI starts used the same Rally Asphalt configuration. Exit counts refer to rolling references. Depth is the distance from the stripe to the closest tyre edge when all four loaded tyres are outside. The human leaderboard times are context only.</p>
+</section>
+</main>
+<footer>BeamNG.drive 0.41 · Gheo Interlagos · Normal simulation time · Realistic gearbox · AI aggression 0.9 · Racing enabled<br>Each start included preparation, one standing lap, one rolling lap and an extra lap of route. Only geometry and initial orientation were supplied.</footer>
+<div class="links"><a href="validated.csv">Results CSV</a><a href="reference-limits.csv">Reference limits</a><a href="$folder/validation/$suffix.json">Selected series</a><a href="$folder/tyres.csv">Wheel evidence</a></div>
+</body>
+</html>

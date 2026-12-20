@@ -33,7 +33,7 @@ function check(width, height) {
   }
   for (const match of html.matchAll(/\bid="([^"]+)"/g)) elements[match[1]] = element(match[1]);
   elements.data.textContent = json;
-  const events = { addEventListener(key, callback) { handlers[key] = callback; } };
+  const events = { location: { hash: "#T7" }, addEventListener(key, callback) { handlers[key] = callback; } };
   const doc = { ...events, getElementById(id) { return elements[id]; }, createElement: element };
   let scheduled;
   const timer={
@@ -42,6 +42,19 @@ function check(width, height) {
   };
   vm.runInNewContext(code, { document: doc, window: events, devicePixelRatio: 2, ...timer }, { timeout: 5000 });
   const e = elements;
+  if (handlers.hashchange) {
+    const number = d => String(d.number).split("–");
+    const double = payload.turns.find(t => number(t).includes("7"));
+    if (double) assert.equal(e.station.textContent, double.slow_m);
+    for (const t of payload.turns) {
+      events.location.hash = "#T" + number(t)[0];
+      handlers.hashchange();
+      assert.equal(e.station.textContent, t.slow_m);
+    }
+    events.location.hash = "#T1000";
+    handlers.hashchange();
+    assert.equal(e.station.textContent, payload.turns[0].slow_m);
+  }
   assert.equal(e.turns.children.length, payload.turns.length);
   assert.equal(e.gain.textContent, payload.comparison.gain_pct.toFixed(2) + "%");
   assert.ok(e.provenance.textContent.includes(payload.id));

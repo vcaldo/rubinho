@@ -1,6 +1,8 @@
 # Driving the selected line
 
-Start at the [validated lines index](../experiments/validated.md). It links to the fastest validated geometry and to two local web pages. Both pages work offline. All values refer to the Rally Asphalt test car on the calibrated Gheo Interlagos GP layout. Other vehicles, gearbox settings or track versions can require different braking points.
+Open [the overview](../experiments/overview.html) in a browser. Select a numbered group on the map or its name in the table to zoom straight to that corner in the driving guide. For example, `drive.html#T7` opens the double right. The overview draws the measured path with a brighter color for a larger median time saving. Markers sit halfway along each group in reference distance. The bar lengths use the largest absolute group change as their scale. These pages work offline. All values refer to the Rally Asphalt test car on the calibrated Gheo Interlagos GP layout. Other vehicles, gearbox settings or track versions can require different braking points.
+
+The [validated lines index](../experiments/validated.md) lists the evidence for the geometry at the top of the overview. A second link, when available, shows the fastest **other** validated primary candidate that kept two whole loaded tyres inside at every recorded frame and had no soft-ground contact on its eligible validation laps. That descriptive filter uses the candidate laps from each separate series. It cannot change the confirmed result or establish a direct time difference between the two candidates.
 
 ## Reading the map
 

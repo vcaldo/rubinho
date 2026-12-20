@@ -168,6 +168,13 @@ of public BeamLap replays and Rubinho recordings. The geometry campaign starts f
 seam-only reference, screens new paths and validates the selected candidate on fresh alternating
 starts. It exports an interactive driver reference, per-source gains and wheel-limit evidence.
 
+The [technical method](racing_line/METHOD.md) explains the six primary searches and their separate
+[final confirmation](racing_line/CONFIRMATION.md). In the measured workspace, open
+`experiments/overview.html` for the results and `experiments/primary-confirm/drive.html` for the
+selected lap. The [driving notes](racing_line/DRIVING.md) explain the live instruments, tyre checks
+and printable brake sheet. The [local archives](racing_line/REPRODUCE.md#local-archives) keep the
+telemetry and the ready-to-drive JSON outside Git.
+
 ### Launch and timing
 
 For the **Sunburst rally manual** (`rally_am_asphalt.pc`), use the game's clutch assistant. Rubinho leaves your assist settings alone and reports an error if automatic clutch control is unavailable. Reproduce the launch on Gheo Interlagos with

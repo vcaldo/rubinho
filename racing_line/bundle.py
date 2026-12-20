@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from . import bench, confirmation, evidence, ledger
+from . import bench, confirmation, evidence, ledger, overview
 
 ROOT = Path("experiments")
 MANIFEST = ROOT / "samples.json"
@@ -17,7 +17,7 @@ DRIVING = ("drive.html", "braking.html", "corners.csv", "braking.csv", "best-lin
 JOURNALS = ("lines", "runs", "offline", "diagnostics", "validation", "response")
 COMPARISON = ("comparison.csv", "comparison.json", "comparison.md", "excursions.csv")
 INDEX = {
-    ROOT: (*COMPARISON, "game-conditions.json", "input-audit.json", "integrity.json", "optimizer-plan.json",
+    ROOT: (*COMPARISON, "game-conditions.json", "input-audit.json", "integrity.json", "optimizer-plan.json", "overview.html",
            "primary-studies.csv", "primary-screens.md", "primary-screens.csv", "section-minima.csv",
            "reference-limits.csv", "reference-limits.md", "reference-map.html",
            "samples.json", "unique-starts.csv", "validated.csv", "validated.md"),
@@ -80,10 +80,16 @@ def reference():
             or chosen["file_sha256"] != bench.digest((WINNER / "best-line.json").read_bytes())
             or (series["base_s"], series["candidate_s"]) != (float(primary["base_s"]), float(primary["candidate_s"]))):
         raise ValueError("Create the confirmed result index first")
-    files = {Path(p).name: WINNER / p for p in DRIVING}
-    files["validated.csv"] = ROOT / "validated.csv"
-    files["primary-studies.csv"] = ROOT / "primary-studies.csv"
-    files["reference-limits.csv"] = ROOT / "reference-limits.csv"
+    page, alternative = overview.render(ROOT)
+    if page.encode("utf-8") != (ROOT / "overview.html").read_bytes():
+        raise ValueError("Rebuild the overview from the confirmed series")
+    files = {f"{confirmation.NAME}/{p}": WINNER / p for p in DRIVING}
+    for item in ("overview.html", "validated.csv", "primary-studies.csv", "reference-limits.csv",
+                 "reference-map.html", "unique-starts.csv", "excursions.csv"):
+        files[item] = ROOT / item
+    if alternative:
+        for item in ("best-line.json", "drive.html", "tyres.csv"):
+            files[f"{alternative}/{item}"] = ROOT / alternative / item
     verify_files(files)
     return files
 
@@ -189,8 +195,9 @@ def bundle(output, full=False):
              f"Measured saving     {facts['base_s']-facts['candidate_s']:.3f} s ({facts['gain_pct']:.3f}%)\n"
              f"35% cutoff          {facts['threshold_s']:.6f} s\n\n")
     write(output / "Interlagos-reference.zip", files, intro + (
-        "Extract first. Open drive.html in a browser and select a turn. Play follows one\n"
-        "measured rolling lap. Use braking.html for the printable braking points.\n"
+        "Extract first. Open overview.html in a browser and select a turn. Play follows one\n"
+        "measured rolling lap. The primary-confirm folder contains the selected line,\n"
+        "driving map and printable braking sheet. Any alternate line has its own folder.\n"
         "The comparison uses fresh alternating starts. The geometry contains no speeds.\n"
         "The CSV paths refer to the full study workspace.\n\n"
         "With the same vehicle and assists stopped in single player, from Rubinho's root\n"
@@ -200,8 +207,8 @@ def bundle(output, full=False):
         write(output / "Interlagos-study.zip", study_files(), intro + (
             "Local study snapshot including the primary human recording. Keep it private.\n"
             "Only sanitized numeric traces are included for the public replays.\n"
-            "Extract to an unused directory. Start with experiments/validated.md,\n"
-            "experiments/primary-confirm/drive.html and racing_line/REPRODUCE.md.\n\n"
+            "Extract to an unused directory. Start with experiments/overview.html,\n"
+            "experiments/validated.md and racing_line/REPRODUCE.md.\n\n"
             "Offline verification from the extracted directory with Python 3.12\n\n"
             "python -B -m racing_line.results --manifest experiments/samples.json --confirmation --audit\n"
             "python -B -m unittest discover -s tests -v\n"))

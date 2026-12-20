@@ -174,6 +174,7 @@ def render(folder, rows, repeat, series=()):
     if (folder / "primary-screens.md").exists():
         links += " · [Screen times and tyre margins](primary-screens.md)"
     if any(row["study"] == confirmation.NAME for row in series):
+        links = "[Open the overview](overview.html) · " + links
         explanation = (
             "The primary row reports a fresh confirmation of the [fixed geometry](primary-confirm/choice.json). "
             "We picked the lowest validated candidate median across six primary studies, then repeated the "

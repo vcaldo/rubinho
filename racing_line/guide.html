@@ -659,7 +659,19 @@ $("print").innerHTML="<tr><th>Section</th><th>Brake ≥10%</th><th>Min km/h</th>
     distance(t.power_m)+"</td></tr>").join("");
 window.addEventListener("resize",()=>{drawMap();drawChart();});
 window.addEventListener("beforeprint",()=>{pause();mode="fit";drawMap();});
-select(station);
+function linkedTurn(){
+  const hash=window.location?.hash || "";
+  const i=turns.findIndex(t=>String(t.number).split("–").includes(hash.slice(2)));
+  if(/^#T\d+$/.test(hash) && i>=0){
+    mode="focus";
+    select(turns[i].slow_m);
+  }else{
+    mode="fit";
+    select(turns[0].slow_m);
+  }
+}
+window.addEventListener("hashchange",linkedTurn);
+linkedTurn();
 </script>
 </body>
 </html>
