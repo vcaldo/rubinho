@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import ai_lap
+import outlap
 import telemetry
 from dashboard import track
 from . import archive, bench, control, evidence, export, generate, guide, kerb, pace, solver
@@ -23,6 +24,7 @@ def parser():
     p.add_argument("--work", type=Path, required=True, help="directory for this experiment")
     p.add_argument("--lap", type=Path, help="original Rubinho JSON or offline BeamLap input")
     p.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
+    outlap.option(p)
     modes = p.add_subparsers(dest="action", required=True)
     baseline = modes.add_parser("reference", help="measure three clean rolling laps with --smooth-seam")
     baseline.add_argument("--original", action="store_true", help="use the raw line for a separate seam comparison")
@@ -100,6 +102,7 @@ def measure(args, course, stage, key, rows):
     path = None if key in ("base", "seam") else verify_line(args, key, course, rows)
     try:
         bench.run(args.work, args.lap, path, stage, args.port, smooth_seam=key == "seam",
+                  short_start=getattr(args, "short_start", None),
                   expected_protocol=getattr(args, "expected_protocol", None))
     finally:
         if (args.work / "protocol.json").exists():
@@ -181,6 +184,8 @@ def execute(args):
             model = pace.Pace(args.grip, args.brake, args.power, args.bending)
         generate.save(line_path(args, args.name), generate.build(args.lap, course, recipe, model))
         return
+    if existing and bench.read(args.work / "protocol.json")["settings"] != bench.settings(args.short_start):
+        raise ValueError("Use a separate work directory for another start protocol")
     rows = evidence.index(args.work, course) if existing else []
     if args.action == "reference":
         key = "base" if args.original else "seam"

@@ -9,7 +9,7 @@ from dataclasses import asdict, astuple, dataclass, replace
 from pathlib import Path
 
 from . import archive, bench, campaign, confirmation, explore, geometry as geo
-from . import headroom, preview, profile, springs
+from . import evidence, headroom, preview, profile, springs
 
 VERSION = "interlagos-rollout-1"
 SOURCE = Path(__file__).with_name("forecast.rs")
@@ -121,7 +121,7 @@ def examples(root, folders, probes=()):
                 continue
             actual = profile.Profile(course, profile.measured(work, row)["path"])
             cases.append(dict(id=row["id"], work=folder, line=row["line"], time_s=row["rolling_lap_s"],
-                              script_sha256=row["script_sha256"], telemetry_sha256=row["laps"][1]["sha256"],
+                              script_sha256=row["script_sha256"], telemetry_sha256=evidence.rolling(row)["sha256"],
                               route=route(points, engine), observed=preview.measured_speed(course, points, actual),
                               static_s=headroom.predict(points, engine).time_s,
                               relaxed_s=springs.compare(points, engine)["estimated_s"]))

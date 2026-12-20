@@ -146,7 +146,7 @@ def context(manifest, folder, parent):
     data = bench.read(folder / "lines" / (parent + ".json"))
     points[0] = data["path"][0].copy()
     parent_data = dict(work=folder.as_posix(), line=parent, id=row["id"], script_sha256=row["script_sha256"],
-                       rolling_sha256=row["laps"][1]["sha256"], rolling_s=row["rolling_lap_s"],
+                       rolling_sha256=evidence.rolling(row)["sha256"], rolling_s=row["rolling_lap_s"],
                        eligible=evidence.eligible(row), calibration_id=calibration["id"])
     return source, course, engine, points, path, parent_data
 

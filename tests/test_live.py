@@ -383,6 +383,7 @@ class LiveTests(unittest.TestCase):
         if not live:
             argv.append("--no-live")
         with patch.object(sys, "argv", argv), patch.object(module, "datetime") as clock, \
+                patch.object(ai_lap, "time", Mock(monotonic=Mock(return_value=100))), \
                 patch.object(module, "Session", partial(Session, root=self.root)), \
                 patch("ai_lap.load_lap", return_value=("example.json", lap)), \
                 patch("ai_lap.connect", return_value=(client, check)), \

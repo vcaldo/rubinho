@@ -2,6 +2,8 @@
 
 [Current measurement status and restart point](CHECKPOINT.md) · [Local retention](ARCHIVE.md)
 
+The frozen studies below used a standing lap and a rolling lap. Their plans require their original collector bytes. For a new campaign with this checkout use a fresh `--output` directory or the isolated [experimental short-start protocol](SHORT_START.md). The old evidence can still be audited offline.
+
 ## Goal and retained evidence
 
 The current goal is **10%**. The screening limit is 0.90 times the median of the initial eligible seam starts. Validation recomputes 0.90 times the median of the fresh eligible seam starts and compares it with the candidate median before display rounding.

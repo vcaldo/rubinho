@@ -7,6 +7,8 @@ ATTEMPT_FIELDS = (
     "id", "stage", "line", "status", "standing_s", "rolling_s", "rolling_eligible",
     "standing_exits", "rolling_exits", "rolling_unresolved", "min_support_m", "min_support_at_m",
     "top_speed_kmh", "damage", "vs_original_pct", "vs_selected_control_pct", "reason",
+    "start_mode", "requested_m", "outlap_m", "start_x", "start_y", "start_z",
+    "entry_x", "entry_y", "entry_z", "entry_mps", "entry_damage", "approach_exits", "wall_s",
 )
 EVENT_FIELDS = (
     "id", "line", "lap", "start", "kind", "at_m", "to_m", "start_s", "end_s", "samples", "wheels",
@@ -35,19 +37,24 @@ def export(directory, rows):
         runs.writerow(ATTEMPT_FIELDS)
         events.writeheader()
         for r in rows:
-            standing, rolling = (r["laps"] + [{}, {}])[:2]
+            standing, rolling = evidence.standing(r), evidence.rolling(r)
+            placement, entry = r.get("outlap", {}), r.get("entry") or {}
             t = r["rolling_lap_s"]
             gain = round(100 * (base - t) / base, 4) if base and t else None
             improvement = round(100 * (selected - t) / selected, 4) if selected is not None and t and r["line"] not in ("base", "seam") else None
             runs.writerow([r["id"], r["stage"], r["line"], r["status"],
-                           next(iter(r["laps_s"]), None), t, evidence.eligible(r),
+                           r["laps_s"][0] if standing else None, t, evidence.eligible(r),
                            count(standing, "exit") if standing else None,
                            count(rolling, "exit") if rolling else None,
                            count(rolling, "unresolved") if rolling else None,
                            rolling.get("min_support_m"), rolling.get("min_support_at_m"),
                            r["top_speed_kmh"], r["damage"], gain, improvement,
-                           r.get("error") or ", ".join(rolling.get("reasons", []))])
-            for lap in [*r["laps"], r.get("partial", {})]:
+                           r.get("error") or ", ".join(rolling.get("reasons", [])),
+                           placement.get("mode", "full"), placement.get("requested_m"), placement.get("distance_m"),
+                           *(placement.get("point", {}).get(k) for k in "xyz"),
+                           *(entry.get(k) for k in ("x", "y", "z", "v", "damage")),
+                           count(r["approach"], "exit") if "approach" in r else None, r.get("wall_s")])
+            for lap in [r.get("approach", {}), *r["laps"], r.get("partial", {})]:
                 for event in lap.get("events", []):
                     events.writerow(dict(event, id=r["id"], line=r["line"], lap=lap["lap"],
                                           start=lap["start"], wheels=" ".join(event["wheels"])))

@@ -214,7 +214,7 @@ def initial(work, rows, through):
     for s,r in zip(earlier,rows,strict=False):
         if r["script_sha256"]!=s["script_sha256"]:
             raise ValueError("Inconsistent anchor inventory")
-        if (evidence.eligible(r) and r["laps"][1]["min_support_m"] >= PARENT_FLOOR
+        if (evidence.eligible(r) and evidence.rolling(r)["min_support_m"] >= PARENT_FLOOR
                 and s["paint_m"] >= -kerb.LIMIT):
             eligible.append(r)
     if not eligible:
@@ -287,7 +287,7 @@ class Experiment:
                     raise ValueError("Previous lap reconstruction differs")
                 report = relay.report(self.course,profile.measured(self.folder,row)["path"])
                 relay.adjust(report,self.reference)
-                rec.update(rolling_sha256=row["laps"][1]["sha256"],sectors=report)
+                rec.update(rolling_sha256=evidence.rolling(row)["sha256"],sectors=report)
                 self.cache[name],self.clocks[name] = shapes,report
                 for g,p,summary in zip(self.groups,shapes,report,strict=True):
                     g.history.append((p,time_change(summary)))

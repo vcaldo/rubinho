@@ -77,8 +77,8 @@ def diagnose(work, source, course, rows, attempt):
     base = profile.Profile(course, profile.measured(work, baseline)["path"])
     line = bench.read(work / "lines" / f"{attempt['line']}.json")
     target = profile.Profile(course, line["path"])
-    a, b = baseline["laps"][1]["splits_s"], attempt["laps"][1]["splits_s"]
-    events = attempt["laps"][1]["events"]
+    a, b = evidence.rolling(baseline)["splits_s"], evidence.rolling(attempt)["splits_s"]
+    events = evidence.rolling(attempt)["events"]
     result = []
     for i, (base_s, trial_s) in enumerate(zip(a, b)):
         start, end = i * SECTION, min((i + 1) * SECTION, course.length)

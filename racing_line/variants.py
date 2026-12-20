@@ -73,7 +73,7 @@ class Experiment:
             raise ValueError("Choose one eligible search start and the same source's seam calibration")
         self.fit = dict(version=VERSION, source_sha256=bench.digest(source.read_bytes()),
                         parent_id=parent["id"], parent=parent["line"], power_id=calibration["id"],
-                        parent_sha256=parent["laps"][1]["sha256"], power_sha256=calibration["laps"][1]["sha256"])
+                        parent_sha256=evidence.rolling(parent)["sha256"], power_sha256=evidence.rolling(calibration)["sha256"])
         target = profile.Profile(course, response.target(work, source, parent))
         actual = profile.Profile(course, profile.measured(work, parent)["path"])
         self.feedback = response.tracking(self.stations, target, actual)

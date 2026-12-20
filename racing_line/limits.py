@@ -106,13 +106,14 @@ def audit(track, lap, partial=False):
     reasons = sorted(set(e["kind"] for e in events) & {"unresolved", "exit"})
     if gaps:
         reasons.append("sample gap")
-    if abs(coverage - track.length) > MAX_PROGRESS_ERROR:
+    approach = lap["start"] == "approach"
+    if not approach and abs(coverage - track.length) > MAX_PROGRESS_ERROR:
         reasons.append("incomplete circuit")
-    if partial:
+    if partial and not approach:
         reasons.append("unfinished")
     t = lap["info"]["time_s"]
     return dict(lap=lap["lap"], start=lap["start"], time_s=None if partial else t,
-                distance_m=lap["info"]["distance_m"], valid=not reasons, reasons=reasons,
+                distance_m=lap["info"]["distance_m"], valid=not partial and not reasons, reasons=reasons,
                 progress_m=round(coverage, 2), samples=len(points), gaps=gaps,
                 pit_frames=pit_frames, min_support_m=None if where is None else round(worst, 4),
                 min_support_at_m=None if where is None else round(where, 2),

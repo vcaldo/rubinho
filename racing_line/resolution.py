@@ -5,7 +5,8 @@ import statistics
 from pathlib import Path
 
 from dashboard.catalog import MAX_GAP
-from . import bench, evidence, explore, profile
+import telemetry
+from . import archive, bench, evidence, explore, profile
 
 ROUNDING = .0005  # s either side of the stored millisecond lap time
 
@@ -29,7 +30,7 @@ def crossing_width(lap):
 def bracket(standing, rolling, official):
     """An earlier finish shortens the elapsed duration. An earlier start lengthens it."""
     if (standing["gate"] != rolling["gate"] or standing["run_id"] != rolling["run_id"]
-            or standing["start"] != "standing" or rolling["start"] != "rolling"
+            or standing["start"] not in ("standing", "approach") or rolling["start"] != "rolling"
             or any(standing["path"][-1][k] != rolling["path"][0][k] for k in ("x", "y", "z"))
             or abs(official - rolling["path"][-1]["t"]) > ROUNDING + 1e-6):
         raise ValueError("Expected the two consecutive cuts of a single start")
@@ -59,7 +60,16 @@ def check(work, stage, line):
     data = {"seam": [], line: []}
     for row in rows:
         if row["stage"] == stage and evidence.eligible(row):
-            a, b = profile.measured(work, row, 1), profile.measured(work, row, 2)
+            b = profile.measured(work, row)
+            if evidence.standing(row):
+                a = profile.measured(work, row, evidence.standing(row)["lap"])
+            else:
+                with archive.attempt(work, row) as attempt:
+                    path = attempt / bench.read(attempt / row["summary"])["approach"]
+                    if bench.digest(path.read_bytes()) != row["approach"]["sha256"]:
+                        raise ValueError("Approach changed")
+                    points = [telemetry.sample(p, 0, False) for p in bench.read(path)[-2:]]
+                a = dict(start="approach", gate=b["gate"], run_id=b["run_id"], path=points)
             data[row["line"]].append(bracket(a, b, row["rolling_lap_s"]))
     return dict(line=line, stage=stage, base_s=selected["base_s"], candidate_s=selected["candidate_s"],
                 gain_pct=selected["gain_pct"], **interval(data["seam"], data[line]))

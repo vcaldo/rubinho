@@ -100,9 +100,14 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(row["gain_pct"], 10)
         self.assertEqual(row["best_exit_gain_pct"], 80)
 
-    def test_frozen_optimizer_and_collector_bytes_match_the_versioned_plan(self):
+    def test_new_collector_cannot_resume_historical_plan_or_tampered_copy(self):
         manifest = Path(__file__).resolve().parents[1] / "experiments" / "samples.json"
         with patch.object(campaign, "preflight") as live:
+            with self.assertRaisesRegex(ValueError, "optimizer"):
+                campaign.verify_plan(manifest)
+            manifest = self.root / "samples.json"
+            telemetry.write_json(manifest, {"samples": []})
+            campaign.freeze(self.root / "optimizer-plan.json", campaign.plan_for(manifest))
             campaign.verify_plan(manifest)
             tampered = campaign.plan_for(manifest)
             tampered["optimizer_sources"]["generate.py"] = "changed"

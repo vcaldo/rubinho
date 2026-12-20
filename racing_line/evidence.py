@@ -11,25 +11,34 @@ TARGET = 0.90  # maximum candidate/base median ratio for the 10% goal
 TARGET_LABEL = f"{100 * (1 - TARGET):.0f}%"
 
 
-def partial_lap(path, number):
+def partial_lap(path, number, start):
     trace = bench.read(path)
     points = [telemetry.sample(p, trace[0]["t"], i == 0) for i, p in enumerate(trace)]
-    return dict(level=bench.LEVEL, path=points, lap=number, start="rolling" if number > 1 else "standing",
+    return dict(level=bench.LEVEL, path=points, lap=number, start=start,
                 info=dict(time_s=points[-1]["t"],
                           distance_m=round(sum(map(telemetry.distance, points, points[1:])), 2)))
 
 
 def summarize(attempt, track):
-    """Keep exits on both laps, including any completed cut before an interruption."""
+    """Keep exits on every measured segment, including interrupted attempts."""
     meta = bench.read(attempt / "attempt.json")
     record = dict(meta)
+    placement = meta.get("outlap", {})
+    short = placement.get("mode") == "short"
+    starts = ["rolling"] if short else ["standing", "rolling"]
+    approach = attempt / "approach.json"
     if "summary" in meta:
         original = bench.read(attempt / meta["summary"])
-        expected = dict(bench.SETTINGS)
+        expected = bench.settings(placement["requested_m"] if short else None)
         if meta["line"] == "seam":
             expected["smooth_seam"] = True
-        if original["label"] != meta["id"] or original["settings"] != expected:
+        if (original["label"] != meta["id"] or original["settings"] != expected
+                or original.get("outlap") != meta.get("outlap")):
             raise ValueError(f"Summary does not match attempt {attempt.name}")
+        if short:
+            approach = attempt / original["approach"]
+        if placement:
+            record["entry"] = original["entry"]
         files = [attempt / f for f in original["telemetry"]]
         record.update({k: original[k] for k in (
             "laps_s", "rolling_lap_s", "top_speed_kmh", "damage", "launch", "gearbox",
@@ -38,7 +47,9 @@ def summarize(attempt, track):
     else:
         state = meta.get("state", {})
         times = [round(t, 3) for t in (state.get("laps") or [])]
-        record.update(laps_s=times, rolling_lap_s=times[1] if len(times) > 1 else None,
+        if state.get("entry"):
+            record["entry"] = state["entry"]
+        record.update(laps_s=times, rolling_lap_s=times[-1] if len(times) == len(starts) else None,
                       top_speed_kmh=round(state["topSpeed"] * 3.6, 1) if "topSpeed" in state else None,
                       damage=state.get("damage"))
         files = sorted((p for p in attempt.iterdir() if p.name.startswith("lap_") and p.name.endswith(".json")),
@@ -48,16 +59,28 @@ def summarize(attempt, track):
         lap = catalog.read_lap(path)
         if lap["source"] != "ai" or lap["clock"] != "simulation":
             raise ValueError("Measured AI simulation telemetry is required")
+        if lap["start"] == "rolling" and record.get("entry"):
+            if any(abs(lap["path"][0][k] - record["entry"][k]) > .000051 for k in "xyzv"):
+                raise ValueError("Entry and rolling start disagree")
         result = limits.audit(track, lap)
         result["sha256"] = bench.digest(path.read_bytes())
         record["laps"].append(result)
+    if approach.exists():
+        segment = partial_lap(approach, None, "approach")
+        audit = limits.audit(track, segment, partial=True)
+        audit["sha256"] = bench.digest(approach.read_bytes())
+        record["approach"] = audit
+        if record.get("entry") and any(abs(segment["path"][-1][k] - record["entry"][k]) > .000051
+                                       for k in "xyzv"):
+            raise ValueError("Approach and entry disagree")
     if (attempt / "partial.json").exists():
-        partial = partial_lap(attempt / "partial.json", len(files) + 1)
+        partial = partial_lap(attempt / "partial.json", len(files) + 1, starts[len(files)])
         record["partial"] = limits.audit(track, partial, partial=True)
     if record["status"] == "finished":
-        if ([lap["start"] for lap in record["laps"]] != ["standing", "rolling"]
-                or record["gearbox"] != "realistic" or len(record["laps_s"]) != 2
-                or record["rolling_lap_s"] != record["laps_s"][1]
+        if ([lap["start"] for lap in record["laps"]] != starts
+                or (short and ("approach" not in record or not record.get("entry")))
+                or record["gearbox"] != "realistic" or len(record["laps_s"]) != len(starts)
+                or record["rolling_lap_s"] != record["laps_s"][-1]
                 or any(abs(lap["time_s"] - reported) > 0.000501
                        for lap, reported in zip(record["laps"], record["laps_s"]))):
             raise ValueError(f"Inconsistent measurements at {attempt.name}")
@@ -79,19 +102,33 @@ def index(directory, track):
 
 def records(directory):
     protocol_hash = bench.digest((directory / "protocol.json").read_bytes())
+    spec = bench.read(directory / "protocol.json")
+    distance = spec.get("settings", {}).get("short_start_m")
     rows = []
     for path in sorted(directory.glob("runs/*.json")):
         row = bench.read(path)
-        if row["protocol_sha256"] != protocol_hash or path.stem != row["id"]:
+        if (row["protocol_sha256"] != protocol_hash or path.stem != row["id"]
+                or row.get("outlap", {}).get("requested_m") != distance
+                or row.get("outlap", {}).get("mode", "full") != spec.get("start_mode", "full")):
             raise ValueError(f"Inconsistent journal at {path.name}")
         rows.append(row)
     return rows
 
 
+def rolling(row):
+    """The final measured rolling cut is the result. Partial attempts may have none."""
+    return next((lap for lap in reversed(row["laps"]) if lap.get("start") == "rolling"), {})
+
+
+def standing(row):
+    return next((lap for lap in row["laps"] if lap.get("start") == "standing"), {})
+
+
 def eligible(row):
     """One result per reset. A standing exit never erases a clean rolling lap."""
-    return (row["status"] == "finished" and len(row["laps"]) == 2
-            and row["laps"][1]["start"] == "rolling" and row["laps"][1]["valid"]
+    expected = 1 if row.get("outlap", {}).get("mode") == "short" else 2
+    return (row["status"] == "finished" and len(row["laps"]) == expected
+            and row["laps"][-1].get("start") == "rolling" and row["laps"][-1]["valid"]
             and row["rolling_lap_s"] is not None and math.isfinite(row["rolling_lap_s"])
             and row["rolling_lap_s"] > 0)
 
@@ -100,10 +137,10 @@ def describe(row):
     text = f"{row['id']} {row['stage']} {row['line']} {row['laps_s']}"
     if row["status"] != "finished":
         return f"{text} {row['status']} {row.get('error', '')}"
-    rolling = row["laps"][1]
-    outcome = "clean" if eligible(row) else ", ".join(rolling["reasons"])
-    return (f"{text} {outcome}, min support {rolling['min_support_m']} m"
-            f" at {rolling['min_support_at_m']} m, damage {row['damage']}")
+    lap = rolling(row)
+    outcome = "clean" if eligible(row) else ", ".join(lap["reasons"])
+    return (f"{text} {outcome}, min support {lap['min_support_m']} m"
+            f" at {lap['min_support_at_m']} m, damage {row['damage']}")
 
 
 def times(rows, line):
@@ -119,7 +156,7 @@ def compare(base, candidate):
 def check_series(rows):
     if len({r["id"] for r in rows}) != len(rows):
         raise ValueError("Each start must be independent")
-    if len({r["protocol_sha256"] for r in rows}) > 1:
+    if len({(r["protocol_sha256"], r.get("outlap", {}).get("requested_m")) for r in rows}) > 1:
         raise ValueError("Mixed protocols")
     for line in {r["line"] for r in rows}:
         if len({r["script_sha256"] for r in rows if r["line"] == line}) > 1:

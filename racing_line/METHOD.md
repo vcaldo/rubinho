@@ -1,5 +1,7 @@
 # How Rubinho searches for a faster line
 
+This document describes the original full-start studies. The [short-start experiment](SHORT_START.md) keeps the same eligibility and selection rules and replaces the timed standing lap with a separately audited approach.
+
 The unit of comparison is **one independent start, one timed standing lap and one timed rolling lap**. The first lap includes preparation. Every new start reinstalls the repository's `lapLab.lua`, places the same vehicle and leaves the AI an extra untimed lap for braking. Only the ordered coordinates after the initial placement can change. The purpose of the model is to choose which geometry to drive next. All reported improvements come from the game.
 
 ## What goes into the search

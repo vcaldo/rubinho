@@ -9,6 +9,7 @@ import time
 from types import SimpleNamespace
 
 import ai_lap
+import outlap
 import telemetry
 from dashboard import track
 from . import __main__ as cli
@@ -49,7 +50,7 @@ def preflight(args, primary, directory):
     if (check["vehicle"] != "sunburst2" or check["configuration"] != TEST_CONFIGURATION
             or check["level"].lower() != bench.LEVEL):
         raise ValueError(f"Load {TEST_CONFIGURATION} on Gheo Interlagos")
-    protocol = bench.protocol(client, check, primary)
+    protocol = bench.protocol(client, check, primary, getattr(args, "short_start", None))
     if not protocol["autoClutch"]:
         raise ValueError("Enable clutch assist on the rally manual")
     if client.lua_json(bench.MOVEMENT)["paused"]:
@@ -194,13 +195,9 @@ def run_source(ctx, course, recipes, entry):
           f"{best['gain_pct']:.3f}%, target met: {best['met']}", flush=True)
 
 
-def rolling(row):
-    return next((lap for lap in row["laps"] if lap["start"] == "rolling"), {})
-
-
 def exit_count(rows):
     return sum(export.count(lap, "exit") for row in rows
-               for lap in (*row["laps"], row.get("partial", {})))
+               for lap in (*row["laps"], row.get("partial", {}), row.get("approach", {})))
 
 
 def fail_count(rows):
@@ -224,8 +221,8 @@ def report_row(entry):
                    reason=state.get("reason"),
                    reference_attempts=len(reference_rows), reference_median_s=baseline.get("median_s"),
                    reference_eligible=len(refs),
-                   rolling_laps_with_exits=sum(bool(export.count(rolling(r), "exit")) for r in rows),
-                   rolling_laps_uncertain=sum(bool(set(rolling(r).get("reasons", ())) - {"exit"})
+                   rolling_laps_with_exits=sum(bool(export.count(evidence.rolling(r), "exit")) for r in rows),
+                   rolling_laps_uncertain=sum(bool(set(evidence.rolling(r).get("reasons", ())) - {"exit"})
                                               for r in rows),
                    screening_threshold_s=baseline.get("threshold_s"), search_attempts=len(search),
                    all_exits=exit_count(rows), all_failures=fail_count(rows))
@@ -248,8 +245,8 @@ def report_row(entry):
         validation = [r for r in rows if r["stage"] == result["stage"]]
         summary.update(candidate=result["line"], series=result["stage"],
                        base_eligible=len(result["base_clean_s"]), candidate_eligible=len(result["candidate_clean_s"]),
-                       validation_exits=sum(export.count(rolling(r), "exit") for r in validation),
-                       validation_uncertain=sum(bool(set(rolling(r).get("reasons", ())) - {"exit"})
+                       validation_exits=sum(export.count(evidence.rolling(r), "exit") for r in validation),
+                       validation_uncertain=sum(bool(set(evidence.rolling(r).get("reasons", ())) - {"exit"})
                                                 for r in validation),
                        validation_failures=fail_count(validation))
         if result["confirmed"]:
@@ -261,7 +258,7 @@ def report_row(entry):
     outside = []
     for row in rows:
         stage, value = row["stage"], row["rolling_lap_s"]
-        if row["line"] == "seam" or not value or not export.count(rolling(row), "exit"):
+        if row["line"] == "seam" or not value or not export.count(evidence.rolling(row), "exit"):
             continue
         if stage == "search":
             denominator = summary["reference_median_s"]
@@ -330,37 +327,61 @@ def report(samples, output):
     print("\n".join(lines), flush=True)
 
 
-def plan_for(manifest_path):
+def plan_for(manifest_path, short_start=None):
     """Compute the exact v1 run settings and file hashes without contacting BeamNG."""
     module_dir = Path(__file__).parent
-    files = ("optimize.py", "generate.py", "geometry.py", "pace.py", "solver.py", "limits.py", "evidence.py")
+    files = ("optimize.py", "generate.py", "geometry.py", "pace.py", "solver.py", "limits.py", "evidence.py",
+             "bench.py", "campaign.py", "__main__.py", "profile.py")
     return json.loads(json.dumps(
         dict(primary=optimize.specification(optimize.PRIMARY), external=optimize.specification(optimize.EXTERNAL),
              source_manifest_sha256=bench.digest(manifest_path.read_bytes()),
+             settings=bench.settings(short_start),
+             placement_sha256=bench.digest(Path(outlap.__file__).read_bytes()),
+             lap_lab_sha256=bench.digest(ai_lap.LAPLAB.read_bytes()),
              optimizer_sources={name: bench.digest((module_dir / name).read_bytes()) for name in files},
              telemetry_sha256=bench.digest(Path(telemetry.__file__).read_bytes()),
              ai_driver_sha256=bench.digest(Path(ai_lap.__file__).read_bytes()),
              reference_starts_max=MAX_REFERENCE, validation_starts_max=MAX_VALIDATION)))
 
 
-def verify_plan(path):
-    if bench.read(path.parent / "optimizer-plan.json") != plan_for(path):
+def verify_plan(path, directory=None, short_start=None):
+    if bench.read((directory or path.parent) / "optimizer-plan.json") != plan_for(path, short_start):
         raise ValueError("Check the original optimizer, collector and manifest before resuming")
+
+
+def workspace(path, manifest, short_start, output=None):
+    """Keep archived manifest paths read-only when launching a new protocol."""
+    if output is None and short_start is None:
+        return path.parent, manifest
+    directory = output or path.parent / "short-start" / str(float(short_start))
+    if directory.resolve() == path.parent.resolve():
+        raise ValueError("Choose a fresh campaign output directory")
+    entries = []
+    for entry in manifest["samples"]:
+        key = entry["id"]
+        if not key or Path(key).name != key or key == "..":
+            raise ValueError("Invalid sample ID")
+        entries.append(dict(entry, work=(directory / key).as_posix()))
+    return directory, dict(manifest, samples=entries)
 
 
 def run(args, manifest, directory):
     primary = next(e for e in manifest["samples"] if e["group"] == "primary")
+    plan = plan_for(args.manifest, args.short_start)
+    freeze(directory / "optimizer-plan.json", plan)
     common = fixed_protocol(preflight(args, Path(primary["input"]), directory))
     course = track.load_track()
     if not course.sections:
         raise ValueError(f"Missing or incompatible track mod at {track.DEFAULT_MOD}")
-    freeze(directory / "optimizer-plan.json", plan_for(args.manifest))
     for entry in manifest["samples"]:
         if not entry["eligible"] or args.only not in ("all", entry["group"], entry["id"]):
             continue
         ctx = SimpleNamespace(work=Path(entry["work"]), lap=Path(entry["input"]), port=args.port,
-                              expected_protocol=common)
+                              expected_protocol=common, short_start=args.short_start)
         state = ctx.work / "campaign-state.json"
+        spec = ctx.work / "protocol.json"
+        if spec.exists() and fixed_protocol(bench.read(spec)) != common:
+            raise ValueError("Existing source conditions differ from this campaign")
         if state.exists() and bench.read(state).get("phase") == "complete":
             continue
         started = time.monotonic()
@@ -385,6 +406,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=Path("experiments/samples.json"))
     parser.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
+    outlap.option(parser)
+    parser.add_argument("--output", type=Path, help="separate root for a new campaign or its resume")
     parser.add_argument("--only", default="all", help="all, primary, external, or a sample ID")
     parser.add_argument("action", choices=("run", "report", "check-plan"))
     args = parser.parse_args()
@@ -397,9 +420,15 @@ def main():
             raise ValueError(f"Sample {key} must be unique")
     if args.only not in ("all", "primary", "external", *(e["id"] for e in entries)):
         raise ValueError(f"Unknown sample {args.only}")
-    directory = args.manifest.parent
+    directory, manifest = workspace(args.manifest, manifest, args.short_start, args.output)
+    entries = manifest["samples"]
+    if args.output or args.short_start is not None:
+        if (directory / "optimizer-plan.json").exists():
+            verify_plan(args.manifest, directory, args.short_start)
+        elif args.action != "run" or (directory.exists() and any(directory.iterdir())):
+            raise ValueError("Use an empty directory for a new campaign or resume a matching plan")
     if args.action == "check-plan":
-        verify_plan(args.manifest)
+        verify_plan(args.manifest, directory, args.short_start)
         print("Verified the original optimizer, collector and cohort plan")
     elif args.action == "report":
         report(entries, directory)

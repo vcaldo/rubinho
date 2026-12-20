@@ -4,6 +4,8 @@ Use [the quick start](../README.md#local-telemetry-dashboard) for recording and 
 
 ## Live telemetry
 
+With the [experimental short start](../racing_line/SHORT_START.md), Live waits for the opening gate. AI lap 1 is rolling and its first sample has zero elapsed time. The archive labels short starts with their actual approach distance. The separate `approach.json` contains raw pre-gate frames through the shared entry sample and stays outside the lap list. Use `start` for the cut type and `entry.v` in m/s for the observed crossing speed when present. A run number or lap number alone says nothing about entry quality.
+
 Start `python -B -m dashboard` in the same checkout as the recorder. Open [the dashboard](http://127.0.0.1:8765/) and select **Live**. Use one recorder at a time. The server binds to IPv4 loopback. A different HTTP port, such as `--port 8766`, needs no recorder configuration.
 
 ### Reproduce the demo

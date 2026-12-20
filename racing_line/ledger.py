@@ -96,12 +96,13 @@ def check_comparisons(rows):
 
 
 def describe(sample, study, row, archive_hash):
-    standing, rolling = (row["laps"] + [{}, {}])[:2]
+    standing, rolling = evidence.standing(row), evidence.rolling(row)
     reasons = rolling.get("reasons", [])
     return dict(id=row["id"], sample=sample["id"], study=study, stage=row["stage"], line=row["line"],
-                status=row["status"], standing_s=next(iter(row["laps_s"]), None), rolling_s=row["rolling_lap_s"],
+                status=row["status"], standing_s=row["laps_s"][0] if standing else None, rolling_s=row["rolling_lap_s"],
                 eligible=evidence.eligible(row), standing_exits=export.count(standing, "exit"),
-                rolling_exits=export.count(rolling, "exit"), partial_exits=export.count(row.get("partial", {}), "exit"),
+                rolling_exits=export.count(rolling, "exit"),
+                partial_exits=sum(export.count(row.get(k, {}), "exit") for k in ("partial", "approach")),
                 rolling_uncertain=bool(set(reasons) - {"exit"}), reason=row.get("error") or ", ".join(reasons),
                 minimum_support_m=rolling.get("min_support_m"), location_m=rolling.get("min_support_at_m"),
                 damage=row["damage"], top_speed_kmh=row["top_speed_kmh"], source_sha256=sample["input_sha256"],

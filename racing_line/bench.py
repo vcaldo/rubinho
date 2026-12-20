@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import ai_lap
+import outlap
 import telemetry
 from dashboard import track
 
@@ -48,15 +49,23 @@ def timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def protocol(client, check, source):
+def settings(short_start):
+    if short_start is None:
+        return dict(SETTINGS)
+    return dict(SETTINGS, laps=1, short_start_m=short_start)
+
+
+def protocol(client, check, source, short_start=None):
     fixed = {k: check[k] for k in ("game", "vehicle", "configuration", "level")}
     conditions = client.lua_json(CONDITIONS)
     if fixed["level"].lower() != LEVEL or not conditions.get("parts"):
         raise ValueError("Load a car on Gheo Interlagos in single player")
     if conditions["environment"].get("play") or conditions["simulationSpeed"] != 1:
         raise ValueError("Use static time of day and normal simulation speed")
-    return dict(**fixed, **conditions, settings=SETTINGS, source=source.name,
+    return dict(**fixed, **conditions, settings=settings(short_start), source=source.name,
+                start_mode="short" if short_start is not None else "full",
                 source_sha256=digest(source.read_bytes()), measurement=telemetry.SCHEMA,
+                placement_sha256=digest(Path(outlap.__file__).read_bytes()),
                 lap_lab_sha256=digest(ai_lap.LAPLAB.read_bytes()),
                 calibration_sha256=digest(CALIBRATION.read_bytes()))
 
@@ -100,8 +109,8 @@ class Journal:
     def lua_json(self, code):
         result = self.client.lua_json(code)
         if (code == ai_lap.STATE and isinstance(result, dict) and result.get("label") == self.record["id"]
-                and len(result.get("laps") or []) > self.saved):
-            self.saved = len(result["laps"])
+                and (len(result.get("cuts") or []) > self.saved or result.get("status") != "running")):
+            self.saved = len(result.get("cuts") or [])
             self.record["state"] = result
             telemetry.write_json(self.meta, self.record)
         return result
@@ -117,8 +126,12 @@ def recover(client, check, attempt, label, reference, gate, record):
         return
     trace = telemetry.read_trace(client, state)
     cuts = state.get("cuts") or []
+    if state.get("shortStart"):
+        telemetry.write_json(attempt / "approach.json", trace[:cuts[0]] if cuts else trace)
+        if not cuts:
+            return
     end = cuts[-1] if cuts else 0
-    if end:
+    if end and state.get("laps"):
         for lap in telemetry.split_laps(trace[:end], state, check, "ai", label, reference, gate):
             telemetry.write_json(attempt / f"lap_{lap['lap']:03}.json", lap)
     if end < len(trace):
@@ -126,7 +139,7 @@ def recover(client, check, attempt, label, reference, gate, record):
 
 
 def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
-        smooth_seam=False, expected_protocol=None):
+        smooth_seam=False, expected_protocol=None, short_start=None):
     """Use one separate directory per start so errors cannot overwrite prior evidence."""
     name, lap = ai_lap.load_lap(candidate or source)
     client, check = ai_lap.connect(port)
@@ -144,32 +157,34 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
         check_lap(lap, course)
         if lap.get("vehicle") and lap["vehicle"] != check["vehicle"]:
             raise ValueError("Load the recorded vehicle before measuring a reference")
+    placement = outlap.plan(points, short_start)
     directory.mkdir(parents=True, exist_ok=True)
     settle(client)
-    spec = protocol(client, check, source)
+    spec = protocol(client, check, source, short_start)
     if expected_protocol is not None:
         conditions = {k: v for k, v in spec.items() if k not in ("source", "source_sha256")}
         if conditions != expected_protocol:
             raise ValueError("Game conditions changed across campaign sources")
     check_protocol(directory, spec)
+    started = time.monotonic()
     label = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
     attempt = directory / "raw" / label
     attempt.mkdir(parents=True)
     record = dict(id=label, stage=stage, line=candidate.stem if candidate else ("seam" if smooth_seam else "base"),
                   script_sha256=digest(ai_lap.lua_points(points).encode()),
                   protocol_sha256=digest((directory / "protocol.json").read_bytes()),
-                  vehicle_id=check["vehicle_id"], started=timestamp(), status="pending")
+                  vehicle_id=check["vehicle_id"], started=timestamp(), status="pending", outlap=placement)
     meta = attempt / "attempt.json"
     telemetry.write_json(meta, record)
     print(f"{label} {stage} {name}", flush=True)
-    args = SimpleNamespace(**SETTINGS, dir=attempt, label=label, smooth_seam=smooth_seam,
+    args = SimpleNamespace(**spec["settings"], dir=attempt, label=label, smooth_seam=smooth_seam,
                            timeout=ai_lap.RUN_TIMEOUT)
     try:
         route = ai_lap.install(client, points)
-        ai_lap.drive(args, Journal(client, meta, record), check, points, route, None, lap, name, None)
+        ai_lap.drive(args, Journal(client, meta, record), check, points, route, None, lap, name, None, placement)
         summary, = attempt.glob("ai_*.json")
         end = client.lua_json(ai_lap.PREFLIGHT)
-        if end["vehicle_id"] != check["vehicle_id"] or protocol(client, end, source) != spec:
+        if end["vehicle_id"] != check["vehicle_id"] or protocol(client, end, source, short_start) != spec:
             raise ValueError("Conditions changed during run")
         record.pop("state", None)
         record.update(status="finished", summary=summary.name)
@@ -182,6 +197,6 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
             record["recovery_error"] = str(secondary)
         raise
     finally:
-        record.update(ended=timestamp())
+        record.update(ended=timestamp(), wall_s=round(time.monotonic() - started, 3))
         telemetry.write_json(meta, record)
     return attempt

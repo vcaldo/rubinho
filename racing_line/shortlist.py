@@ -40,8 +40,8 @@ def parent(rows, names, threshold):
     screens = [r for r in rows if r["stage"] == "search"]
     if [r["line"] for r in screens] != names:
         raise ValueError("Complete the planned block screens first")
-    eligible = [r for r in screens if evidence.eligible(r) and r["laps"][1].get("min_support_m") is not None
-                and r["laps"][1]["min_support_m"] >= threshold]
+    eligible = [r for r in screens if evidence.eligible(r) and evidence.rolling(r).get("min_support_m") is not None
+                and evidence.rolling(r)["min_support_m"] >= threshold]
     return min(eligible, key=lambda r: (r["rolling_lap_s"], r["id"]), default=None)
 
 

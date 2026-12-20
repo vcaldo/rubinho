@@ -50,7 +50,8 @@ function libraryLap(row,run) {
     if (lap.label) button.append(element("span","muted",lap.label));
   }
   button.append(element("span","muted",Math.round(lap.distance_m)+" m · "+lap.top_speed_kmh.toFixed(1)+" km/h"+
-    (lap.source==="ai" ? " · "+lap.start : "")));
+    (lap.source==="ai" ? " · "+lap.start : "")+
+    (lap.outlap?.mode==="short" ? " · short "+Math.round(lap.outlap.distance_m)+" m" : "")));
   button.title=lap.id;
   button.onclick=()=>select([lap.id]);
   const actions=element("div","actions");

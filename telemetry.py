@@ -72,14 +72,16 @@ def sample(frame, start, first):
 def split_laps(trace, state, check, source, run_id, reference, gate):
     """GE cuts are one-based, inclusive. Share the crossing sample across the seam."""
     cuts = state["cuts"]
-    if source == "ai":
+    short = source == "ai" and bool(state.get("shortStart"))
+    if source == "ai" and not short:
         cuts = [1, *cuts]
-    if (len(cuts) != len(state["laps"]) + 1 or cuts[0] != 1 or cuts[-1] != len(trace)
+    if (len(cuts) != len(state["laps"]) + 1 or cuts[0] < 1 or (not short and cuts[0] != 1)
+            or cuts[-1] != len(trace)
             or any(a >= b for a, b in zip(cuts, cuts[1:]))
             or any(b["t"] <= a["t"] for a, b in zip(trace, trace[1:]))):
         raise ValueError("Invalid trace or lap cuts")
     for number, (a, b, duration) in enumerate(zip(cuts, cuts[1:], state["laps"]), 1):
-        standing = number == 1 and source == "ai"
+        standing = number == 1 and source == "ai" and not short
         start = 0 if standing else trace[a - 1]["t"]
         path = [sample(frame, start, i == 0) for i, frame in enumerate(trace[a - 1:b])]
         if abs(path[-1]["t"] - duration) > 0.0001:

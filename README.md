@@ -48,7 +48,7 @@ If MCP is unavailable, the player has no car or the save cannot be verified, rec
 
 ## Record a human lap with wheel contacts
 
-1. Load **Gheo Interlagos in single player** on BeamNG.drive 0.41. Enable **Options → Advanced → Enable MCP server**. Use Grid Start and face the normal racing direction. Keep the game unpaused. Run only one recorder or AI experiment at a time.
+1. Load **Gheo Interlagos in single player** on BeamNG.drive 0.41. Enable **Options → Advanced → Enable MCP server**. Use Grid Start or the [manual short start](#experimental-short-start) and face the normal racing direction. Keep the game unpaused. Run only one recorder or AI experiment at a time.
 2. Apply your setup and run `python -B record_telemetry.py` from the repository root. The recorder [saves the car](#save-the-car-with-a-human-recording) before arming the gate. The default yellow line is the GP time trial start/finish gate. No previous lap or data folder is required. To match a previous recording, use `python -B record_telemetry.py --reference laps/FILE_NAME.json` with an existing lap.
 3. Drive through the yellow line. The first forward crossing starts the recording. Each subsequent valid crossing saves a JSON file under `human_runs/` and starts the next lap. Stop with Ctrl+C or use `--laps 1` for a single lap. A reset, teleport, vehicle change or timeout (default 900 seconds per crossing) ends the session. Completed files are kept.
 4. Refresh the dashboard and select the human recording. To use the same geometry for the AI, pass the saved file to `python -B ai_lap.py --lap human_runs/FILE_NAME.json`.
@@ -56,6 +56,38 @@ If MCP is unavailable, the player has no car or the save cannot be verified, rec
 **Timing change.** The default gate is pinned to startNode 5 in the mod's `gameplay/missions/gheo_interlagos/timeTrial/001-InterlagosGPTT/race.race.json` at (-479.4905, -272.3583, 137.0773) m. Its horizontal normal points along the racing direction, opposite the road links. Grid Start is the spawn before the line. The GP gate is about 9.7 m past the dashboard distance origin. The 35 m gate and half-lap distance check use the existing crossing rules with a 4,309.945 m GP centreline. Earlier sessions used a recorded lap's gate. Match gates and clocks before comparing times. MotionSim and AI timing are unchanged.
 
 This recorder uses the repository copy of `lapLab.lua` through MCP, leaves vehicle controls alone and needs no MotionSim setup. It supports `--port`, `--request-timeout`, `--timeout` and `--dir` like the AI script. The default timeout is 900 wall seconds. Custom directories are outside the default dashboard archive. BeamMP disables MCP in multiplayer.
+
+## Experimental short start
+
+For **human telemetry**, stop your car in single player on Gheo Interlagos with MCP enabled and the game unpaused. Hold the brake. Use one of these commands to reset and place the current car facing forward. The first stops after placement. The second also arms the recorder for one lap after checking position, speed and heading.
+
+```powershell
+python -B record_telemetry.py --spawn-start 1080
+python -B record_telemetry.py --spawn-start 1080 --laps 1
+```
+
+The explicit teleport uses BeamNG's safe placement and requires the calibrated mod for the default GP guide. Check ignition and gear after the reset. Adding `--reference FILE` uses that lap's approach and gate. Wait for the crossing prompt before driving when recording.
+
+For manual placement, find a starting position offline. Place the car while the recorder is stopped. At 1,080 m the GP guide gives XY **(-115.80, 474.03)** on the uphill exit of turn 12. Face towards decreasing X and increasing Y, along **(-0.879, 0.477)**. Stop there, then arm the recorder.
+
+```powershell
+python -B record_telemetry.py --show-start 1080
+python -B record_telemetry.py --laps 1
+```
+
+The guide measures back along the calibrated painted midline in XY from the GP gate. For a different gate, pass the same `--reference FILE` to both commands. That guide uses the recorded script in XYZ. Neither command moves the car. Manual placement avoids a queued reset during arming and leaves ignition, gear and setup under player control.
+
+Accelerate through the yellow line. Only the first forward crossing opens the clock. The next valid one completes lap 1. Use `--laps N` for N complete files. The first file has no numeric suffix and is immediately usable in the dashboard, `ai_lap.py --lap` and the optimizer. Check the actual entry speed and path before choosing it. A rolling label describes the timing method, even if the driver barely accelerated. The approach is absent from the human path, time and peak speed. MotionSim still discovers its own line and uses a wall clock.
+
+To check a single file with the calibrated mod installed, run `python -B -m racing_line.check_lap human_runs/FILE_NAME.json`. This offline command checks the rolling cut, course coverage, gaps, wheel support and human input geometry. It prints entry speed for review. It also accepts the AI summary or a measured AI lap. A passing wheel audit alone cannot establish repeatability or equal entry conditions.
+
+For the **AI**, reserve the car in single player, load the matching vehicle and keep other recorders stopped. This command places the car and times one rolling lap.
+
+```powershell
+python -B ai_lap.py --lap human_runs/human_20261219_230824_832250_lap_002.json --short-start 1080 --laps 1
+```
+
+The input's first point still defines the gate. The AI starts on its own target, follows the remaining tail and crosses the gate before timing starts. Each timed file starts at a real crossing. The last lap supplies the result. Run-wide peak speed and maximum damage include the approach. Reducing the distance changes exposure to damage, exits and peak speeds. Keep protocols separate until the [alternating pilot](racing_line/SHORT_START.md) establishes whether entry conditions and gains are comparable.
 
 ## Record position and speed only with MotionSim
 
@@ -147,7 +179,7 @@ In single player you can use the game's own recorder: **F11 → Window → Gamep
 
 `ai_lap.py` drives a car around the circuit with the game's own AI and records its lap times. It talks to the game through its **MCP server**, so no mod is needed. (BeamNGpy is not expected to connect to the Steam release of version 0.41, because that release does not include the `techCore` module.)
 
-With no `--lap`, the default is the fastest Rubinho JSON in `laps/`. Pass `--lap` to choose another Rubinho JSON or a BeamLap export. The AI follows the recorded line with `ai.driveUsingPath{script = ...}` and chooses its own speeds. The script sends XYZ points spaced at least 3 m apart in the horizontal plane and the initial orientation when available. It starts the car from standstill at the beginning of the line and times it across a gate at that point. MotionSim and simulation clocks differ.
+With no `--lap`, the default is the fastest Rubinho JSON in `laps/`. Pass `--lap` to choose another Rubinho JSON or a BeamLap export. The AI follows the recorded line with `ai.driveUsingPath{script = ...}` and chooses its own speeds. The script sends XYZ points spaced at least 3 m apart in the horizontal plane and the initial orientation when available. By default it starts the car from standstill at the beginning of the line and times it across a gate at that point. MotionSim and simulation clocks differ.
 
 ### BeamLap on Gheo Interlagos
 
@@ -190,7 +222,7 @@ Rubinho saves your gearbox mode and holds the throttle at zero while the AI plac
 
 After release, the AI owns steering, throttle and braking. For a manual, Rubinho requests adjacent gears through the vehicle controller using engine RPM. The DCT shifts itself. Do not press **Q** during a run. A mode change aborts the attempt. The game restores your saved mode when the AI stops. Errors include the phase and the most recent vehicle readings, with `?` for missing signals.
 
-**Lap 1 includes all preparation time** from the start command, even when the first accepted sample is later. Use the rolling lap for comparisons. Keep vehicle, assists, settings and shift logic consistent. See the [launch investigation](LAUNCH.md) for the reset sequence and measurements.
+**In the default mode, lap 1 includes all preparation time** from the start command, even when the first accepted sample is later. Use the rolling lap for comparisons. Keep vehicle, assists, settings and shift logic consistent. See the [launch investigation](LAUNCH.md) for the reset sequence and measurements.
 
 `ai.startFollowing` is not used, on purpose. With a file that has no speeds (like the F11 recorder's) it plays the recording back by time, like a ghost car. With speeds it forces the AI to them. `ai_lap.py` calls `ai.driveUsingPath{script = ...}` instead, which leaves the speeds to the AI.
 
@@ -214,7 +246,8 @@ The script sends `lapLab.lua` to the game with the `run_lua` tool, so the game a
 | `--lap` | fastest in `laps/` | Recorded lap to drive |
 | `--smooth-seam` | off | Smooth the last 60 m of a finish straight into the first segment |
 | `--seam-radius-scale FACTOR` | off | Increase the AI point radius at the line by a factor greater than 1, tapering over 60 m on each side |
-| `--laps` | `2` | Laps to time; the last one is the result (at least 2) |
+| `--short-start METRES` | off | Experimental approach on Gheo Interlagos, measured along this target |
+| `--laps` | `2` full, `1` short | Timed laps, at least the default for the selected mode. The last one is the result |
 | `--aggression` | `0.9` | AI aggression, from `0.3` (calm) to `1` (limit of traction) |
 | `--no-racing` | off | Turn the AI's racing mode off |
 | `--label` | empty | Note saved with the result |

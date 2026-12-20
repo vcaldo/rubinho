@@ -35,7 +35,9 @@ def representative(rows, line):
     return min(valid, key=lambda r: (abs(r["rolling_lap_s"] - median), r["id"]))
 
 
-def measured(folder, row, number=2):
+def measured(folder, row, number=None):
+    if number is None:
+        number = evidence.rolling(row)["lap"]
     with archive.attempt(folder, row) as attempt:
         path = attempt / Path(row["summary"]).stem / f"lap_{number:03d}.json"
         if bench.digest(path.read_bytes()) != row["laps"][number - 1]["sha256"]:

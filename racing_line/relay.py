@@ -142,7 +142,7 @@ def collect(study, bank):
             adjust(metrics, cases[0]["metrics"] if cases else metrics)
             for m, j, sector in zip(metrics, picks, bank["sectors"], strict=True):
                 m["forecast_s"] = sector["bank"][j]["score_s"] if j is not None else 0.
-            rec.update(metrics=metrics, rolling_sha256=row["laps"][1]["sha256"])
+            rec.update(metrics=metrics, rolling_sha256=evidence.rolling(row)["sha256"])
         cases.append(rec)
     return cases
 

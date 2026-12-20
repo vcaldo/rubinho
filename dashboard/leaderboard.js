@@ -121,7 +121,8 @@ function rankedLap(row, run) {
   const car=element("span","",row.vehicle);
   car.append(element("small","",row.source+(row.driver==="Unknown" ? "" : " · "+row.driver)));
   const start=element("span","rankStart",row.start);
-  start.append(element("small","",row.clock+" time"));
+  const approach = lap.outlap?.mode==="short" ? " · short "+Math.round(lap.outlap.distance_m)+" m" : "";
+  start.append(element("small","",row.clock+" time"+approach));
   button.append(element("span","rank",best ? "#"+run.rank : ""),time,car,start,
     element("span","muted",recordingStamp(lap)));
   return button;

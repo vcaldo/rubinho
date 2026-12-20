@@ -157,11 +157,11 @@ def build(work, source, course, parent, settings, calibration=None, use_headroom
     version = headroom.VERSION if use_headroom else GEAR_VERSION if engine else VERSION
     picked = dict(version=version, response=response.VERSION, parameters=asdict(settings),
                   parent_line=parent["line"], parent_id=parent["id"],
-                  parent_lap_sha256=parent["laps"][1]["sha256"], warm_s=dynamics.evaluate(state, 0)[1],
+                  parent_lap_sha256=evidence.rolling(parent)["sha256"], warm_s=dynamics.evaluate(state, 0)[1],
                   changed_bounds=sum(a != b for a, b in zip(band, stations)))
     if engine:
         picked.update(power_calibration_id=calibration["id"],
-                      calibration_sha256=calibration["laps"][1]["sha256"])
+                      calibration_sha256=evidence.rolling(calibration)["sha256"])
     if use_headroom:
         picked.update(headroom=headroom.HEADROOM, residual_loss=headroom.RESIDUAL_LOSS)
     log = dict(**picked, candidates=records, moves=history,

@@ -97,16 +97,18 @@ class Publisher:
 
 
 class Session:
-    def __init__(self, origin, *, root=ROOT, check=None, gate=None, target=None, total=None, demo_path=None):
+    def __init__(self, origin, *, root=ROOT, check=None, gate=None, target=None, total=None, demo_path=None,
+                 short_start=False):
         self.root = root
         self.motion = origin == "motionsim"
         self.ai = origin == "ai"
+        self.standing = self.ai and not short_start
         self.total = total
         self.history = []
         self.points = []
         self.last_lap = None
         self.first = 1  # next one-based GE trace index
-        self.start = 0 if self.ai else None
+        self.start = 0 if self.standing else None
         self.last_stamp = None
         self.trace_stamp = None
         self.motion_index = 0
@@ -116,7 +118,7 @@ class Session:
         self.state = dict(session=uuid.uuid4().hex, origin=origin, source="ai" if self.ai else "human",
                           clock="wall" if self.motion else "simulation", level=check.get("level", "gheo_interlagos"),
                           vehicle=check.get("vehicle", "Unknown"), configuration=check.get("configuration"),
-                          gate=gate, lap=1, total=total, start="standing" if self.ai else None,
+                          gate=gate, lap=1, total=total, start="standing" if self.standing else None,
                           status="waiting", elapsed=0, signal=time.time(), provisional=self.motion,
                           historyVersion=0, demo=bool(demo_path), cursor=None)
         self.publisher = None
@@ -224,7 +226,10 @@ class Session:
             self.state["signal"] = time.time()
         cuts = state.get("cuts") or []
         times = state.get("laps") or []
-        if first > self.first or len(cuts) < len(times) + (0 if self.ai else 1):
+        if self.ai and not self.standing and self.start is None:
+            # The AI approach stays in GE for the wheel audit, outside the live lap.
+            self.first = cuts[0] if cuts else state["samples"] + 1
+        if first > self.first or len(cuts) < len(times) + (0 if self.standing else 1):
             self.publish()
             return  # retry from the missing index on the next poll
         for frame in batch[self.first - first:]:
@@ -249,7 +254,7 @@ class Session:
             else:
                 self.state["limited"] = True
             self.state.update(status="recording", elapsed=frame["t"] - self.start, signal=time.time())
-            cut = self.count + (0 if self.ai else 1)
+            cut = self.count + (0 if self.standing else 1)
             if self.count < len(times) and self.first == cuts[cut]:
                 self.complete(times[self.count], self.state["start"])
                 if self.count == self.total:

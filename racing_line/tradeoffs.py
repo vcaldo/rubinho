@@ -48,7 +48,7 @@ def read_screen(work, study, course, source, row, grids):
              for key, gates in grids.items()}
     if abs(math.fsum(times["turns"]) - row["rolling_lap_s"]) > .0011:
         raise ValueError("The diagnostic sections disagree with the rolling lap clock")
-    audit = row["laps"][1]
+    audit = evidence.rolling(row)
     return dict(study=study, id=row["id"], line=row["line"], nodes=len(target), rolling_s=row["rolling_lap_s"],
                 support_m=audit["min_support_m"], support_at_m=audit["min_support_at_m"],
                 minimum_whole=contact["minimum_whole"], soft_frames=contact["soft_frames"],

@@ -226,7 +226,7 @@ local function placeAtStart(backDist)
 end
 
 local function driveCommand(args)
-  if not (args.script and args.script[1].radiusScale) then
+  if not (scriptPoints and scriptPoints[1].radiusScale) then
     return 'ai.driveUsingPath(' .. serialize(args) .. ')'
   end
   -- The vehicle VM knows the default radius. The loop reuses point 1 and ignores the closing duplicate.
@@ -249,7 +249,10 @@ local function begin(veh, opts, human)
     t = 0, lapDist = 0, laps = {}, maxDamage = 0, maxSpeed = 0,
     trace = {}, offset = 0, cuts = {}, status = 'running', placing = not human and scriptPoints ~= nil,
   }
-  if run.placing then run.lapStart = 0 end
+  if run.placing then
+    run.placement = route[opts.startIndex or 1]
+    if not opts.startIndex then run.lapStart = 0 end
+  end
   updateClock(0)
   return 'ok'
 end
@@ -366,9 +369,7 @@ local LAUNCH = [[
 ]]
 
 -- opts: { laps=2, aggression=0.9, racing=true, label='...', params={turnForceCoef=4, ...} }
--- laps = number of laps timed. The car starts behind the line, so lap 1 begins almost from standstill and
--- every later lap is a rolling lap. The AI is given one lap more than that (see noOfLaps below); when the
--- last timed lap ends the run is 'finished' but the AI is still driving: call stop('stop') to brake the car.
+-- startIndex rotates only the AI loop. The original gate still opens and closes rolling laps.
 local function start(opts)
   opts = opts or {}
   if run then return 'stop the previous run first' end
@@ -384,11 +385,29 @@ local function start(opts)
     avoidCars = 'off',
   }
   if scriptPoints then
-    -- the AI loops a script whose last point is its first one. The game puts the car on the first point itself,
-    -- standing still, so lap 1 is a standing start
     local script = {}
-    for i, point in ipairs(scriptPoints) do script[i] = point end
-    local first = scriptPoints[1]
+    local index = opts.startIndex or 1
+    if opts.startIndex then
+      if index < 2 or index > #route or index % 1 ~= 0 then return 'invalid start index' end
+      -- A fraction of the first loop precedes timing. Leave at least one full loop after timing.
+      args.noOfLaps = args.noOfLaps + 1
+    end
+    for i = 1, #scriptPoints do
+      local p = scriptPoints[(index + i - 2) % #scriptPoints + 1]
+      script[i] = {x = p.x, y = p.y, z = p.z, radiusScale = p.radiusScale}
+    end
+    local first = script[1]
+    if opts.startIndex then
+      local dir = route[index % #route + 1] - route[index - 1]
+      if dir:z0():length() == 0 then return 'invalid start direction' end
+      dir:normalize()
+      local up = dir:cross(vec3(0, 0, 1)):cross(dir)
+      up:normalize()
+      first.dir = {x = dir.x, y = dir.y, z = dir.z}
+      first.up = {x = up.x, y = up.y, z = up.z}
+    else
+      first.dir, first.up = scriptPoints[1].dir, scriptPoints[1].up
+    end
     script[#script + 1] = {x = first.x, y = first.y, z = first.z}
     args.script = script
   -- explicit node-by-node route (no U-turns) or, if requested, only the checkpoints (the game's default behavior)
@@ -416,7 +435,11 @@ local function stop(mode)
     -- Disabling the AI clears its parking brake input, even during cranking.
     if park then veh:queueLuaCommand("input.event('parkingbrake', 1, 'FILTER_AI', nil, nil, nil, 'ai')") end
   end
-  if run and run.status == 'running' then run.status = 'stopped'; results[#results + 1] = run end
+  -- Keep failures available to the journal after cleanup, including pre-gate damage and exits.
+  if run and run.status ~= 'finished' then
+    if run.status == 'running' then run.status = 'stopped' end
+    results[#results + 1] = run
+  end
   run = nil
   return 'ok'
 end
@@ -560,7 +583,7 @@ local function accept(id, t, frame)
   if run.placing then
     -- A car already near the gate can satisfy both limits before the queued reset.
     if not run.resetAt or t <= run.resetAt then return end
-    if pos:distance(gate.pos) > START_RADIUS or vel > START_SPEED then return end
+    if pos:distance(run.placement) > START_RADIUS or vel > START_SPEED then return end
     run.placing = false
   end
   -- Queued frames can still predate the post-reset mode check.
@@ -572,10 +595,8 @@ local function accept(id, t, frame)
     return
   end
   run.lastPos, run.lastTime, run.lastSpeed = pos, t, vel
-  if run.lapStart then
-    run.maxSpeed = math.max(run.maxSpeed, vel)
-    run.lapDist = run.lapDist + vel * dt
-  end
+  if run.lapStart or not run.human then run.maxSpeed = math.max(run.maxSpeed, vel) end
+  if run.lapStart then run.lapDist = run.lapDist + vel * dt end
 
   -- crossed the finish line?
   local rel = pos - gate.pos
@@ -583,12 +604,15 @@ local function accept(id, t, frame)
   local lateral = (rel - gate.normal * side):z0():length()
   local crossed = run.lastSide and run.lastSide < 0 and side >= 0 and lateral < gate.halfWidth
       and (not run.lapStart or run.lapDist >= MIN_LAP_FRACTION * routeLen)
-  if crossed or (run.lapStart and t >= (run.nextSample or 0)) then
+  if crossed or ((run.lapStart or run.opts.startIndex) and t >= (run.nextSample or 0)) then
     frame.t = t
     run.trace[#run.trace + 1] = frame
     run.nextSample = math.max(t, (run.nextSample or t) + TRACE_PERIOD)
   end
   if crossed then
+    if not run.entry then
+      run.entry = {x = frame.x, y = frame.y, z = frame.z, v = vel, t = t, damage = run.maxDamage}
+    end
     run.cuts[#run.cuts + 1] = run.offset + #run.trace
     if run.lapStart then
       run.laps[#run.laps + 1] = t - run.lapStart
@@ -626,6 +650,7 @@ local function state()
     label = r.label, status = r.status, t = r.t, laps = r.laps, gearbox = r.gearbox,
     phase = r.phase, car = r.car, resetAt = r.resetAt, modeChange = r.modeChange, released = r.released,
     cuts = r.cuts, samples = r.offset + #r.trace, lastTime = r.lastTime,
+    shortStart = r.opts.startIndex, entry = r.entry,
     speed = veh and veh:getVelocity():length() or 0, topSpeed = r.maxSpeed, damage = r.maxDamage,
   }
 end

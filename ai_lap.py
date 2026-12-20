@@ -4,13 +4,12 @@
 
 The default input is the fastest Rubinho JSON in laps/. Use --lap for a specific Rubinho JSON or a
 BeamLap export from Gheo Interlagos. The script sends
-lapLab.lua to the running game, starts the game's own AI and times two laps with the game's clock
-(simulation time, not the PC's). Lap 1 starts from standstill. Lap 2 is a rolling lap, and it is the
-time that counts. The AI is given one extra lap so that lap 2 ends at racing speed; the car is braked
-afterwards. The result is saved to ai_runs/.
+lapLab.lua to the running game. By default lap 1 includes launch and lap 2 is rolling.
+With --short-start the first forward crossing starts timing and every timed lap is rolling.
+The AI has at least one extra lap to avoid early braking. Results go to ai_runs/.
 
 Only the lap's points are sent, not its speeds: the AI brakes and accelerates as it would anywhere
-else. The game puts the car on the lap's first point, and the finish line is across that point, with
+else. The finish line stays across the lap's first point, with
 a simulation clock. MotionSim recordings use wall time. The car's gearbox is put in "realistic" for
 the run, whatever mode the player had, and the player's mode is back when the AI stops.
 
@@ -32,6 +31,7 @@ from datetime import datetime
 from pathlib import Path
 
 import beamlap
+import outlap
 import telemetry
 from dashboard.live import Session
 
@@ -287,7 +287,7 @@ return jsonEncode({{points = points, length = length}})
 """
 
 START = """
-return extensions.lapLab.start({{laps = {laps}, aggression = {aggression}, racing = {racing}, label = {label}}})
+return extensions.lapLab.start({{laps = {laps}, aggression = {aggression}, racing = {racing}, label = {label}, startIndex = {index}}})
 """
 
 STATE = "return jsonEncode(extensions.lapLab.state() or {})"
@@ -345,7 +345,7 @@ def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None
         if live:
             print(f"\r  {state['t']:6.1f} s   {state['speed'] * 3.6:4.0f} km/h", end="", flush=True)
         for number in range(shown, len(done)):
-            kind = "standing start" if number == 0 and not human else "rolling"
+            kind = "standing start" if number == 0 and not human and not state.get("shortStart") else "rolling"
             print(f"\rLap {number + 1}: {format_time(done[number])}  ({kind})        ")
         if len(done) > shown and on_laps:
             on_laps(state)
@@ -367,7 +367,7 @@ def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None
 
 
 def prepare_lap(lap, check):
-    """The lap's own points, and nothing else about how to drive them. The game puts the car on the first one."""
+    """Keep the original gate first, regardless of placement."""
     if lap.get("source") == "beamlap" and check["level"].lower() != beamlap.LEVEL:
         raise McpError("load Gheo Interlagos before driving a BeamLap lap")
     here = (check["pos"]["x"], check["pos"]["y"], check["pos"]["z"])
@@ -407,12 +407,16 @@ def run(args):
     points = prepare_lap(lap, check)
     if args.smooth_seam:
         points = smooth_seam(points)
+    if args.short_start is not None and check["level"].lower() != "gheo_interlagos":
+        raise McpError("Short starts require Gheo Interlagos")
+    placement = outlap.plan(points, args.short_start)
     scales = seam_radius_scales(points, args.seam_radius_scale) if args.seam_radius_scale else None
     route = install(client, points, scales)
     session = nullcontext() if getattr(args, "no_live", False) else Session(
-        "ai", check=check, gate=script_gate(points), target=target_line(points), total=args.laps)
+        "ai", check=check, gate=script_gate(points), target=target_line(points), total=args.laps,
+        short_start=args.short_start is not None)
     with session as preview:
-        drive(args, client, check, points, route, scales, lap, lap_name, preview)
+        drive(args, client, check, points, route, scales, lap, lap_name, preview, placement)
 
 
 def script_gate(points):
@@ -422,7 +426,7 @@ def script_gate(points):
     return gate
 
 
-def drive(args, client, check, points, route, scales, lap, lap_name, preview):
+def drive(args, client, check, points, route, scales, lap, lap_name, preview, placement=None):
     line = "the recorded line with a smoothed seam" if args.smooth_seam else "the recorded line"
     if scales:
         line += f", peak seam radius {args.seam_radius_scale:g}x over {SEAM_RADIUS_LENGTH:g} m each side"
@@ -430,8 +434,13 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview):
           f"(recorded lap {lap['info']['distance_m']:.0f} m, {lap_name}).\n"
           f"AI aggression {args.aggression:g}, racing {'on' if args.racing else 'off'}.")
 
+    short = placement and placement["mode"] == "short"
+    if short:
+        print(f"Experimental short start {placement['distance_m']:.1f} m before the gate.")
     start = START.format(laps=args.laps, aggression=args.aggression, label=lua_string(args.label),
+                         index=placement["index"] if short else "nil",
                          racing="true" if args.racing else "false")
+    started = time.monotonic()
     try:
         if (answer := client.lua(start)) != "ok":
             raise McpError(f"could not start the AI: {answer}")
@@ -444,6 +453,8 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview):
             print(f"\nwarning: could not stop the AI: {error}", file=sys.stderr)
 
     laps = state["laps"]
+    if len(laps) != args.laps or state.get("shortStart") != (placement["index"] if short else None):
+        raise McpError("Unexpected lap count or start protocol")
     result = {
         "date": datetime.now().isoformat(timespec="seconds"),
         "label": args.label,
@@ -461,17 +472,23 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview):
         "route_length_m": round(route["length"], 1),
         "top_speed_kmh": round(state["topSpeed"] * 3.6, 1),
         "damage": round(state["damage"], 1),
+        "outlap": placement,
+        "entry": state.get("entry"),
     }
     if "released" in state:
         result["launch"] = {key: state.get(key) for key in ("resetAt", "modeChange", "released")}
     if args.smooth_seam:
         result["settings"]["smooth_seam"] = True
+    if short:
+        result["settings"]["short_start_m"] = placement["requested_m"]
     if scales:
         result["settings"]["seam_radius_scale"] = args.seam_radius_scale
         result["settings"]["seam_radius_length_m"] = SEAM_RADIUS_LENGTH
     args.dir.mkdir(parents=True, exist_ok=True)
     run_id = datetime.now().strftime("ai_%Y%m%d_%H%M%S_%f")
     file = args.dir / (run_id + ".json")
+    if file.exists():
+        raise FileExistsError(file)
     trace = telemetry.read_trace(client, state)
     if not trace or any(p.get("gearbox") != "realistic" for p in trace):
         raise McpError("missing samples or unverified realistic gearbox")
@@ -481,14 +498,21 @@ def drive(args, client, check, points, route, scales, lap, lap_name, preview):
     directory.mkdir()
     result["target"] = f"{run_id}/target.json"
     telemetry.write_json(directory / "target.json", target_line(points))
+    if short:
+        result["approach"] = f"{run_id}/approach.json"
+        telemetry.write_json(directory / "approach.json", trace[:state["cuts"][0]])
     result["telemetry"] = []
     result["measurement"] = telemetry.SCHEMA
     for data in telemetry.split_laps(trace, state, check, "ai", run_id, lap_name, points[0]):
         name = f"lap_{data['lap']:03}.json"
+        data["outlap"] = placement
+        if data["start"] == "rolling":
+            data["entry"] = outlap.crossing(data["path"][0])
         telemetry.write_json(directory / name, data)
         if preview:
             preview.saved(directory / name, data["lap"])
         result["telemetry"].append(f"{run_id}/{name}")
+    result["wall_s"] = round(time.monotonic() - started, 3)
     telemetry.write_json(file, result)
     print(f"\nRolling lap {format_time(laps[-1])}   top {result['top_speed_kmh']:.0f} km/h   "
           f"damage {result['damage']:g}   -> {file.name}")
@@ -522,8 +546,8 @@ def main():
     parser.add_argument("--seam-radius-scale", type=seam_radius_value, metavar="FACTOR",
                         help=f"multiply the AI point radius at the line (>1), tapering over {SEAM_RADIUS_LENGTH:g} m each side")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="the game's MCP port")
-    parser.add_argument("--laps", type=int, default=DEFAULT_LAPS,
-                        help="laps to drive and time; the last one is the result (at least 2)")
+    outlap.option(parser)
+    parser.add_argument("--laps", type=int, help="timed laps (default 2, or 1 rolling with --short-start)")
     parser.add_argument("--aggression", type=aggression_value, default=DEFAULT_AGGRESSION,
                         help="AI aggression, 0.3 (calm) to 1 (limit of traction)")
     parser.add_argument("--no-racing", dest="racing", action="store_false", help="turn the AI's racing mode off")
@@ -533,7 +557,12 @@ def main():
     parser.add_argument("--request-timeout", type=float, default=REQUEST_TIMEOUT,
                         help="seconds to wait for each answer from the game")
     args = parser.parse_args()
-    if args.laps < 2:
+    minimum = DEFAULT_LAPS if args.short_start is None else 1
+    if args.laps is None:
+        args.laps = minimum
+    if args.laps < 1:
+        parser.error("--laps must be positive")
+    if args.laps < minimum:
         parser.error("--laps must be at least 2, or there is no rolling lap")
     try:
         run(args)

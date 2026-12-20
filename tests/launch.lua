@@ -80,7 +80,7 @@ local function sample(dt)
   drain()
   return lab.state()
 end
-local function start(mode, kind)
+local function start(mode, kind, opts)
   queue, events, saved, assist = {}, {}, nil, true
   original = {ai=true}
   input = {allowedInputSources={throttle=original}, event=function(name, value)
@@ -99,8 +99,8 @@ local function start(mode, kind)
     setGearboxMode=function(nextMode) log(nextMode); m.gearboxBehavior=nextMode end,
     shiftToGearIndex=function(index) log('gear' .. index) end}
   controller = {mainController=m}
-  assert(lab.start({laps=2}) == 'ok')
-  assert(clock == '0:00.00')
+  assert(lab.start(opts or {laps=2}) == 'ok')
+  if opts and opts.startIndex then assert(not clock) else assert(clock == '0:00.00') end
   expect('')
   assert(sample().phase == 'placement')
   expect('save,hold,drive')
@@ -404,3 +404,81 @@ assert(lastSample.gLong == -1 and lastSample.gLat == 1 and lastSample.gVert == n
 assert(not lastSample.steeringDeg and not lastSample.steeringInput and not lastSample.rpm)
 assert(not lastSample.absActive and not lastSample.tcsActive and not lastSample.wheels.FL.wheelSpeed)
 stop('realistic')
+
+-- A rotated loop must place at the tail and time at the original gate.
+local line = {{x=0,y=0,z=0,dir={x=1,y=0,z=0},up={x=0,y=0,z=1}},
+  {x=20,y=0,z=0}, {x=20,y=30,z=0}, {x=-25,y=30,z=0},
+  {x=-25,y=0,z=0}, {x=-20,y=0,z=0}, {x=-10,y=0,z=0}}
+lab.setScript(line)
+local px = 0
+function obj:getPosition() return vec3(px, 0, 0) end
+function obj:getVelocity() return vec3(0, 0, 0) end
+local function short(laps)
+  px = 0
+  ai.driveUsingPath = function()
+    assert(input.allowedInputSources.throttle.lapLab)
+    assert(script.noOfLaps == laps + 2 and #script.script == #line + 1)
+    for i, point in ipairs(script.script) do
+      local expected = line[(i + 4) % #line + 1]
+      assert(point.x == expected.x and point.y == expected.y and not point.v and not point.t)
+      if i == 1 then
+        assert(point.dir.x == 1 and point.up.z == 1)
+      else
+        assert(not point.dir and not point.up)
+      end
+    end
+    log('drive')
+  end
+  start('realistic', 'dctGearbox', {laps=laps, startIndex=6})
+  lab.onVehicleResetted(1)
+  assert(sample().phase == 'placement' and sample().phase == 'placement')
+  px = -20
+  assert(sample().phase == 'placement' and sample().phase == 'engagement')
+  e.gearIndex, e.gear = 1, 'D'
+  assert(sample().phase == 'driving')
+  assert(lab.state().shortStart == 6 and not clock)
+end
+local function drive(dt, pos, speed)
+  lab.onUpdate(dt, dt)
+  queue = {}
+  lab.accept(1, lab.state().t, {x=pos, y=0, z=0, v=speed, gearbox='realistic', phase='driving'})
+end
+for laps = 1, 2 do
+  short(laps)
+  map.objects[1] = {damage=4}
+  drive(.1, -14, 30)
+  map.objects[1].damage = 0
+  drive(.4, -1, 20)
+  drive(.1, 1, 15)
+  local opened = lab.state()
+  assert(opened.entry.v == 15 and opened.entry.damage == 4 and #opened.laps == 0)
+  assert(#opened.cuts == 1 and opened.cuts[1] > 1 and clock == '0:00.00')
+  for i = 1, laps do
+    drive(.1, -1, 15)
+    drive(.1, 1, 15)
+    assert(#lab.state().laps == i - 1)
+    drive(3, 5, 15)
+    drive(2, -1, 15)
+    assert(#lab.state().laps == i - 1) -- reverse crossing
+    drive(.1, 1, 15)
+    assert(math.abs(lab.state().laps[i] - 5.3) < 1e-8)
+  end
+  local done = lab.state()
+  assert(done.status == 'finished' and #done.cuts == laps + 1)
+  assert(done.damage == 4 and done.topSpeed == 30)
+  stop('realistic')
+end
+short(1)
+drive(.1, 100, 1)
+stop('realistic')
+assert(lab.state().status == 'teleport' and #lab.state().laps == 0)
+short(1)
+lab.onVehicleResetted(1)
+stop('realistic')
+assert(lab.state().status == 'reset' and #lab.state().laps == 0)
+assert(lab.arm(1) == 'ok')
+drive(.1, -1, 10)
+drive(.1, 1, 10)
+drive(.1, 100, 0)
+assert(lab.state().status == 'teleport' and #lab.state().laps == 0)
+lab.stop()

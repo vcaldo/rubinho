@@ -57,7 +57,7 @@ class OnlineModelTests(unittest.TestCase):
 
     def test_anchor_ignores_later_results_and_rejects_bad_support(self):
         rows = [dict(line=f"test-{i}",id=str(i),script_sha256=str(i),rolling_lap_s=130.-i,
-                     laps=[{},dict(min_support_m=u)]) for i,u in enumerate((.20,.12,.02,.21,.27))]
+                     laps=[{},dict(start="rolling",min_support_m=u)]) for i,u in enumerate((.20,.12,.02,.21,.27))]
         frozen = [dict(line=r["line"],script_sha256=r["script_sha256"],paint_m=0.) for r in rows[:4]]
         with patch.object(arena.bench,"read",return_value=dict(scripts=frozen)), \
                 patch.object(arena.evidence,"eligible",side_effect=lambda r:r["id"]!="3"):

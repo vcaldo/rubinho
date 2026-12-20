@@ -139,7 +139,7 @@ def estimate(root):
         scan = [dict(coefficient=c, **trace(path,segments,engine,param,c)) for c in LATERAL]
         sectors = [dict(turns=label,start_m=a,end_m=b,**trace(path,segments,engine,param,.90,(a,b)))
                    for a,b,label,_ in profile.SECTORS]
-        report.append(dict(name=name,id=r["id"],measured_s=path[-1]["t"],rolling=r["laps"][1]["sha256"],
+        report.append(dict(name=name,id=r["id"],measured_s=path[-1]["t"],rolling=evidence.rolling(r)["sha256"],
                            scan=scan,sectors=sectors))
         print(name,"sensitivity",*[round(item["saved_s"],3) for item in scan])
         print("At 0.90 g",*[round(item["saved_s"],3) for item in sectors])

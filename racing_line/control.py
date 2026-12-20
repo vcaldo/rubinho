@@ -4,6 +4,7 @@ import math
 import statistics
 
 import ai_lap
+import outlap
 from . import bench, evidence, geometry, profile
 
 SEAM_SPLITS = (-2, -1, 0, 1)  # 100 m reference bins spanning 4200 m through 200 m
@@ -59,6 +60,8 @@ def verify(folder, source, rows):
                     raise ValueError(f"Wrong source in {key}")
                 scripts[key] = ai_lap.script_from_lap(data)
         check_script(scripts[key], r)
+        if "outlap" in r and r["outlap"] != outlap.plan(scripts[key], spec["settings"].get("short_start_m")):
+            raise ValueError(f"Unexpected placement in {r['id']}")
     evidence.check_series(rows)
 
 
@@ -72,12 +75,12 @@ def measurements(folder, source, rows):
             if r["stage"] != stage or not evidence.eligible(r):
                 continue
             lap = profile.measured(folder, r)
-            splits = r["laps"][1]["splits_s"]
+            splits = evidence.rolling(r)["splits_s"]
             values = [splits[i] for i in SEAM_SPLITS]
             samples.append(dict(id=r["id"], rolling_s=r["rolling_lap_s"],
                                 stored_hz=round((len(lap["path"]) - 1) / r["rolling_lap_s"], 2),
                                 run_damage=r["damage"], run_peak_kmh=r["top_speed_kmh"],
-                                min_support_m=r["laps"][1]["min_support_m"],
+                                min_support_m=evidence.rolling(r)["min_support_m"],
                                 start_kmh=round(lap["path"][0]["v"] * 3.6, 3),
                                 finish_kmh=round(lap["path"][-1]["v"] * 3.6, 3),
                                 seam_window_s=round(sum(values), 4) if None not in values else None))

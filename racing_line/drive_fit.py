@@ -77,7 +77,7 @@ def records(root, cases):
             by_dir[folder] = {r["id"]:r for r in evidence.records(root/folder)
                               if r["stage"]=="search" and evidence.eligible(r)}
         row = by_dir[folder][c["id"]]
-        if c["telemetry_sha256"] != row["laps"][1]["sha256"]:
+        if c["telemetry_sha256"] != evidence.rolling(row)["sha256"]:
             raise ValueError("Mismatched primary telemetry")
         for gear, *w in windows(profile.measured(root/folder, row)["path"]):
             data[gear].append(w)
