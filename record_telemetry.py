@@ -8,14 +8,8 @@ from pathlib import Path
 import ai_lap
 import telemetry
 from dashboard.live import Session
+from dashboard.track import GP_GATE, GP_LENGTH, GP_REFERENCE
 from vehicle_config import save_vehicle_config
-
-
-# Gheo GP time trial, race.race.json, startNode 5. The gate uses the horizontal normal.
-GP_REFERENCE = "001-InterlagosGPTT/startNode/5"
-GP_GATE = dict(x=-479.49047851562, y=-272.35830688477, z=137.07734680176,  # m
-               dir=dict(x=0.24682676589758, y=-0.96859176951995, z=0.030108664114353))
-GP_LENGTH = 4309.945  # m along dashboard/interlagos.json, for the minimum lap distance
 
 
 def record(args):

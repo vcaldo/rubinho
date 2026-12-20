@@ -2,7 +2,8 @@
 
     python ai_lap.py                # the AI drives the recorded line, choosing its own speeds
 
-The lap is one recorded with record_lap.py (the fastest one in laps/, or --lap). The script sends
+The default input is the fastest Rubinho JSON in laps/. Use --lap for a specific Rubinho JSON or a
+BeamLap export from Gheo Interlagos. The script sends
 lapLab.lua to the running game, starts the game's own AI and times two laps with the game's clock
 (simulation time, not the PC's). Lap 1 starts from standstill. Lap 2 is a rolling lap, and it is the
 time that counts. The AI is given one extra lap so that lap 2 ends at racing speed; the car is braked
@@ -30,6 +31,7 @@ from contextlib import nullcontext
 from datetime import datetime
 from pathlib import Path
 
+import beamlap
 import telemetry
 from dashboard.live import Session
 
@@ -138,12 +140,18 @@ def load_lap(path):
         if not files:
             raise McpError(f"no recorded lap in {LAPS_DIR}: record one with record_lap.py, or pass --lap")
         path = min(files, key=lambda f: json.loads(f.read_text(encoding="utf-8"))["info"]["time_s"])
+    path = Path(path)
+    if path.suffix.lower() == ".beamlap":
+        try:
+            return path.name, beamlap.load(path)
+        except (OSError, ValueError, OverflowError) as error:
+            raise McpError(f"invalid BeamLap lap {path}: {error}") from error
     try:
-        lap = json.loads(Path(path).read_text(encoding="utf-8"))
+        lap = json.loads(path.read_text(encoding="utf-8"))
         lap["info"], lap["path"]
     except (OSError, ValueError, KeyError):
         raise McpError(f"{path} is not a lap written by record_lap.py")
-    return Path(path).name, lap
+    return path.name, lap
 
 
 # ---- Recorded lap -> points for the AI to drive
@@ -360,6 +368,8 @@ def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None
 
 def prepare_lap(lap, check):
     """The lap's own points, and nothing else about how to drive them. The game puts the car on the first one."""
+    if lap.get("source") == "beamlap" and check["level"].lower() != beamlap.LEVEL:
+        raise McpError("load Gheo Interlagos before driving a BeamLap lap")
     here = (check["pos"]["x"], check["pos"]["y"], check["pos"]["z"])
     nearest = min(math.dist(here, (p["x"], p["y"], p["z"])) for p in lap["path"][::SAMPLE_STEP])
     if nearest > MAX_START_DISTANCE:
@@ -506,7 +516,7 @@ def seam_radius_value(text):
 def main():
     parser = argparse.ArgumentParser(description="Time the BeamNG AI on a recorded circuit through MCP.")
     parser.add_argument("--no-live", action="store_true", help="disable the dashboard preview")
-    parser.add_argument("--lap", type=Path, help="recorded lap to drive (default: fastest in laps/)")
+    parser.add_argument("--lap", type=Path, help="Rubinho JSON or offline .beamlap lap (default: fastest JSON in laps/)")
     parser.add_argument("--smooth-seam", action="store_true",
                         help=f"smooth the last {SEAM_LENGTH:g} m into the first segment on a finish straight")
     parser.add_argument("--seam-radius-scale", type=seam_radius_value, metavar="FACTOR",

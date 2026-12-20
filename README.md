@@ -147,7 +147,21 @@ In single player you can use the game's own recorder: **F11 → Window → Gamep
 
 `ai_lap.py` drives a car around the circuit with the game's own AI and records its lap times. It talks to the game through its **MCP server**, so no mod is needed. (BeamNGpy is not expected to connect to the Steam release of version 0.41, because that release does not include the `techCore` module.)
 
-The lap to drive is one you recorded with `record_lap.py`: by default the fastest one in `laps/`, or another one with `--lap`. The AI drives **the recorded line** and chooses its own speeds. The script sends only the lap's points (one every 3 m, as `x, y, z`, plus the car's direction at the first one) and the game's AI follows them with `ai.driveUsingPath{script = ...}`. The recorded speeds are **not** sent, because a speed on a point forces the AI to that speed there. This is what the experiment loop needs: change the points (a different line) and the AI drives that line as it would drive any road. Each point becomes a road node as wide as the car. The game puts the car on the lap's first point, standing still, and the finish line is across that point, so both use the same gate. MotionSim and simulation clocks differ.
+With no `--lap`, the default is the fastest Rubinho JSON in `laps/`. Pass `--lap` to choose another Rubinho JSON or a BeamLap export. The AI follows the recorded line with `ai.driveUsingPath{script = ...}` and chooses its own speeds. The script sends XYZ points spaced at least 3 m apart in the horizontal plane and the initial orientation when available. It starts the car from standstill at the beginning of the line and times it across a gate at that point. MotionSim and simulation clocks differ.
+
+### BeamLap on Gheo Interlagos
+
+```powershell
+python -B ai_lap.py --lap "C:\path\to\volta.beamlap"
+```
+
+Use the offline `.beamlap` export for the forward [Interlagos GP Circuit](https://beamlap.com/records?track=1156) with a complete trace. BeamLap saves exports in `settings/beamlap/outbox` under the BeamNG user folder. Rubinho reads them locally and uses the game's MCP server for driving. Keep your exports private because they can contain your BeamLap client key. See the [BeamLap export instructions](https://beamlap.com/upload).
+
+The BeamLap 0.1.275 exporter writes JSON with a lap time in seconds and chronological samples containing time in seconds, world XYZ in metres with Z up, and horizontal heading in degrees counterclockwise from +X. Rubinho uses the first heading with world up because the export supplies yaw alone. The finish gate remains at the first stored point, which can be a few metres past the GP timing line at 10 Hz. Rubinho checks the start, finish, closing gap and forward traversal against its GP reference before placing the car. Files with missing height or incomplete traces are rejected. Recorded controls and timestamps stay out of the AI path. See the [BeamLap mod release](https://beamlap.com/get-beamlap).
+
+The import was checked with the public samples from [BeamLap replay 3345](https://beamlap.com/replay/3345), saved locally in the verified export format. A Sunburst rally manual on BeamNG.drive 0.41 completed a 137.704 s standing lap and a 132.241 s rolling lap in single player.
+
+### Launch and timing
 
 For the **Sunburst rally manual** (`rally_am_asphalt.pc`), use the game's clutch assistant. Rubinho leaves your assist settings alone and reports an error if automatic clutch control is unavailable. Reproduce the launch on Gheo Interlagos with
 

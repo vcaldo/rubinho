@@ -9,6 +9,12 @@ from pathlib import Path
 DEFAULT_MOD = Path(os.path.expandvars(
     r"%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods\Gheo_Interlagos.zip"))
 BASE = "levels/Gheo_Interlagos/"
+REFERENCE = Path(__file__).with_name("interlagos.json")
+# Gheo GP time trial, race.race.json, startNode 5. The gate uses the horizontal normal.
+GP_REFERENCE = "001-InterlagosGPTT/startNode/5"
+GP_GATE = dict(x=-479.49047851562, y=-272.35830688477, z=137.07734680176,  # m
+               dir=dict(x=0.24682676589758, y=-0.96859176951995, z=0.030108664114353))
+GP_LENGTH = 4309.945  # m along REFERENCE, for the minimum lap distance
 CELL = 16  # m per spatial index cell
 RANGE = 30  # m from reference beyond which projection is ambiguous
 MARGIN = 0.35  # m beyond each tyre edge, conservative allowance for stripe and hub projection
@@ -21,7 +27,7 @@ def load_track(mod=DEFAULT_MOD):
             items = archive.read(BASE + "main/MissionGroup/Objs/aiRoads/items.level.json")
             roads = {r.get("name"): r["nodes"] for r in map(json.loads, items.splitlines()) if "nodes" in r}
             road = list(reversed(roads["aiRoad"] + roads["aiRoadTen"]))
-            data = json.loads(Path(__file__).with_name("interlagos.json").read_text(encoding="utf-8"))
+            data = json.loads(REFERENCE.read_text(encoding="utf-8"))
             if all(archive.getinfo(BASE + k).CRC == v for k, v in data["files"].items()):
                 return Track(data["sections"], data["outlines"], road)
             return Track([], {}, road)
