@@ -90,3 +90,27 @@ python -B -m racing_line.horizon fit
 python -B -m racing_line.horizon check --wave 4
 python -B -m racing_line.horizon check --wave 6
 ```
+
+## Calibrating available acceleration with more primary screens
+
+The original reference had one speed bin with usable full-throttle second-gear measurements. At Bico de Pato, the measured car frequently exits in second at 80% to 93% pedal. Excluding these readings left the drive model nearly blind to that turn. [drive_fit.py](drive_fit.py) uses the 32 primary search starts of the first six studies. All validation clocks are held out.
+
+Collect windows lasting at least 0.225 s, at least 0.105 s apart. Require one engaged gear with clutch release below 0.035, brake below 0.02 and speed at most 49.25 m/s over the window and the previous 0.23 s. Interpolate five equally spaced pedal readings with each assumed delay from 0 to 0.22 s. Demand at least 60% mean throttle for all those delays. The resulting 16,322 overlapping windows include 447 in second gear, 3,006 in third, 5,585 in fourth and 7,284 in fifth. They are repeated, correlated measurements on the same circuit.
+
+For start speed v, end speed w, duration h and elevation change z, take mean speed m = (v + w)/2 and grade-corrected acceleration a = (w ? v)/h + 9.81 z/(mh). Fit one table F per gear with linear interpolation every 2 m/s over the ranges in `REGIONS`. Estimate
+
+```text
+a ? F(m) + b (pedal ? 1) ? c mean((gLat / 0.90)?)
+```
+
+The two additional coefficients reduce bias from partial power and lateral load. Prevent a negative lateral loss coefficient by refitting with c fixed to zero if necessary. This was necessary in second gear. Use five weighted least-squares passes. After the first pass, downweight errors above 0.28 m/s? in inverse proportion to their size. Add four prior observations per speed knot from the original calibration, 12 per coefficient and a smoothness cost of 12 times the sum of squared second differences of the table. Choose the pedal delay minimizing the equally weighted mean absolute error across gears. This selected 0.070 s. The fitted full-throttle second-gear value at 17 m/s was 4.55 m/s?.
+
+Only the full-throttle table enters the moving-window simulation. The fitted delay aligns observations to the pedal and does not add a second lag to the planned speed response. With the new table we refit the power, lateral loss, rise, fall, response, braking, shift and lookahead parameters using the same combined loss and up to three sweeps. The power multiplier moved from 0.980 to 0.955, the modeled fractional lateral loss from 0.12 to 0.16 and the equivalent shift interruption from 0.14 to 0.16 s. The remaining selected settings stayed unchanged.
+
+The average absolute time error fell from 0.179 to 0.170 s in training. In the 25 later screens of waves 1?8, excluded from fitting, it fell from 0.498 to 0.458 s and the average absolute speed error fell from 0.344 to 0.293 m/s. The fitted clocks remained optimistic by 0.425 s on average. These results were already known before specifying this fit. We therefore also saved [advance predictions](../experiments/primary-explore/offline/drive-forecasts.json) for the ten [sector alternatives](SCOUT.md) before any of them ran. The predictions refer to the exact generated files. No power or pedal information is submitted to the AI.
+
+```powershell
+python -B -u -m racing_line.drive_fit fit
+python -B -u -m racing_line.drive_fit check --wave 8
+python -B -u -m racing_line.drive_fit predict
+```

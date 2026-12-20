@@ -76,3 +76,26 @@ For the next wave use the sixth mesh variant followed by the two strongest reach
 python -B -m racing_line.explore plan mesh-sweep apex-flow apex-safe apex-first apex-fit apex-risk
 python -B -u -m racing_line.explore run
 ```
+
+## Optimize the actual vertices
+
+The first coupled solver in [ADAPTIVE.md](ADAPTIVE.md) operates on a dense path before the final choice of chord lengths. [chord.py](chord.py) repeats the joint solve directly on the parent's 316 or 320 submitted positions. Use the same physical and planned energy constraints. The free variables are one lateral displacement and two kinetic energies per position. Compute the local bound on displacement by taking the smallest translational allowances of the measured parent within 48% of the adjacent chord on each side. Allow at most 1.65 m of lateral motion. Give each side 0.018 m of numerical freedom before the full wheel and terrain checks. Hold the timing gate fixed and set the neighboring tangents to the original heading as in the dense solver.
+
+Let u be the incoming chord and v either the outgoing chord or the sum of the next two. The signed reciprocal circumradius of the three positions is
+
+```text
+k = 2 cross(u,v) / (|u| |v| |u+v|)
+```
+
+The two versions correspond to looking one or two points ahead. If both turn the same way and the longer view is gentler, interpolate toward that curvature by the recipe's mix. The forward control recipe always uses the mixture. The instantaneous vehicle stress still uses the local heading change divided by mean chord length. This separates what the discrete planner might see from the turn that the car must drive. Add a penalty for the sum of squared differences between consecutive signed turn angles to reduce the spring forces that would redistribute them.
+
+The derivative of the numerator is twice the sum of cross(du,v) and cross(u,dv). Divide it by the length product and subtract k times the sum of the three relative length derivatives. Each length derivative is the projection of the change in the chord on its unit tangent. The angle derivative is the difference of the two signed changes of direction. These analytic derivatives enter the same damped banded search. [Tests](../tests/test_chord.py) check all free derivatives numerically for odd and even numbers of vertices, including the seam, as well as both circumradius estimates on a circle.
+
+Try 100%, 84%, 65% and 45% of the solved motion. After correction for predicted contact and verification of the full polygon, select by the mesh score with 30% weight on the worst case. The largest predicted savings were 0.089 s at 65% on `chord-guard` and 0.082 s at 45% on `chord-long`. Intermediate optimization clocks were much faster than the separate moving-window prediction.
+
+For example [chord_check.py](chord_check.py) compared `chord-brake` at full displacement to the fitted model. The least-cost auxiliary speed calculation gave 123.580 s. Simulating the same vertices before correction gave 126.000 s, with six small support corrections 126.008 s. Turning off lateral relaxation in the model saved 0.060 s, and doubling its split threshold made no difference. Assuming 1.15 times the measured power table, 10% loss at the lateral limit and a 0.09 s power interruption cut the prediction to 124.985 s. Faster demand response and braking produced 125.484 s. Reducing the rise and fall delays to 0.025 and 0.015 s gave 125.444 s. Each of these changes was an independent numerical experiment. They are coupled in real driving, so their effects cannot be added. None was applied to the car or the AI. The available drive and the time it takes to bring it back after a turn were more influential than small changes in spring relaxation.
+
+```powershell
+python -B -u -m racing_line.chord chord-short chord-equal chord-long chord-flex chord-angle chord-forward chord-exit chord-brake chord-power chord-guard
+python -B -m racing_line.chord_check
+```
