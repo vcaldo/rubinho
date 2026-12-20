@@ -61,6 +61,15 @@ python -B -m racing_line.polish --parent preview-inset polish-inset
 python -B -m racing_line.polish --parent preview-inset-high --guarded --floor 0.28 polish-high
 ```
 
+Two additional variants use the same guarded settings on the lower-headroom seed and on a denser proposal. The [shortlist](../experiments/primary-polish/selection.json) retains the lower score of these two. Their combined costs were 126.006 s and 126.139 s, respectively.
+
+```powershell
+python -B -m racing_line.polish --parent preview-inset-low --guarded --floor 0.28 polish-low
+python -B -m racing_line.polish --parent preview-dense --guarded --floor 0.28 polish-dense
+```
+
+Before the first block-combination start we also reserved one slot for the fastest eligible **screen** in that study with observed support at least 0.22 m. Break ties by start ID. Omit the slot if no parent qualifies or there is no distinct acceptable new script. Apply the default v6 settings. No earlier validation trajectory influences the changes.
+
 [`polish_study.replay`](polish_study.py) reconstructs the winner of every move from the log. It checks the proposal schedule, cost acceptance, resulting polygon and initial and final forecasts, along with the final geometry, contact and guarded subdivision checks. The plan records the full log hash per proposal and the submitted script hash, and refuses repeated scripts. Regenerate the logs in a separate workspace to repeat the computation of all rejected alternatives independently.
 
 The [shared runner](study.py) inherits only the three initial seam references. It drives one independent start per shortlisted geometry, ranks eligible rolling times with start ID as the tiebreaker and enters fresh alternating validation. Each complete pair starts with the seam. Finish at the first pair boundary with at least three eligible laps per side. The cap is six pairs per finalist. Advance in rank only when the earlier comparison was inconclusive. Keep all original attempts. The target still compares the unrounded candidate median with 0.65 times the fresh baseline median.
