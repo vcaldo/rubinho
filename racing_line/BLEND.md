@@ -92,3 +92,30 @@ We also explored two changes to the polygon inside braking and acceleration zone
 
 - **Knot phase** keeps the count fixed. Within each of seven zones, shift the knots of `exit-pace` along its periodic Hermite curve by fractions −0.8 through +0.8 of the neighboring chord, in increments of 0.2. Taper the displacement over 65 m at each end with the same quintic function. Pick the best [relaxed forecast](PREVIEW.md#a-forecast-made-before-the-preview-screens) per zone and check the whole combination. In 63 trials, the selected offsets changed the relaxed prediction from 126.905 s to 126.852 s while the three-scenario score worsened by about 0.002 s. That small and inconsistent signal did not justify a separate live screen. The full log is `phase-diagnostic.json`.
 - **Constant distance through turns** preserves the parent knots on the straights. Inside six zones defined by `DENSITY_ZONES`, pick the parent knots nearest the endpoints. Divide the arc between them into equal distances with a count chosen by rounding its length divided by the requested spacing. Try 11 spacings from 3.8 to 14.9 m on both `exit-pace` and `direct-power`. The [footprint and outline correction](PREVIEW.md) requires 0.24 m projected support and 0.055 m nominal clearance. The relaxed forecasts on `exit-pace` favor 7 m while the direct forecasts favor longer chords. The longest spacing on `direct-power` required excessive correction at 2,703 m and was rejected. See `density-exit-pace.json` and `density-direct-power.json`. These forecasts are sensitive to when the planner splits its input chords.
+
+## Block outcomes
+
+All six full scripts qualified on their measured rolling lap. Every start finished both timed laps without damage. The time column is the simulation clock, and the support column is the smallest measured overlap on the rolling lap.
+
+| Screen | Nodes | Adjusted forecast (s) | Time (s) | Support (m) |
+| --- | ---: | ---: | ---: | ---: |
+| blend-pilot | 395 | 126.839 | 126.765 | 0.5384 |
+| blend-power | 397 | 126.868 | 126.902 | 0.2115 |
+| blend-observed | 342 | 126.500 | 126.736 | 0.3011 |
+| blend-guarded | 312 | 126.581 | 126.702 | 0.5349 |
+| blend-model | 320 | 126.525 | 126.667 | 0.3055 |
+| blend-preview | 343 | 126.540 | 126.635 | 0.3024 |
+
+The mean absolute error of the adjusted forecast on these six clocks was 0.117 s. In a separate [retrospective check](../experiments/primary-blend/spring-errors.json), the plain headroom model's error was 0.550 s and the relaxed forecast's error was 0.307 s. These combinations have partly identical sections. Their prediction errors need not be independent.
+
+The adjusted forecast preferred `blend-observed` by 0.040 s over `blend-preview`. In the simulator it took 0.101 s longer. Its 960–2,140 m block lost 0.158 s compared with the parent block of `direct-power`. The two scripts shared all 58 XYZ points between 1,160 and 2,040 m, and both reached the first cut at speeds within 0.02 m/s of each other and stayed in fifth at the T4 minimum. The measured minima near that turn differed by 0.58 m/s. Even identical submitted points inside a block cannot guarantee an identical approach, steering history or time. The measured data do not isolate one cause.
+
+The fastest new script kept the first, second and fourth blocks of `preview-inset-high` and took the third from `preview-dense`. Its screen was 0.067 s slower than the earlier full `preview-inset-high` screen. It also passed the 0.22 m threshold for [the reserved local search](POLISH.md).
+
+## Alternating validation
+
+The [six new rolling clocks](../experiments/primary-blend/validation/blend-1.json) were all eligible. The seam starts took 137.372, 137.540 and 137.503 s. The corresponding `blend-preview` starts took 126.635, 126.567 and 126.568 s. Medians of **137.503 and 126.568 s** yield a saving of **10.935 s (7.953%)**. The target was 89.376950 s. The candidate median improved by only 0.033 s over the v4 candidate median. Their observed timing ranges overlap, so the ranking alone gives little evidence of a repeatable advantage over v4.
+
+The two scripts with 1,269 and 343 points both reached about 180 km/h. The [section medians](../experiments/primary-blend/sectors-blend-1.md) improved in all 13 groups. Median brake exposure fell from 22.50 to 20.40 s, near-full throttle rose from 73.63 to 76.07 s and time with a neutral gear reading fell from 2.37 to 1.60 s. At the first left the candidate's median minimum speed actually fell by 3.1 km/h. The following right switchback gained 1.208 s and its minimum rose from 60.0 to 83.2 km/h. Maximum speed in isolation would miss this change in the approach and exit.
+
+Across the three candidate laps, the smallest measured support was 0.3043 m. The [supplementary tyre check](../experiments/primary-blend/tyres.csv) found at least two whole hard-surface tyres inside on every measured frame. Loaded soft-ground contact lasted 0.862 to 1.001 s per lap. All six starts finished with no exit or damage. The [driving guide](../experiments/primary-blend/drive.html) uses the last candidate start, which was also its median clock.
