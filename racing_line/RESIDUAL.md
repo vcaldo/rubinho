@@ -90,3 +90,20 @@ A separate [diagnostic](opening.py) asks how much the measured path might benefi
 | mesh-sweep | 1.086 | 0.304 | 0.135 | 1.971 |
 
 The larger result at 0.95 g illustrates sensitivity to the lateral cap. The actual AI setting remains fixed throughout. The most consistent unclaimed time in the calculation at 0.90 g is in the left turn between the tight right and Bico de Pato.
+
+## Searching for earlier power
+
+[release.py](release.py) uses the delayed throttle regions to create a new objective for the same geometry search. It reads a measured search parent and its braking, throttle, gear, clutch and lateral acceleration. Sample the path with at least 0.085 s between probes. Ignore the first 0.12 s after braking, gears outside second to fifth, clutch disengagement above 0.05, throttle fractions outside [0.05, 0.985), and the area within 38 m of the gate. Back the probe up by speed times an optional response delay. Use the same price of an extra m/s as [relay.py](SCOUT.md), multiplied by the elapsed sampling interval capped at 0.15 s.
+
+At probe i the measured engine table and lateral load give full thrust F. For both proposals interpolate the offline planned speed R and the simulated actual speed at this station. V is the observed parent speed, or a mixture of it with the simulated speed. With simulated grip A in m/s² and response parameter b, let demand be A (1 − V / R) / b, clipped between zero and F. Clipping both demands before subtraction is important. A decrease from 12 to 7 m/s² at a point where the engine offers 4 m/s² does not reduce delivered thrust.
+
+For applied throttle fraction u, limit the change between demands to [−F u, F (1 − u)] and ±4 m/s². Multiply by minus the probe weight and sum over a sector. Take the same weighted scenario change as in the main controller search, with 18% assigned to the least favorable scenario. Apply the multiplier below and add the resulting cost to the timing score. This is a search preference. The clock still comes from the game. The estimates overlap the existing model of acceleration, so interpreting the difference in score as additional seconds saved would double-count some of the effect.
+
+| Proposal | Measured parent | Multiplier | Delay (s) | Observed fraction of V |
+| --- | --- | ---: | ---: | ---: |
+| release-base | grip-flow | 0.85 | 0 | 1 |
+| release-rapid | mesh-flow | 1.50 | 0.11 | 0.65 |
+| release-safe | grip-entry-wide | 0.62 | 0.07 | 1 |
+| release-turn | mesh-turn | 1.95 | 0.04 | 1 |
+
+Generate with `python -B -u -m racing_line.release release-base release-rapid release-safe release-turn`. The logged sample lists and predicted acceleration changes are analysis fields. The controller receives only the verified spatial script.
