@@ -1,6 +1,7 @@
 """Read local lap files and keep measured materials independent of estimated legality."""
 import json
 import math
+import os
 from pathlib import Path
 
 from telemetry import (COMMON_UNITS, HUMAN_UNITS, LEGACY_HUMAN_UNITS, SCHEMA, UNITS,
@@ -22,17 +23,43 @@ ARCHIVE_UNITS = {"ai": (UNITS, COMMON_UNITS), "human": (UNITS, LEGACY_HUMAN_UNIT
 def candidates(root):
     for pattern in ARCHIVE:
         for path in root.glob(pattern):
-            if path.is_file() and path.resolve().is_relative_to(root):
+            if archive_file(path, root):
                 yield path
 
 
-def read_lap(path):
-    data = json.loads(path.read_text(encoding="utf-8"))
+def archive_file(path, root):
+    try:
+        return path.is_file() and path.resolve().is_relative_to(root)
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def folder_candidates(folder):
+    for directory, children, files in os.walk(folder):
+        parent = Path(directory)
+        # Skip links and junctions so an experiment tree cannot loop or scan another tree.
+        for name in children[:]:
+            child = parent / name
+            try:
+                if child.resolve() == child:
+                    continue
+            except (OSError, RuntimeError):
+                pass
+            children.remove(name)
+        for name in files:
+            path = parent / name
+            if path.suffix.lower() == ".json" and archive_file(path, folder):
+                yield path
+
+
+def read_lap(path, *, data=None, legacy=False):
+    if data is None:
+        data = json.loads(path.read_text(encoding="utf-8"))
     info, points = data["info"], data["path"]
     if len(points) < 2 or not all(number(info[k]) and info[k] > 0
                                   for k in ("time_s", "distance_m", "top_speed_kmh")):
         raise ValueError("Invalid lap summary")
-    if "schema" not in data and path.parent.name == "laps":
+    if "schema" not in data and (legacy or path.parent.name == "laps"):
         data.setdefault("vehicle", "Unknown")
         data.update(clock="wall", source="human", level="gheo_interlagos",
                     run_id=path.stem, lap=1, start="recorded", gate=points[0])

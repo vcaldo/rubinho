@@ -1,13 +1,14 @@
 """Serve the read-only dashboard on the loopback interface."""
 import argparse
 import json
+import secrets
 import sqlite3
 from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
-from .catalog import ROOT, analyse, candidates, read_lap, summary
+from .catalog import ROOT, analyse, archive_file, candidates, folder_candidates, read_lap, summary
 from .demo import demo
 from .feed import Feed
 from .track import DEFAULT_MOD, load_track
@@ -17,29 +18,113 @@ STATIC = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/cs
           "/app.js": ("app.js", "text/javascript"), "/live.js": ("live.js", "text/javascript"),
           "/signals.js": ("signals.js", "text/javascript"),
           "/leaderboard.js": ("leaderboard.js", "text/javascript")}
+LAP_ERRORS = (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError)
+
+
+def folder_lap(path, source):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not {"info", "path"} <= data.keys():
+        return None
+    legacy = "schema" not in data and "source" not in data
+    if legacy:
+        if source != "human" or not isinstance(data["info"], dict) or "top_speed_kmh" not in data["info"]:
+            return None
+    elif data.get("source") != source:
+        return None
+    lap = read_lap(path, data=data, legacy=legacy)
+    return lap if lap["source"] == source else None
 
 
 def handler(track, root=ROOT, demo_path=None):
+    root = root.resolve()
     feed = Feed(track, root, demo_path)
+    tokens, folders = {}, {}
 
     class Dashboard(BaseHTTPRequestHandler):
         def log_request(self, *args):
             if not self.path.startswith("/api/live"):
                 super().log_request(*args)
 
-        def send(self, body, mime, filename=None):
-            self.send_response(200)
+        def send(self, body, mime, filename=None, status=200):
+            self.send_response(status)
             self.send_header("Content-Type", mime + "; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             if filename:
-                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename, safe='')}")
             self.end_headers()
             self.wfile.write(body)
 
-        def json(self, data):
-            self.send(json.dumps(data, allow_nan=False, separators=(",", ":")).encode(), "application/json")
+        def json(self, data, status=200):
+            self.send(json.dumps(data, allow_nan=False, separators=(",", ":")).encode(),
+                      "application/json", status=status)
+
+        def list_laps(self, selected):
+            files = [(path.relative_to(root).as_posix(), path, None, root)
+                     for path in candidates(root)
+                     if ("ai" if path.relative_to(root).parts[0] == "ai_runs" else "human") not in selected]
+            for source, folder in selected.items():
+                token = tokens.setdefault((source, folder), secrets.token_urlsafe())
+                folders[token] = (source, folder)
+                files.extend((f"folders/{token}/{path.relative_to(folder).as_posix()}", path, source, folder)
+                             for path in folder_candidates(folder))
+            laps, skipped = [], []
+            for key, path, source, boundary in sorted(files, reverse=True):
+                try:
+                    data = folder_lap(path, source) if source else read_lap(path)
+                    if data is None:
+                        continue
+                    item = summary(data, key)
+                    if source:
+                        item["file"] = path.relative_to(boundary).as_posix()
+                    if item["source"] == "ai":
+                        run = path.parent.parent / (path.parent.name + ".json")
+                        if archive_file(run, boundary):
+                            try:
+                                item["label"] = json.loads(run.read_text(encoding="utf-8")).get("label")
+                            except LAP_ERRORS:
+                                pass
+                    laps.append(item)
+                except LAP_ERRORS:
+                    skipped.append(path.relative_to(boundary).as_posix())
+            self.json(dict(laps=laps, skipped=skipped))
+
+        def do_POST(self):
+            if self.path != "/api/laps":
+                return self.send_error(404)
+            host = self.headers.get("Host", "")
+            port = self.server.server_port
+            if host.lower() not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+                return self.send_error(403)
+            # Browser forms cannot submit JSON across origins without a CORS preflight.
+            if self.headers.get_content_type() != "application/json":
+                return self.send_error(415)
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 64 * 1024:
+                    raise ValueError
+                values = json.loads(self.rfile.read(size))
+                if not isinstance(values, dict) or values.keys() - {"human", "ai"}:
+                    raise ValueError
+                if any(not isinstance(value, str) for value in values.values()):
+                    raise ValueError
+            except ValueError:
+                return self.json({"error": "Invalid folder selection."}, status=400)
+            selected = {}
+            for source, value in values.items():
+                if not value:
+                    continue
+                try:
+                    folder = (root / Path(value).expanduser()).resolve(strict=True)
+                    if not folder.is_dir():
+                        raise ValueError
+                    next(folder.iterdir(), None)
+                except (OSError, RuntimeError, ValueError):
+                    label = "AI" if source == "ai" else "Human"
+                    return self.json({"error": f"{label} folder could not be opened."}, status=400)
+                selected[source] = folder
+            self.list_laps(selected)
 
         def do_GET(self):
             url = urlsplit(self.path)
@@ -60,35 +145,41 @@ def handler(track, root=ROOT, demo_path=None):
                 except (sqlite3.Error, OSError):
                     return self.send_error(503, "Live data unavailable")
                 return self.json(data)
-            files = {path.relative_to(root).as_posix(): path for path in candidates(root)}
             if url.path == "/api/laps":
-                laps, skipped = [], []
-                for key, path in sorted(files.items(), reverse=True):
-                    try:
-                        item = summary(read_lap(path), key)
-                        if item["source"] == "ai":
-                            run = path.parent.with_suffix(".json")
-                            if run.is_file() and run.resolve().is_relative_to(root):
-                                item["label"] = json.loads(run.read_text(encoding="utf-8")).get("label")
-                        laps.append(item)
-                    except (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError):
-                        skipped.append(key)
-                return self.json(dict(laps=laps, skipped=skipped))
+                return self.list_laps({})
             key = params.get("id", [""])[0]
-            if url.path not in ("/api/lap", "/download") or key not in files:
+            if url.path not in ("/api/lap", "/download"):
                 return self.send_error(404)
-            path = files[key]
+            source, boundary = None, root
+            if key.startswith("folders/"):
+                token, _, relative = key.removeprefix("folders/").partition("/")
+                if token not in folders or any(c in relative for c in ("\\", ":")):
+                    return self.send_error(404)
+                if any(part in ("", ".", "..") for part in relative.split("/")):
+                    return self.send_error(404)
+                source, boundary = folders[token]
+                path = boundary / relative
+                if path.suffix.lower() != ".json" or not archive_file(path, boundary):
+                    return self.send_error(404)
+            else:
+                path = next((p for p in candidates(root) if p.relative_to(root).as_posix() == key), None)
+                if path is None:
+                    return self.send_error(404)
             try:
+                data = folder_lap(path, source) if source else None
+                if source and data is None:
+                    return self.send_error(404)
                 if url.path == "/download":
                     return self.send(path.read_bytes(), "application/json", path.name)
                 threshold = int(params.get("threshold", [4])[0])
-                data = read_lap(path)
+                if data is None:
+                    data = read_lap(path)
                 view = analyse(data, track, threshold)
                 target = path.with_name("target.json")
-                if data["source"] == "ai" and target.is_file() and target.resolve().is_relative_to(root):
+                if data["source"] == "ai" and archive_file(target, boundary):
                     view["target"] = json.loads(target.read_text(encoding="utf-8"))
                 self.json(view)
-            except (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError):
+            except LAP_ERRORS:
                 self.send_error(400, "Invalid telemetry or threshold")
 
     return Dashboard

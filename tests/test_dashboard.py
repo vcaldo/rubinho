@@ -237,6 +237,66 @@ class LeaderboardTests(unittest.TestCase):
 
 
 class HttpTests(unittest.TestCase):
+    def test_selected_folders_are_recursive_and_independent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "checkout"
+            human = root / "human_runs/human_default.json"
+            ai = base / "AI experiments/wave one/raw/run/lap_001.json"
+            custom_human = base / "Human archive/batch/renamed.json"
+            for path in (human, ai, custom_human):
+                path.parent.mkdir(parents=True)
+            telemetry.write_json(human, simulated())
+            lap = simulated()
+            lap.update(source="ai", units=telemetry.COMMON_UNITS)
+            telemetry.write_json(ai, lap)
+            telemetry.write_json(ai.with_name("target.json"), [[1, 2, 3]])
+            telemetry.write_json(ai.parent.with_suffix(".json"), {"label": "Wave one"})
+            telemetry.write_json(ai.with_name("human.json"), simulated())
+            telemetry.write_json(custom_human, {key: lap[key] for key in ("info", "path")})
+
+            with ThreadingHTTPServer(("127.0.0.1", 0), handler(circuit(), root)) as server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                url = f"http://127.0.0.1:{server.server_port}"
+
+                def scan(**folders):
+                    request = urllib.request.Request(
+                        url + "/api/laps", json.dumps(folders).encode(),
+                        {"Content-Type": "application/json"})
+                    with urllib.request.urlopen(request) as response:
+                        return json.load(response)["laps"]
+
+                def read(endpoint, key):
+                    with urllib.request.urlopen(url + endpoint + "?" + urllib.parse.urlencode({"id": key})) as response:
+                        return response.read()
+
+                try:
+                    ai_item, default = sorted(scan(ai="../AI experiments"), key=lambda item: item["source"])
+                    self.assertEqual(default["id"], "human_runs/human_default.json")
+                    self.assertEqual(ai_item["file"], "wave one/raw/run/lap_001.json")
+                    self.assertEqual(ai_item["label"], "Wave one")
+                    ai_id = ai_item["id"]
+                    self.assertEqual(json.loads(read("/api/lap", ai_id))["target"], [[1, 2, 3]])
+                    self.assertEqual(read("/download", ai_id), ai.read_bytes())
+                    prefix = ai_id.rsplit("/", 1)[0]
+                    for name in ("target.json", "human.json", "../run.json"):
+                        with self.assertRaises(urllib.error.HTTPError) as error:
+                            read("/download", f"{prefix}/{name}")
+                        self.assertEqual(error.exception.code, 404)
+
+                    item, = scan(human=str(base / "Human archive"))
+                    self.assertEqual(item["file"], "batch/renamed.json")
+                    self.assertEqual(item["clock"], "wall")
+                    self.assertEqual(read("/download", item["id"]), custom_human.read_bytes())
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        scan(ai=str(ai))
+                    self.assertEqual(error.exception.code, 400)
+                    self.assertEqual(scan()[0]["id"], default["id"])
+                finally:
+                    server.shutdown()
+                    thread.join()
+
     def test_driver_detail_and_cursor(self):
         frames = driver_frames()
         lap, = telemetry.split_laps(frames, dict(cuts=[1, 6], laps=[.32]), CHECK,

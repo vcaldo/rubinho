@@ -206,5 +206,5 @@ $("liveTab").onclick=()=>switchTab(true);
 request("/api/map").then(map=>{
   track=map;
   $("lines").disabled=$("paving").disabled=!track.length;
-  refresh();
+  loadRecordingFolders();
 }).catch(e=>message(e.message));

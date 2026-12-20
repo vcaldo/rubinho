@@ -127,4 +127,40 @@ async function checkCards() {
   assert.equal(board.children[0].children.length,1);
   assert.match(board.children[0].textContent,/2:10.000/);
 }
-checkCards().catch(error => { console.error(error); process.exitCode=1; });
+async function checkFolderForm() {
+  const saved = new Map();
+  global.sessionStorage = {
+    getItem:key=>saved.get(key),
+    setItem:(key,value)=>saved.set(key,value)
+  };
+  const custom = {...catalog[2], id:"folders/token/nested/lap_002.json", file:"nested/lap_002.json"};
+  const requests = [];
+  global.fetch = async (path,options) => {
+    if (path !== "/api/laps") return {ok:true,json:async()=>({})};
+    if (!options) return {ok:true,json:async()=>({laps:catalog,skipped:[]})};
+    assert.equal(options.method,"POST");
+    const folders = JSON.parse(options.body);
+    requests.push(folders);
+    if (folders.ai === "missing") return {ok:false,json:async()=>({error:"AI folder could not be opened."})};
+    return {ok:true,json:async()=>({laps:[custom],skipped:[]})};
+  };
+  $("humanFolder").value = "";
+  $("aiFolder").value = " experiments ";
+  const submit = () => $("folderForm").onsubmit({preventDefault(){}});
+  await submit();
+  assert.deepEqual(requests[0],{human:"",ai:"experiments"});
+  assert.deepEqual(selection,[custom.id]);
+  assert.equal(cards()[0].children[0].children[0].title,custom.file);
+  assert.equal(JSON.parse(saved.get(folderStorage)).ai,"experiments");
+  $("aiFolder").value = "missing";
+  await submit();
+  assert.equal($("folderError").hidden,false);
+  assert.deepEqual(selection,[custom.id]);
+  await refresh();
+  assert.equal(requests.at(-1).ai,"experiments");
+  $("aiFolder").value = "";
+  await submit();
+  assert.equal($("count").textContent,"3 runs");
+}
+
+checkCards().then(checkFolderForm).catch(error => { console.error(error); process.exitCode=1; });

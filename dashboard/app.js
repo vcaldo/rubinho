@@ -9,6 +9,8 @@ const cache = new Map();
 let archive = [], track, laps = [], selection = [], focus = 0, index = 0, revision = 0;
 let maxSpeed, distanceMax, aligned, camera, mapBase, chartBase, chartArea, dragging;
 let liveMode = false, recordingView;
+let archiveFolders = {}, archiveRevision = 0;
+const folderStorage = "rubinho-recording-folders";
 const clock = seconds => {
   const ms = Math.round(seconds * 1000);
   return Math.floor(ms / 60000) + ":" + ((ms % 60000) / 1000).toFixed(3).padStart(6,"0");
@@ -52,7 +54,7 @@ function libraryLap(row,run) {
   button.append(element("span","muted",Math.round(lap.distance_m)+" m · "+lap.top_speed_kmh.toFixed(1)+" km/h"+
     (lap.source==="ai" ? " · "+lap.start : "")+
     (lap.outlap?.mode==="short" ? " · short "+Math.round(lap.outlap.distance_m)+" m" : "")));
-  button.title=lap.id;
+  button.title=lap.file || lap.id;
   button.onclick=()=>select([lap.id]);
   const actions=element("div","actions");
   const link=element("a","","JSON ↓");
@@ -80,11 +82,33 @@ function library() {
     for (const run of group) list.append(runCard(run,"library"));
   }
 }
-async function refresh(openId) {
+async function refresh(openId, folders=archiveFolders) {
+  const version = ++archiveRevision;
   message("Reading recordings…");
+  $("folderError").hidden = true;
   try {
+    let data;
+    if (folders.human || folders.ai) {
+      const response = await fetch("/api/laps", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(folders)
+      });
+      data = await response.json();
+      if (!response.ok) throw Error(data.error || "Could not read recording folders.");
+      if (openId && !data.laps.some(lap => lap.id === openId)) {
+        const defaults = await request("/api/laps");
+        const opened = defaults.laps.find(lap => lap.id === openId);
+        if (opened) data.laps.push(opened);
+      }
+    } else {
+      data = await request("/api/laps");
+    }
+    if (version !== archiveRevision) return;
+    revision++;
     cache.clear();
-    const data = await request("/api/laps");
+    if (folders !== archiveFolders) {
+      archiveFolders = folders;
+      sessionStorage.setItem(folderStorage, JSON.stringify(folders));
+    }
     archive = data.laps;
     loadLeaderboard(archive);
     $("skipped").textContent = data.skipped.length ? "Skipped invalid files · " + data.skipped.join(", ") : "";
@@ -95,12 +119,35 @@ async function refresh(openId) {
       library();
       return message();
     }
-    if (openId && !archive.some(lap => lap.id === openId)) return message("Recording unavailable.");
-    const ids = openId ? [openId] : selection.filter(id => archive.some(lap => lap.id === id));
+    const available = id => archive.some(lap => lap.id === id);
+    const ids = openId && available(openId) ? [openId] : selection.filter(available);
     const initial=libraryRuns.find(run=>run.lap.wheels) || libraryRuns[0];
     await select(ids.length ? ids : [initial.lap.id]);
-  } catch(e) { message(e.message); }
+    if (openId && !available(openId) && version === archiveRevision) message("Recording unavailable.");
+  } catch(e) {
+    if (version !== archiveRevision) return;
+    $("folderError").textContent = e.message;
+    $("folderError").hidden = false;
+    message(e.message);
+  }
 }
+function loadRecordingFolders() {
+  try {
+    archiveFolders = JSON.parse(sessionStorage.getItem(folderStorage)) || {};
+  } catch {
+    archiveFolders = {};
+  }
+  $("humanFolder").value = archiveFolders.human || "";
+  $("aiFolder").value = archiveFolders.ai || "";
+  $("recordingFolders").open = !!(archiveFolders.human || archiveFolders.ai);
+  refresh();
+}
+$("folderForm").onsubmit = event => {
+  event.preventDefault();
+  return refresh(undefined, {
+    human:$("humanFolder").value.trim(), ai:$("aiFolder").value.trim()
+  });
+};
 async function select(ids) {
   const version = ++revision;
   message("Loading lap…");

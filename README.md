@@ -26,6 +26,7 @@ For a demo without the game, run `python -B -m dashboard --demo` and select **Li
 
 ### Inspect saved laps
 
+- In **Recordings → Recording folders**, enter separate paths for human and AI recordings and select **Load folders**. Use an absolute path or a path relative to the repository, such as `experiments` for AI runs. The dashboard reads lap JSON files in that folder and its subfolders. Leave either field blank to restore its default archive. The selection survives a reload in the same browser tab.
 - In **Recordings**, **Leaderboard** shows the fastest matching lap from each run. Filters for car, source, start type, clock and driver apply before ranking. For example, selecting **Standing** shows a run's standing start even if a rolling lap was faster. **Driver** appears only when a recording supplies a name. **Clear filters** restores the full ranking.
 - **Library** and **Leaderboard** show one card per `run_id`, with the best lap first. Select **1 more lap** (or the number shown) to see the rest in order of time and the gap to the best lap. Single laps and recordings without a known run ID stay separate. Ranking uses the full recorded time and displays milliseconds.
 - Select any lap on the leaderboard to open it in **Library**. Expand a card there to inspect, download or compare laps from the same run with **+ Compare**.

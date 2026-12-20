@@ -33,6 +33,16 @@
   <main>
     <aside class="library card" id="archive">
       <div class="heading"><h2>Recordings</h2><span id="count"></span></div>
+      <details class="recordingFolders" id="recordingFolders">
+        <summary>Recording folders</summary>
+        <form id="folderForm">
+          <label>Human folder <input id="humanFolder" placeholder="laps/ and human_runs/" spellcheck="false"></label>
+          <label>AI folder <input id="aiFolder" placeholder="ai_runs/" spellcheck="false"></label>
+          <p class="hint">Enter a folder path. Subfolders are included. Leave either field blank to use its default.</p>
+          <button type="submit">Load folders</button>
+          <p id="folderError" role="status" hidden></p>
+        </form>
+      </details>
       <nav aria-label="Recording views">
         <button id="libraryTab" aria-pressed="true" aria-controls="libraryView">Library</button>
         <button id="leaderboardTab" aria-pressed="false" aria-controls="filters leaderboard">Leaderboard</button>
