@@ -52,3 +52,5 @@ First score each turn separately in the three moving-window simulations. Keep up
 python -B -u -m racing_line.apex apex-fit apex-wide apex-drive apex-risk apex-safe apex-first
 python -B -u -m racing_line.apex apex-flow apex-guard
 ```
+
+The [sector study](SCOUT.md) follows these probes. It uses a separate eligible parent from wave 7 and fixed attachment points to test more than one idea in the same start.

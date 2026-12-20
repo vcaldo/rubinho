@@ -223,6 +223,8 @@ At the revised 10% goal we resumed the primary search in a separate directory. T
 parent geometry and the use of measured wheel positions and surfaces. The
 [controller estimates](ROLLOUT.md) predict the effect of changes in spacing, braking
 and throttle response. The [mesh study](MESH.md) varies both position and point count.
+The [sector study](SCOUT.md) tests eight local changes per start and measures the price
+of a difference in entry speed before combining them on a new continuous line.
 The best rolling time in each numbered search still needs a new alternating comparison.
 The 32 observations above stay fixed as a training set. Passing `--extension explore` to
 `racing_line.tradeoffs` adds eligible later screens to the descriptive tables only.
