@@ -160,6 +160,7 @@ python -B -m racing_line.excursions --manifest experiments/samples.json
 python -B -m racing_line.footprint --manifest experiments/samples.json
 python -B -m racing_line.tradeoffs --manifest experiments/samples.json
 python -B -m racing_line.results --manifest experiments/samples.json --confirmation --audit
+python -B -m racing_line.resolution
 python -B -m racing_line.overview
 ```
 

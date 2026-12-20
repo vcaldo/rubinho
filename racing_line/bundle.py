@@ -20,7 +20,7 @@ INDEX = {
     ROOT: (*COMPARISON, "game-conditions.json", "input-audit.json", "integrity.json", "optimizer-plan.json", "overview.html",
            "primary-studies.csv", "primary-screens.md", "primary-screens.csv", "section-minima.csv",
            "reference-limits.csv", "reference-limits.md", "reference-map.html",
-           "samples.json", "unique-starts.csv", "validated.csv", "validated.md"),
+           "samples.json", "timing-resolution.csv", "unique-starts.csv", "validated.csv", "validated.md"),
     ROOT / "board-survey": ("plan.json", "inputs.json", "survey.md", "survey.csv"),
     ROOT / "response": (*COMPARISON, "plan.json"),
     ROOT / "primary-joint": ("pilot.json",),
@@ -85,7 +85,7 @@ def reference():
         raise ValueError("Rebuild the overview from the confirmed series")
     files = {f"{confirmation.NAME}/{p}": WINNER / p for p in DRIVING}
     for item in ("overview.html", "validated.csv", "primary-studies.csv", "reference-limits.csv",
-                 "reference-map.html", "unique-starts.csv", "excursions.csv"):
+                 "reference-map.html", "timing-resolution.csv", "unique-starts.csv", "excursions.csv"):
         files[item] = ROOT / item
     if alternative:
         for item in ("best-line.json", "drive.html", "tyres.csv"):

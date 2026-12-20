@@ -138,6 +138,31 @@ Their maxima on the same windows were 50.074 m/s and 9.271 m/s^2. With the 52 m/
 cutoff requires a window-acceleration allowance of at least 17.286 m/s^2 in that model. These
 are empirical and conditional limits. They quantify the gap under the fixed car and AI controls.
 
+## How precisely can one tell two fast candidates apart?
+
+The simulator records elapsed time at the update where it detects the gate crossing.
+Three displayed decimal places can conceal a larger interval between position samples.
+We keep every official time intact and inspect the [sampling intervals](../experiments/timing-resolution.csv)
+separately. This check is run after validation and cannot rerank a candidate.
+
+`resolution.crossing_width` checks the last two retained positions on each timed lap. The
+dot product of the horizontal displacement from the gate with the script's horizontal
+placement direction must go from negative to nonnegative. Let a be the time difference
+between those two positions at the end of the standing lap and b the corresponding
+difference at the end of the rolling lap. Require the same gate, run and shared cut point.
+If the continuous passage occurs between those samples, either crossing could have happened
+earlier than the recorded cut. An earlier start increases the rolling duration and an
+earlier finish decreases it. With T the official rolling time in seconds rounded to milliseconds,
+the resulting interval is [T − b − 0.0005, T + a + 0.0005].
+
+Take the median of the lower limits and the median of the upper limits separately for each
+line. A lower gain estimate uses the smallest baseline and largest candidate median. Reverse
+the choices for the upper estimate. These intervals describe sampling and rounding only.
+They have no statistical confidence level and do not account for run-to-run variation.
+For example, the candidate intervals of v4 (126.5675–126.6345 s) and v5
+(126.5340–126.6020 s) overlap. Their measured 0.033 s difference is a weak basis for
+claiming a repeatable advantage.
+
 ## Diagnosing the remaining opportunity
 
 The [screening report](../experiments/primary-screens.md) uses eligible primary search starts only.
