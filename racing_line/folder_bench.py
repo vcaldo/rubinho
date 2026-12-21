@@ -198,12 +198,6 @@ def snapshot(archive, args, laps):
                 machine, old_entry = old_entries[name]
                 count = package_references(bundle, previous, old_entry, machine, entry["id"], data)
                 entry.update(resumed_from=previous.name, reuse_count=count)
-                if not count:
-                    old_summary = previous / machine / "results" / old_entry["id"] / "summary.json"
-                    reason = (bench.read(old_summary).get("reason") or "") if old_summary.exists() else ""
-                    if machine == "deck" and "vehicle model unavailable" in reason:
-                        machine = "pc"
-                        entry["resume_note"] = "Moved to PC because the recorded vehicle was unavailable on the Deck"
             jobs[machine].append(entry)
             bundle.writestr(entry["source"], data)
         bundle.writestr("job.json", json.dumps(dict(

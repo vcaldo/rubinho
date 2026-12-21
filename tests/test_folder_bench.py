@@ -14,6 +14,28 @@ from racing_line import bench, campaign, evidence, folder_bench, limits
 
 
 class FolderBenchTests(unittest.TestCase):
+    def test_resume_keeps_station_for_recording_without_prior_reference(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            lap = folder / "aria.json"
+            telemetry.write_json(lap, dict(schema=telemetry.SCHEMA, source="human", start="rolling"))
+            previous = folder / "old"
+            old_summary = previous / "deck/results/0002/summary.json"
+            old_summary.parent.mkdir(parents=True)
+            telemetry.write_json(old_summary, dict(reason="vehicle model unavailable: ariahatch"))
+            args = SimpleNamespace(pc_mod=folder / "mods/track.zip", deck_mod="/deck/mods/track.zip",
+                                   legacy_vehicle_config=None)
+            package = folder / "job.zip"
+            old = {"aria.json": ("deck", {"id": "0002"})}
+            with patch.object(folder_bench, "previous_job", return_value=(previous, old, {})), \
+                    patch.object(folder_bench, "package_references", return_value=0):
+                folder_bench.snapshot(package, args, [lap])
+            with zipfile.ZipFile(package) as bundle:
+                entries = json.loads(bundle.read("job.json"))["entries"]
+            self.assertEqual(entries["pc"], [])
+            self.assertEqual(entries["deck"][0]["name"], "aria.json")
+            self.assertEqual(entries["deck"][0]["reuse_count"], 0)
+
     def test_resume_packages_first_three_reference_times_only(self):
         with tempfile.TemporaryDirectory() as temp:
             previous = Path(temp)

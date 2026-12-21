@@ -60,7 +60,7 @@ To continue a previous batch at the candidate screening stage, provide its job I
 python -B -m racing_line.folder_bench "C:\path\to\recorded-laps" --resume PREVIOUS_JOB_ID
 ```
 
-The new job imports the first three eligible complete references in chronological order for each unchanged recording. Each imported reference stays on its original bench, with the original measurements and metadata preserved. The runner checks collector code, recording identity, target, vehicle, track and live protocol conditions before reuse. If only one or two references qualify, the station measures the missing references. If the live protocol differs, it records the reason and measures a fresh baseline. A recording that had no reference because its model was missing on the Deck is assigned to the PC. Candidate screening and alternating validation run anew. The previous job and its evidence remain available; the new reports identify imported attempts and their origin.
+The new job imports the first three eligible complete references in chronological order for each unchanged recording. Previous recordings stay on their original bench, with the original measurements and metadata preserved. The runner checks collector code, recording identity, target, vehicle, track and live protocol conditions before reuse. If fewer than three references qualify, the station measures the missing references. If the live protocol differs, it records the reason and measures a fresh baseline. Candidate screening and alternating validation run anew. The previous job and its evidence remain available; the new reports identify imported attempts and their origin.
 
 ## Logs and recovery
 
