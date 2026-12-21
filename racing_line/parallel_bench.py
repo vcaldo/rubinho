@@ -24,18 +24,22 @@ KEY = Path.home() / ".ssh/rubinho_deck_ed25519"
 CANCEL = Path("cancel")
 
 
-def snapshot(archive, args):
-    source, candidate = args.source, args.candidate
+def snapshot_code(bundle, worker_file):
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "*.py", "*.lua", "dashboard/interlagos.json"],
         cwd=ROOT, text=True,
     )
     paths = {Path(name) for name in tracked.split("\0") if name}
-    paths.add(Path(__file__).resolve().relative_to(ROOT))
+    paths.add(Path(worker_file).resolve().relative_to(ROOT))
+    for path in sorted(paths):
+        if path.parent in (Path("."), Path("dashboard"), Path("racing_line")):
+            bundle.write(ROOT / path, path.as_posix())
+
+
+def snapshot(archive, args):
+    source, candidate = args.source, args.candidate
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
-        for path in sorted(paths):
-            if path.parent in (Path("."), Path("dashboard"), Path("racing_line")):
-                bundle.write(ROOT / path, path.as_posix())
+        snapshot_code(bundle, __file__)
         bundle.write(source, f"source/{source.name}")
         bundle.write(candidate, "candidate/line.json")
         bundle.writestr("job.json", json.dumps({

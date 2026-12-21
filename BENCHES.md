@@ -36,6 +36,20 @@ python -B -m racing_line.parallel_bench --source $source --candidate $candidate 
 
 Use the paired gain for each station when comparing effects. For a new line with a gain near the observed timing spread, collect more pairs before ranking it. Run the adaptive campaign from one workspace, where its screening and validation state is shared by the sequential runner.
 
+## Optimize a folder of recorded laps
+
+Point the folder runner at the directory containing the Rubinho human rolling-lap JSON files or the desktop recorder's `*_share.zip` files. It scans that directory and assigns recordings alternately to the PC and the Deck in filename order. Each recording is scheduled once if both copies are present. Its reference, candidate screening and validation stay on its assigned station. When a share ZIP is available, the runner verifies and installs its recorded `.pc` in the user folder containing the configured track mod under `mods/`. Existing configuration files must match the recording. For a loose JSON without a share ZIP, install its saved setup on the assigned station at its original path. For legacy recordings lacking a saved setup, supply `--legacy-vehicle-config vehicles/MODEL/FILE.pc` if they all use that setup.
+
+```powershell
+python -B -m racing_line.folder_bench "C:\path\to\recorded-laps"
+```
+
+Each attempt uses a single timed rolling lap after an approach of about 1,080 m. The runner measures the seam reference, screens the `smooth` and `pace` candidates and alternates the reference and the fastest eligible candidate for validation. If that candidate fails to validate or shows no gain, it tries the next eligible one. Validated gain compares median rolling times from the same station. The 10% target is recorded separately.
+
+Open `bench-results/<job-id>/summary.csv` in the input folder for each recording's result. The combined `attempts.csv` and `events.csv` identify the input file and station for every row. Each per-recording directory retains raw telemetry, candidates, validation data, `drive.html` and `corners.csv` when validation completes. The runner writes `best-line.json` when validation measures a gain. A failure is reported with its reason and the station proceeds to its next recording.
+
+Add `--check` to verify SSH, the game and the track on both stations without driving. Ctrl+C requests a clean stop on both stations and collects available results. A fresh invocation creates a separate job directory.
+
 ## Logs and recovery
 
 - Each job is recorded under `experiments/parallel-benches/<job-id>/` on the PC and `~/rubinho-bench/jobs/<job-id>/` on the Deck. The PC stores a ZIP of the actual code and inputs used by both workers. The source recording and candidate are copied unchanged.

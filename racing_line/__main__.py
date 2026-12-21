@@ -101,6 +101,9 @@ def verify_line(args, key, course, rows):
 
 
 def measure(args, course, stage, key, rows):
+    cancel = getattr(args, "cancel", None)
+    if cancel is not None and cancel.exists():
+        raise KeyboardInterrupt
     path = None if key in ("base", "seam") else verify_line(args, key, course, rows)
     try:
         bench.run(args.work, args.lap, path, stage, args.port, smooth_seam=key == "seam",
@@ -108,7 +111,9 @@ def measure(args, course, stage, key, rows):
                   expected_protocol=getattr(args, "expected_protocol", None),
                   use_current=getattr(args, "use_current_vehicle", False),
                   legacy_config=getattr(args, "legacy_vehicle_config", None),
-                  historical=getattr(args, "historical_fixed_vehicle", False))
+                  historical=getattr(args, "historical_fixed_vehicle", False),
+                  cancel=cancel,
+                  mod=getattr(args, "mod", None))
     finally:
         if (args.work / "protocol.json").exists():
             rows[:] = evidence.index(args.work, course)

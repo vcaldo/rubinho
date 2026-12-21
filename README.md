@@ -228,7 +228,7 @@ The import was checked with the public samples from [BeamLap replay 3345](https:
 
 ### Racing-line experiments
 
-For fixed reference and candidate comparisons, [run independent pairs on the PC and Steam Deck](BENCHES.md).
+For fixed reference and candidate comparisons, [run independent pairs on the PC and Steam Deck](BENCHES.md). To optimize a folder of human rolling laps, use the [two-bench folder runner](BENCHES.md#optimize-a-folder-of-recorded-laps).
 
 The [December 20 checkpoint](racing_line/CHECKPOINT.md) records the confirmed result, the paused search and how to resume it.
 
