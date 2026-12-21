@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import archive, bench, diagnose, evidence, limits, profile
 
-HARD = {"ASPHALT", "COBBLESTONE", "RUMBLE_STRIP"}  # confirmed hard contact labels on this circuit
+HARD = limits.HARD
 
 
 def whole(course, p, index):

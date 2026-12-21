@@ -24,9 +24,12 @@ def check(path):
                                     or abs(lap["info"]["time_s"] - data["rolling_lap_s"]) > .000501):
         raise ValueError("AI summary and telemetry differ")
     audit = limits.audit(course, lap)
+    print(f"Wheel contact policy: {audit['contact_policy']['version']}")
     print(f"{path.name}  {audit['time_s']:.3f} s  entry {lap['path'][0]['v']:.2f} m/s  "
           f"progress {audit['progress_m']:.1f} m  gaps {audit['gaps']}  exits {export.count(audit, 'exit')}")
     print("Wheel audit passed" if audit["valid"] else "Wheel audit failed: " + ", ".join(audit["reasons"]))
+    if audit["warnings"]:
+        print("Contact warnings: " + ", ".join(audit["warnings"]))
     if lap["source"] == "human":
         geometry.check_lap(lap, course)
         points = ai_lap.script_from_lap(lap)

@@ -157,6 +157,8 @@ def report(folder, mod):
                              rolling_s=result["rolling_lap_s"], top_speed_kmh=result["top_speed_kmh"],
                              damage=result["damage"], wall_s=result.get("wall_s"), eligible=accepted,
                              reasons=", ".join(rolling.get("reasons", [])), error=result.get("error", ""),
+                             contact_policy=(result.get("contact_policy") or {}).get("version", "strict"),
+                             warnings=", ".join(rolling.get("warnings", [])),
                              attempt=result["id"]))
             if accepted:
                 pairs.setdefault((machine, int(pair)), {})[line] = result["rolling_lap_s"]

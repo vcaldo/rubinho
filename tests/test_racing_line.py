@@ -172,6 +172,51 @@ class LimitTests(unittest.TestCase):
         self.assertTrue(limits.frame(self.course, self.sample(0), 8)[3])
         self.assertIn("unresolved", limits.frame(self.course, self.sample(4.7), 8)[0])
 
+    def audit_samples(self, samples, policy=limits.CONTACT_POLICY):
+        lap = dict(level=bench.LEVEL, lap=1, start="approach",
+                   info={"distance_m": 0, "time_s": (len(samples) - 1) * 0.1},
+                   path=[dict(p, t=i * 0.1) for i, p in enumerate(samples)])
+        return limits.audit(self.course, lap, policy=policy)
+
+    def test_short_marginal_contact_preserves_warning_and_legacy_rejection(self):
+        clean, marginal = self.sample(0), self.sample(5.25)
+        samples = [clean] + [marginal] * 5 + [clean]
+        result = self.audit_samples(samples)
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["warnings"], ["marginal contact"])
+        event = next(e for e in result["events"] if e["kind"] == "unresolved")
+        self.assertTrue(event["tolerated"])
+        self.assertAlmostEqual(event["min_support_m"], -0.15)
+        legacy = self.audit_samples(samples, policy=None)
+        self.assertFalse(legacy["valid"])
+        self.assertNotIn("warnings", legacy)
+        self.assertNotIn("tolerated", legacy["events"][0])
+
+    def test_large_or_long_marginal_contact_and_exit_are_rejected(self):
+        clean = self.sample(0)
+        for samples, reason in (
+                ([clean, self.sample(5.26), clean], "unresolved"),
+                ([clean] + [self.sample(5.2)] * 6 + [clean], "unresolved"),
+                ([clean, self.sample(5.5), clean], "exit"),
+                ([clean, self.sample(0, "GRASS"), clean], "unresolved")):
+            with self.subTest(reason=reason, sample=samples[1]):
+                result = self.audit_samples(samples)
+                self.assertFalse(result["valid"])
+                self.assertIn(reason, result["reasons"])
+
+    def test_missing_contact_requires_two_or_fewer_bracketed_samples(self):
+        clean = self.sample(0)
+        missing = dict(x=8, y=0, wheels={})
+        result = self.audit_samples([clean, missing, missing, clean])
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["warnings"], ["missing wheel samples"])
+        event = next(e for e in result["events"] if e["kind"] == "unresolved")
+        self.assertEqual(event["missing_samples"], 2)
+        for samples in ([missing, clean], [clean, missing], [clean] + [missing] * 3 + [clean],
+                        [clean, self.sample(0, load=0), clean]):
+            with self.subTest(samples=samples):
+                self.assertFalse(self.audit_samples(samples)["valid"])
+
 
 class NumericTests(unittest.TestCase):
     def test_control_is_the_existing_seam_option_only(self):

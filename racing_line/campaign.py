@@ -14,7 +14,7 @@ import telemetry
 import vehicle_config
 from dashboard import track
 from . import __main__ as cli
-from . import archive, bench, control, evidence, export, generate, guide, optimize
+from . import archive, bench, control, evidence, export, generate, guide, limits, optimize
 
 SCHEMA = "rubinho.cohort/1"
 SOURCE_FIELDS = {"source", "source_sha256"}
@@ -360,6 +360,7 @@ def plan_for(manifest_path, short_start=None, selection=None):
              vehicle_selection=selection or vehicle_choice(None),
              vehicle_selector_sha256=bench.digest(Path(vehicle_config.__file__).read_bytes()),
              settings=bench.settings(short_start),
+             contact_policy=limits.CONTACT_POLICY,
              placement_sha256=bench.digest(Path(outlap.__file__).read_bytes()),
              lap_lab_sha256=bench.digest(ai_lap.LAPLAB.read_bytes()),
              optimizer_sources={name: bench.digest((module_dir / name).read_bytes()) for name in files},

@@ -11,6 +11,7 @@ import outlap
 import telemetry
 import vehicle_config
 from dashboard import track
+from . import limits
 
 LEVEL = "gheo_interlagos"
 SETTLE_SPEED = 0.1  # m/s before the next placement
@@ -77,6 +78,7 @@ def protocol(client, check, source, short_start=None):
     return dict(**fixed, **conditions, settings=settings(short_start), source=source.name,
                 start_mode="short" if short_start is not None else "full",
                 source_sha256=digest(source.read_bytes()), measurement=telemetry.SCHEMA,
+                contact_policy=limits.CONTACT_POLICY,
                 placement_sha256=digest(Path(outlap.__file__).read_bytes()),
                 lap_lab_sha256=digest(ai_lap.LAPLAB.read_bytes()),
                 calibration_sha256=digest(CALIBRATION.read_bytes()))
@@ -201,6 +203,7 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
     record = dict(id=label, stage=stage, line=candidate.stem if candidate else ("seam" if smooth_seam else "base"),
                   script_sha256=digest(ai_lap.lua_points(points).encode()),
                   protocol_sha256=digest((directory / "protocol.json").read_bytes()),
+                  contact_policy=spec["contact_policy"],
                   vehicle_id=check["vehicle_id"], vehicle_setup=check["vehicle_setup"],
                   started=timestamp(), status="pending", outlap=placement)
     meta = attempt / "attempt.json"

@@ -9,9 +9,11 @@ ATTEMPT_FIELDS = (
     "top_speed_kmh", "damage", "vs_original_pct", "vs_selected_control_pct", "reason",
     "start_mode", "requested_m", "outlap_m", "start_x", "start_y", "start_z",
     "entry_x", "entry_y", "entry_z", "entry_mps", "entry_damage", "approach_exits", "wall_s",
+    "contact_policy", "rolling_tolerated_unresolved", "rolling_warnings",
 )
 EVENT_FIELDS = (
     "id", "line", "lap", "start", "kind", "at_m", "to_m", "start_s", "end_s", "samples", "wheels",
+    "tolerated", "tolerance_reason", "min_support_m", "missing_samples",
 )
 
 
@@ -53,7 +55,10 @@ def export(directory, rows):
                            placement.get("mode", "full"), placement.get("requested_m"), placement.get("distance_m"),
                            *(placement.get("point", {}).get(k) for k in "xyz"),
                            *(entry.get(k) for k in ("x", "y", "z", "v", "damage")),
-                           count(r["approach"], "exit") if "approach" in r else None, r.get("wall_s")])
+                           count(r["approach"], "exit") if "approach" in r else None, r.get("wall_s"),
+                           (r.get("contact_policy") or {}).get("version", "strict"),
+                           sum(e.get("tolerated", False) for e in rolling.get("events", [])),
+                           ", ".join(rolling.get("warnings", []))])
             for lap in [r.get("approach", {}), *r["laps"], r.get("partial", {})]:
                 for event in lap.get("events", []):
                     events.writerow(dict(event, id=r["id"], line=r["line"], lap=lap["lap"],

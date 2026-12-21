@@ -23,6 +23,7 @@ def summarize(attempt, track):
     """Keep exits on every measured segment, including interrupted attempts."""
     meta = bench.read(attempt / "attempt.json")
     record = dict(meta)
+    policy = meta.get("contact_policy")
     placement = meta.get("outlap", {})
     short = placement.get("mode") == "short"
     starts = ["rolling"] if short else ["standing", "rolling"]
@@ -62,12 +63,12 @@ def summarize(attempt, track):
         if lap["start"] == "rolling" and record.get("entry"):
             if any(abs(lap["path"][0][k] - record["entry"][k]) > .000051 for k in "xyzv"):
                 raise ValueError("Entry and rolling start disagree")
-        result = limits.audit(track, lap)
+        result = limits.audit(track, lap, policy=policy)
         result["sha256"] = bench.digest(path.read_bytes())
         record["laps"].append(result)
     if approach.exists():
         segment = partial_lap(approach, None, "approach")
-        audit = limits.audit(track, segment, partial=True)
+        audit = limits.audit(track, segment, partial=True, policy=policy)
         audit["sha256"] = bench.digest(approach.read_bytes())
         record["approach"] = audit
         if record.get("entry") and any(abs(segment["path"][-1][k] - record["entry"][k]) > .000051
@@ -75,7 +76,7 @@ def summarize(attempt, track):
             raise ValueError("Approach and entry disagree")
     if (attempt / "partial.json").exists():
         partial = partial_lap(attempt / "partial.json", len(files) + 1, starts[len(files)])
-        record["partial"] = limits.audit(track, partial, partial=True)
+        record["partial"] = limits.audit(track, partial, partial=True, policy=policy)
     if record["status"] == "finished":
         if ([lap["start"] for lap in record["laps"]] != starts
                 or (short and ("approach" not in record or not record.get("entry")))
@@ -108,6 +109,7 @@ def records(directory):
     for path in sorted(directory.glob("runs/*.json")):
         row = bench.read(path)
         if (row["protocol_sha256"] != protocol_hash or path.stem != row["id"]
+                or row.get("contact_policy") != spec.get("contact_policy")
                 or row.get("outlap", {}).get("requested_m") != distance
                 or row.get("outlap", {}).get("mode", "full") != spec.get("start_mode", "full")):
             raise ValueError(f"Inconsistent journal at {path.name}")
@@ -138,7 +140,10 @@ def describe(row):
     if row["status"] != "finished":
         return f"{text} {row['status']} {row.get('error', '')}"
     lap = rolling(row)
-    outcome = "clean" if eligible(row) else ", ".join(lap["reasons"])
+    if eligible(row):
+        outcome = "eligible with warnings: " + ", ".join(lap["warnings"]) if lap.get("warnings") else "clean"
+    else:
+        outcome = ", ".join(lap["reasons"])
     return (f"{text} {outcome}, min support {lap['min_support_m']} m"
             f" at {lap['min_support_at_m']} m, damage {row['damage']}")
 
