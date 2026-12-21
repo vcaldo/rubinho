@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import shutil
 import subprocess
 import sys
 import uuid
@@ -16,7 +17,7 @@ import telemetry
 import vehicle_config
 from dashboard import track
 from . import __main__ as cli
-from . import bench, campaign, control, evidence, export, generate, guide, pace, parallel_bench, solver
+from . import bench, campaign, control, evidence, export, generate, guide, limits, pace, parallel_bench, solver
 
 MACHINES = ("pc", "deck")
 SHORT_START = 1080  # m along each target before the timing gate
@@ -30,7 +31,10 @@ SUMMARY_FIELDS = (
     "screened_s", "validation_reference_s", "validation_candidate_s", "gain_pct",
     "target_met", "candidate_file", "best_line", "guide", "results",
     "reference_policy", "reference_with_limits", "validation_reference_with_limits",
+    "resumed_from", "reused_references", "resume_note",
 )
+COLLECTOR_FILES = ("ai_lap.py", "telemetry.py", "lapLab.lua", "outlap.py", "vehicle_config.py",
+                   "dashboard/track.py", "dashboard/catalog.py", "dashboard/interlagos.json")
 
 
 def source_name(path):
@@ -108,10 +112,74 @@ def install_config(ctx, entry):
     print(f"Installed shared vehicle configuration: {name}", flush=True)
 
 
+def previous_job(args):
+    previous = getattr(args, "resume", None)
+    if previous is None:
+        return None, {}, {}
+    if not previous.is_absolute():
+        previous = args.folder / "bench-results" / previous
+    previous = previous.resolve()
+    job = bench.read(previous / "pc/job.json")
+    if job["short_start"] != SHORT_START or job["legacy_config"] != args.legacy_vehicle_config:
+        raise ValueError("The previous batch used a different approach or vehicle selection")
+    overrides = {}
+    with zipfile.ZipFile(previous / "source.zip") as original:
+        for name in COLLECTOR_FILES:
+            saved, current = original.read(name), (parallel_bench.ROOT / name).read_bytes()
+            if saved.replace(b"\r\n", b"\n") != current.replace(b"\r\n", b"\n"):
+                raise ValueError(f"Cannot reuse references after collector change: {name}")
+            if saved != current:
+                overrides[name] = saved
+    entries = {entry["name"]: (machine, entry) for machine in MACHINES for entry in job["entries"][machine]}
+    return previous, entries, overrides
+
+
+def package_references(bundle, previous, old_entry, machine, entry_id, data):
+    """Select the first three eligible historical reference starts in original order."""
+    work = previous / machine / "results" / old_entry["id"]
+    source = previous / "pc" / old_entry["source"]
+    if (not work.resolve().is_relative_to((previous / machine / "results").resolve())
+            or not source.resolve().is_relative_to((previous / "pc/source").resolve())):
+        raise ValueError("Invalid reference paths in the previous batch")
+    if source.read_bytes() != data:
+        raise ValueError(f"Recording changed since the previous batch: {source.name}")
+    protocol = work / "protocol.json"
+    if not protocol.exists():
+        return 0
+    spec = bench.read(protocol)
+    if spec["source_sha256"] != bench.digest(data) or spec["settings"] != bench.settings(SHORT_START):
+        raise ValueError(f"Incompatible previous reference: {source.name}")
+    selected = []
+    for row in evidence.records(work):
+        if row["stage"] != "reference":
+            continue
+        trial = dict(row, reference_policy=bench.REFERENCE_POLICY, reference_target=True)
+        if evidence.eligible(trial):
+            selected.append(row)
+        if len(selected) == evidence.MIN_RUNS:
+            break
+    if not selected:
+        return 0
+    control.verify(work, source, selected)
+    prefix = f"reuse/{entry_id}"
+    bundle.write(protocol, f"{prefix}/protocol.json")
+    bundle.write(previous / machine / "results/station.json", f"{prefix}/station.json")
+    for row in selected:
+        raw = work / "raw" / row["id"]
+        if not (raw / "attempt.json").is_file():
+            raise ValueError(f"Missing original reference files at {raw}")
+        for path in sorted(raw.rglob("*.json")):
+            if path.is_symlink() or not path.resolve().is_relative_to(raw.resolve()):
+                raise ValueError(f"Invalid previous reference file: {path}")
+            bundle.write(path, f"{prefix}/raw/{row['id']}/{path.relative_to(raw).as_posix()}")
+    return len(selected)
+
+
 def snapshot(archive, args, laps):
+    previous, old_entries, overrides = previous_job(args)
     jobs = {machine: [] for machine in MACHINES}
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
-        parallel_bench.snapshot_code(bundle, __file__)
+        parallel_bench.snapshot_code(bundle, __file__, overrides=overrides)
         bundle.write(guide.TEMPLATE, "racing_line/guide.html")
         for i, lap in enumerate(laps):
             name = source_name(lap)
@@ -125,7 +193,18 @@ def snapshot(archive, args, laps):
                 if config:
                     entry["setup"], pc = config
                     bundle.writestr(f"source/{entry['id']}/setup.pc", pc)
-            jobs[MACHINES[i % len(MACHINES)]].append(entry)
+            machine = MACHINES[i % len(MACHINES)]
+            if name in old_entries:
+                machine, old_entry = old_entries[name]
+                count = package_references(bundle, previous, old_entry, machine, entry["id"], data)
+                entry.update(resumed_from=previous.name, reuse_count=count)
+                if not count:
+                    old_summary = previous / machine / "results" / old_entry["id"] / "summary.json"
+                    reason = (bench.read(old_summary).get("reason") or "") if old_summary.exists() else ""
+                    if machine == "deck" and "vehicle model unavailable" in reason:
+                        machine = "pc"
+                        entry["resume_note"] = "Moved to PC because the recorded vehicle was unavailable on the Deck"
+            jobs[machine].append(entry)
             bundle.writestr(entry["source"], data)
         bundle.writestr("job.json", json.dumps(dict(
             entries=jobs, short_start=SHORT_START, legacy_config=args.legacy_vehicle_config,
@@ -166,6 +245,53 @@ def reference_line(original, distance):
     return "seam", ""
 
 
+def reuse_references(ctx, course, key, summary, rows):
+    entry = ctx.entry
+    if "resumed_from" not in entry:
+        return
+    summary.update(resumed_from=entry["resumed_from"], reused_references=0,
+                   resume_note=entry.get("resume_note", ""))
+    if not entry["reuse_count"]:
+        return
+    reuse = Path("reuse") / entry["id"]
+    prior = bench.read(reuse / "protocol.json")
+    old_station = bench.read(reuse / "station.json")
+    station = bench.read(Path("results/station.json"))
+    if old_station["track_sha256"] != station["track_sha256"]:
+        summary["resume_note"] = "Track ZIP changed; measuring a fresh baseline"
+        print(summary["resume_note"], flush=True)
+        return
+    expected = dict(prior, contact_policy=limits.CONTACT_POLICY, reference_policy=bench.REFERENCE_POLICY)
+    if any(bench.read(path)["line"] != key for path in reuse.glob("raw/*/attempt.json")):
+        summary["resume_note"] = "Reference geometry changed; measuring a fresh baseline"
+        print(summary["resume_note"], flush=True)
+        return
+    spec = campaign.preflight(ctx, ctx.lap)
+    if spec != expected:
+        differences = sorted(k for k in spec.keys() | expected.keys() if spec.get(k) != expected.get(k))
+        summary["resume_note"] = "Reference conditions changed; measuring a fresh baseline: " + ", ".join(differences)
+        print(summary["resume_note"], flush=True)
+        return
+    bench.check_protocol(ctx.work, spec)
+    protocol = ctx.work / "protocol.json"
+    raw = ctx.work / "raw"
+    raw.mkdir()
+    for path in sorted((reuse / "raw").iterdir()):
+        check_cancel()
+        attempt = raw / path.name
+        shutil.copytree(path, attempt)
+        if not (attempt / "original-protocol.json").exists():
+            shutil.copyfile(reuse / "protocol.json", attempt / "original-protocol.json")
+        shutil.copyfile(protocol, attempt / "reference-protocol.json")
+        telemetry.write_json(attempt / "reference-import.json", dict(
+            job=entry["resumed_from"], machine=ctx.machine,
+            attempt_sha256=bench.digest((attempt / "attempt.json").read_bytes())))
+    rows[:] = evidence.index(ctx.work, course)
+    control.verify(ctx.work, ctx.lap, rows)
+    summary["reused_references"] = sum(evidence.eligible(row) for row in rows)
+    print(f"Reused {summary['reused_references']} reference lap(s) from {entry['resumed_from']}", flush=True)
+
+
 def run_lap(ctx, course, summary, rows):
     original = ai_lap.load_lap(ctx.lap)[1]
     summary["human_s"] = original["info"]["time_s"]
@@ -190,6 +316,7 @@ def run_lap(ctx, course, summary, rows):
     if not generated:
         raise ValueError("Neither candidate met the geometry checks. See rejected-lines.json.")
     check_cancel()
+    reuse_references(ctx, course, key, summary, rows)
     campaign.reference(ctx, course, rows, key)
     reference = evidence.reference(rows)
     summary.update(reference_s=reference["median_s"],
@@ -251,7 +378,8 @@ def worker(phase, machine):
                        results=f"{machine}/{work.as_posix()}")
         ctx = SimpleNamespace(work=work, lap=Path(entry["source"]), mod=mod,
                               port=ai_lap.DEFAULT_PORT, short_start=job["short_start"],
-                              legacy_vehicle_config=job["legacy_config"], cancel=parallel_bench.CANCEL)
+                              legacy_vehicle_config=job["legacy_config"], cancel=parallel_bench.CANCEL,
+                              entry=entry, machine=machine)
         rows = []
         try:
             install_config(ctx, entry)
@@ -368,6 +496,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="directory containing human lap JSON files or share ZIPs")
     parser.add_argument("--check", action="store_true", help="verify the stations without driving")
+    parser.add_argument("--resume", type=Path, help="previous batch ID or directory from which to reuse reference laps")
     parser.add_argument("--deck", default=parallel_bench.DECK)
     parser.add_argument("--identity", type=Path, default=parallel_bench.KEY)
     parser.add_argument("--pc-mod", type=Path, default=track.DEFAULT_MOD)

@@ -24,7 +24,7 @@ KEY = Path.home() / ".ssh/rubinho_deck_ed25519"
 CANCEL = Path("cancel")
 
 
-def snapshot_code(bundle, worker_file):
+def snapshot_code(bundle, worker_file, *, overrides=None):
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--", "*.py", "*.lua", "dashboard/interlagos.json"],
         cwd=ROOT, text=True,
@@ -33,7 +33,11 @@ def snapshot_code(bundle, worker_file):
     paths.add(Path(worker_file).resolve().relative_to(ROOT))
     for path in sorted(paths):
         if path.parent in (Path("."), Path("dashboard"), Path("racing_line")):
-            bundle.write(ROOT / path, path.as_posix())
+            name = path.as_posix()
+            if overrides and name in overrides:
+                bundle.writestr(name, overrides[name])
+            else:
+                bundle.write(ROOT / path, name)
 
 
 def snapshot(archive, args):

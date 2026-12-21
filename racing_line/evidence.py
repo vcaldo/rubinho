@@ -19,9 +19,30 @@ def partial_lap(path, number, start):
                           distance_m=round(sum(map(telemetry.distance, points, points[1:])), 2)))
 
 
+def imported_reference(attempt, meta):
+    """Re-audit an unchanged original attempt under the new workspace's policy."""
+    manifest_path = attempt / "reference-import.json"
+    if not manifest_path.exists():
+        return meta
+    manifest = bench.read(manifest_path)
+    original = attempt / "original-protocol.json"
+    updated = attempt / "reference-protocol.json"
+    original_spec, updated_spec = bench.read(original), bench.read(updated)
+    if (meta["status"] != "finished" or meta["stage"] != "reference"
+            or meta["line"] not in ("base", "seam")
+            or bench.digest((attempt / "attempt.json").read_bytes()) != manifest["attempt_sha256"]
+            or bench.digest(original.read_bytes()) != meta["protocol_sha256"]
+            or dict(original_spec, contact_policy=updated_spec.get("contact_policy"),
+                    reference_policy=updated_spec.get("reference_policy")) != updated_spec):
+        raise ValueError(f"Invalid imported reference evidence at {attempt.name}")
+    return dict(meta, protocol_sha256=bench.digest(updated.read_bytes()),
+                contact_policy=updated_spec["contact_policy"], reference_policy=updated_spec["reference_policy"],
+                reference_target=True, imported_reference=manifest)
+
+
 def summarize(attempt, track):
     """Keep exits on every measured segment, including interrupted attempts."""
-    meta = bench.read(attempt / "attempt.json")
+    meta = imported_reference(attempt, bench.read(attempt / "attempt.json"))
     record = dict(meta)
     policy = meta.get("contact_policy")
     placement = meta.get("outlap", {})
@@ -94,7 +115,9 @@ def index(directory, track):
     runs.mkdir(exist_ok=True)
     for path in sorted(directory.glob("raw/*/attempt.json")):
         target = runs / (path.parent.name + ".json")
-        if not target.exists() or path.stat().st_mtime_ns > target.stat().st_mtime_ns:
+        stamp = max(p.stat().st_mtime_ns for p in (path, path.parent / "reference-import.json",
+                    path.parent / "original-protocol.json", path.parent / "reference-protocol.json") if p.exists())
+        if not target.exists() or stamp > target.stat().st_mtime_ns:
             record = summarize(path.parent, track)
             telemetry.write_json(target, record)
             print(describe(record), flush=True)

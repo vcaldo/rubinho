@@ -1,5 +1,6 @@
 import csv
 import json
+import os
 import tempfile
 import unittest
 import zipfile
@@ -9,10 +10,91 @@ from unittest.mock import patch
 
 import ai_lap
 import telemetry
-from racing_line import bench, campaign, folder_bench
+from racing_line import bench, campaign, evidence, folder_bench, limits
 
 
 class FolderBenchTests(unittest.TestCase):
+    def test_resume_packages_first_three_reference_times_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            previous = Path(temp)
+            source = previous / "pc/source/0001/lap.json"
+            source.parent.mkdir(parents=True)
+            data = b'{"reference":"original"}'
+            source.write_bytes(data)
+            work = previous / "deck/results/0001"
+            work.mkdir(parents=True)
+            telemetry.write_json(work.parent / "station.json", dict(track_sha256="track"))
+            telemetry.write_json(work / "protocol.json", dict(
+                source_sha256=bench.digest(data), settings=bench.settings(1080)))
+            rows = []
+            for i in range(5):
+                row = dict(id=f"trial-{i}", line="seam", stage="reference", status="finished",
+                           rolling_lap_s=100 + i, outlap={"mode": "short"},
+                           laps=[dict(start="rolling", valid=False, reasons=["exit"])])
+                rows.append(row)
+                raw = work / "raw" / row["id"]
+                raw.mkdir(parents=True)
+                telemetry.write_json(raw / "attempt.json", row)
+            old_entry = dict(id="0001", source="source/0001/lap.json")
+            package = previous / "resume.zip"
+            with zipfile.ZipFile(package, "w") as bundle, \
+                    patch.object(evidence, "records", return_value=rows), \
+                    patch.object(folder_bench.control, "verify") as verify:
+                count = folder_bench.package_references(bundle, previous, old_entry, "deck", "0005", data)
+            self.assertEqual(count, 3)
+            self.assertEqual(verify.call_args.args[2], rows[:3])
+            with zipfile.ZipFile(package) as bundle:
+                self.assertIn("reuse/0005/raw/trial-2/attempt.json", bundle.namelist())
+                self.assertNotIn("reuse/0005/raw/trial-3/attempt.json", bundle.namelist())
+
+    def test_import_preserves_original_attempt_and_applies_only_policy_changes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            original = dict(source="lap.json", settings=bench.settings(1080))
+            telemetry.write_json(work / "original-protocol.json", original)
+            meta = dict(id="test", status="finished", stage="reference", line="seam",
+                        protocol_sha256=bench.digest((work / "original-protocol.json").read_bytes()))
+            telemetry.write_json(work / "attempt.json", meta)
+            raw_bytes = (work / "attempt.json").read_bytes()
+            updated = dict(original, contact_policy=limits.CONTACT_POLICY, reference_policy=bench.REFERENCE_POLICY)
+            telemetry.write_json(work / "reference-protocol.json", updated)
+            telemetry.write_json(work / "reference-import.json", dict(
+                job="old", machine="deck", attempt_sha256=bench.digest(raw_bytes)))
+            result = evidence.imported_reference(work, meta)
+            self.assertEqual(result["reference_policy"], bench.REFERENCE_POLICY)
+            self.assertTrue(result["reference_target"])
+            self.assertEqual((work / "attempt.json").read_bytes(), raw_bytes)
+            telemetry.write_json(work / "reference-protocol.json", dict(updated, source="other.json"))
+            with self.assertRaisesRegex(ValueError, "Invalid imported reference"):
+                evidence.imported_reference(work, meta)
+
+    def test_resume_measures_fresh_reference_if_live_conditions_differ(self):
+        cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as temp:
+            try:
+                os.chdir(temp)
+                reuse = Path("reuse/0001")
+                reuse.mkdir(parents=True)
+                Path("results").mkdir()
+                station = dict(track_sha256="track")
+                telemetry.write_json(reuse / "station.json", station)
+                telemetry.write_json(Path("results/station.json"), station)
+                prior = dict(settings=bench.settings(1080), game="0.41")
+                telemetry.write_json(reuse / "protocol.json", prior)
+                ctx = SimpleNamespace(entry=dict(id="0001", resumed_from="old", reuse_count=3),
+                                      work=Path("results/0001"), lap=Path("lap.json"))
+                summary, rows = {}, []
+                new_spec = dict(prior, game="0.42", contact_policy=limits.CONTACT_POLICY,
+                                reference_policy=bench.REFERENCE_POLICY)
+                with patch.object(campaign, "preflight", return_value=new_spec):
+                    folder_bench.reuse_references(ctx, None, "seam", summary, rows)
+                self.assertEqual(summary["reused_references"], 0)
+                self.assertIn("game", summary["resume_note"])
+                self.assertFalse((ctx.work / "protocol.json").exists())
+                self.assertEqual(rows, [])
+            finally:
+                os.chdir(cwd)
+
     def test_reference_falls_back_to_original_when_seam_is_invalid(self):
         points = [{"x": 0, "y": 0, "z": 0}]
         with patch.object(ai_lap, "script_from_lap", return_value=points), \

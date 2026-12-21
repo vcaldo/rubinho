@@ -11,6 +11,7 @@ ATTEMPT_FIELDS = (
     "entry_x", "entry_y", "entry_z", "entry_mps", "entry_damage", "approach_exits", "wall_s",
     "contact_policy", "rolling_tolerated_unresolved", "rolling_warnings",
     "reference_policy", "rolling_track_valid", "reference_limit_override",
+    "reference_origin_job", "reference_origin_machine",
 )
 EVENT_FIELDS = (
     "id", "line", "lap", "start", "kind", "at_m", "to_m", "start_s", "end_s", "samples", "wheels",
@@ -61,7 +62,9 @@ def export(directory, rows):
                            sum(e.get("tolerated", False) for e in rolling.get("events", [])),
                            ", ".join(rolling.get("warnings", [])),
                            r.get("reference_policy", "strict"), rolling.get("valid"),
-                           evidence.reference_limit_exception(r)])
+                           evidence.reference_limit_exception(r),
+                           r.get("imported_reference", {}).get("job"),
+                           r.get("imported_reference", {}).get("machine")])
             for lap in [r.get("approach", {}), *r["laps"], r.get("partial", {})]:
                 for event in lap.get("events", []):
                     events.writerow(dict(event, id=r["id"], line=r["line"], lap=lap["lap"],

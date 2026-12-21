@@ -54,6 +54,14 @@ Open `bench-results/<job-id>/summary.csv` in the input folder for each recording
 
 Add `--check` to verify SSH, the game and the track on both stations without driving. Ctrl+C requests a clean stop on both stations and collects available results. A fresh invocation creates a separate job directory.
 
+To continue a previous batch at the candidate screening stage, provide its job ID or absolute directory with `--resume`.
+
+```powershell
+python -B -m racing_line.folder_bench "C:\path\to\recorded-laps" --resume PREVIOUS_JOB_ID
+```
+
+The new job imports the first three eligible complete references in chronological order for each unchanged recording. Each imported reference stays on its original bench, with the original measurements and metadata preserved. The runner checks collector code, recording identity, target, vehicle, track and live protocol conditions before reuse. If only one or two references qualify, the station measures the missing references. If the live protocol differs, it records the reason and measures a fresh baseline. A recording that had no reference because its model was missing on the Deck is assigned to the PC. Candidate screening and alternating validation run anew. The previous job and its evidence remain available; the new reports identify imported attempts and their origin.
+
 ## Logs and recovery
 
 - Each job is recorded under `experiments/parallel-benches/<job-id>/` on the PC and `~/rubinho-bench/jobs/<job-id>/` on the Deck. The PC stores a ZIP of the actual code and inputs used by both workers. The source recording and candidate are copied unchanged.
