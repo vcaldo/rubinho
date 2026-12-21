@@ -206,7 +206,7 @@ def snapshot(archive, args, laps):
         ), indent=2))
 
 
-def check_station(machine, mod):
+def check_station(machine, mod, *, resume=False):
     course = track.load_track(mod)
     if not course.sections:
         raise ValueError(f"Missing or incompatible Gheo Interlagos calibration: {mod}")
@@ -218,10 +218,17 @@ def check_station(machine, mod):
     quality = client.lua('return tostring(settings.getValue("GraphicOverallQuality"))')
     if machine == "deck" and quality != "Low":
         raise ValueError(f"Set the Deck graphics preset to Low (currently {quality})")
-    telemetry.write_json(Path("results/station.json"), dict(
+    station = Path("results/station.json")
+    current = dict(
         game=check["game"], level=check["level"], graphics=quality,
         track_sha256=bench.digest(mod.read_bytes()),
-    ))
+    )
+    if resume and station.exists():
+        previous = bench.read(station)
+        if any(previous[key] != current[key] for key in ("game", "level", "track_sha256")):
+            raise ValueError("Station game or track changed; use a fresh batch")
+    else:
+        telemetry.write_json(station, current)
 
 
 def check_cancel():
@@ -310,15 +317,24 @@ def run_lap(ctx, course, summary, rows):
     if not generated:
         raise ValueError("Neither candidate met the geometry checks. See rejected-lines.json.")
     check_cancel()
-    reuse_references(ctx, course, key, summary, rows)
+    if not (ctx.work / "protocol.json").exists():
+        reuse_references(ctx, course, key, summary, rows)
+    elif rows and "resumed_from" in ctx.entry:
+        summary.update(resumed_from=ctx.entry["resumed_from"],
+                       reused_references=sum(evidence.eligible(row) and bool(row.get("imported_reference"))
+                                             for row in rows))
     campaign.reference(ctx, course, rows, key)
     reference = evidence.reference(rows)
     summary.update(reference_s=reference["median_s"],
                    reference_policy=reference.get("reference_policy"),
                    reference_with_limits=reference.get("reference_with_limits", 0))
+    validation_started = any(row["stage"].startswith("validation-") for row in rows)
     for name in generated:
         check_cancel()
-        campaign.start(ctx, course, "search", name, rows)
+        if not any(row["stage"] == "search" and row["line"] == name
+                   and (row["status"] == "finished" or validation_started)
+                   for row in rows):
+            campaign.start(ctx, course, "search", name, rows)
     screened = [row for row in rows if row["stage"] == "search" and evidence.eligible(row)]
     if not screened:
         raise ValueError("Neither candidate produced an eligible rolling lap")
@@ -359,6 +375,9 @@ def worker(phase, machine):
     if phase == "check":
         check_station(machine, mod)
         return 0
+    resume = phase == "resume-drive"
+    if resume:
+        check_station(machine, mod, resume=True)
 
     course = track.load_track(mod)
     failed = False
@@ -366,9 +385,19 @@ def worker(phase, machine):
         if parallel_bench.CANCEL.exists():
             return 130
         work = results / entry["id"]
-        work.mkdir()
+        work.mkdir(exist_ok=resume)
+        previous = work / "summary.json"
+        prior = bench.read(previous) if resume and previous.exists() else {}
+        if prior.get("status") in ("finished", "no_gain"):
+            print(f"{machine}: {entry['name']} already complete", flush=True)
+            continue
+        if prior:
+            history = work / "resume-history.json"
+            previous_runs = bench.read(history) if history.exists() else []
+            telemetry.write_json(history, previous_runs + [dict(resumed_at=bench.timestamp(), summary=prior)])
         print(f"{machine}: {entry['name']}", flush=True)
-        summary = dict(source=entry["name"], machine=machine, status="finished",
+        prior.pop("reason", None)
+        summary = dict(prior, source=entry["name"], machine=machine, status="finished",
                        results=f"{machine}/{work.as_posix()}")
         ctx = SimpleNamespace(work=work, lap=Path(entry["source"]), mod=mod,
                               port=ai_lap.DEFAULT_PORT, short_start=job["short_start"],
@@ -376,6 +405,9 @@ def worker(phase, machine):
                               entry=entry, machine=machine)
         rows = []
         try:
+            if resume and (work / "protocol.json").exists():
+                rows[:] = evidence.index(work, course)
+                control.verify(work, ctx.lap, rows)
             install_config(ctx, entry)
             run_lap(ctx, course, summary, rows)
         except KeyboardInterrupt:

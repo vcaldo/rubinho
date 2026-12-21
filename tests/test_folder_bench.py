@@ -14,6 +14,44 @@ from racing_line import bench, campaign, evidence, folder_bench, limits
 
 
 class FolderBenchTests(unittest.TestCase):
+    def test_worker_resumes_partial_recording_and_skips_completed_one(self):
+        cwd = Path.cwd()
+        with tempfile.TemporaryDirectory() as temp:
+            try:
+                os.chdir(temp)
+                entries = [dict(id="0001", name="done.json", source="done.json"),
+                           dict(id="0002", name="partial.json", source="partial.json")]
+                telemetry.write_json(Path("job.json"), dict(
+                    entries={"deck": entries}, mods={"deck": "track.zip"},
+                    short_start=1080, legacy_config=None))
+                done, partial = Path("results/0001"), Path("results/0002")
+                done.mkdir(parents=True)
+                partial.mkdir(parents=True)
+                telemetry.write_json(done / "summary.json", dict(status="finished", best_line="best-line.json"))
+                telemetry.write_json(partial / "summary.json", dict(status="failed", reason="reset"))
+                telemetry.write_json(partial / "protocol.json", {})
+                existing = [dict(id="measured", stage="reference")]
+
+                def continue_lap(ctx, course, summary, rows):
+                    self.assertEqual(ctx.work, partial)
+                    self.assertEqual(rows, existing)
+                    self.assertNotIn("reason", summary)
+
+                with patch.object(folder_bench, "check_station"), \
+                        patch.object(folder_bench.track, "load_track"), \
+                        patch.object(folder_bench.evidence, "index", return_value=existing), \
+                        patch.object(folder_bench.control, "verify"), \
+                        patch.object(folder_bench, "install_config"), \
+                        patch.object(folder_bench.export, "export"), \
+                        patch.object(folder_bench, "run_lap", side_effect=continue_lap) as run:
+                    self.assertEqual(folder_bench.worker("resume-drive", "deck"), 0)
+                    run.assert_called_once()
+                self.assertEqual(bench.read(done / "summary.json")["best_line"], "best-line.json")
+                self.assertEqual(bench.read(partial / "resume-history.json")[0]["summary"]["reason"], "reset")
+                self.assertEqual(bench.read(partial / "summary.json")["status"], "finished")
+            finally:
+                os.chdir(cwd)
+
     def test_resume_keeps_station_for_recording_without_prior_reference(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)

@@ -62,6 +62,8 @@ python -B -m racing_line.folder_bench "C:\path\to\recorded-laps" --resume PREVIO
 
 The new job imports the first three eligible complete references in chronological order for each unchanged recording. Previous recordings stay on their original bench, with the original measurements and metadata preserved. The runner checks collector code, recording identity, target, vehicle, track and live protocol conditions before reuse. If fewer than three references qualify, the station measures the missing references. If the live protocol differs, it records the reason and measures a fresh baseline. Candidate screening and alternating validation run anew. The previous job and its evidence remain available; the new reports identify imported attempts and their origin.
 
+If a worker stops during screening or validation, the same job snapshot can resume its unfinished results with `python -B -u -m racing_line.folder_bench --worker resume-drive deck` from the Deck job directory (use `pc` from the PC job directory). Stop the original worker before restarting it, restore the original game conditions and clear an explicit cancellation marker only when resuming intentionally. The continuation skips completed recordings and completed screens, keeps failed starts in validation order, and saves the previous summary in `resume-history.json`. Collect the Deck results again if the original coordinator has already exited.
+
 ## Logs and recovery
 
 - Each job is recorded under `experiments/parallel-benches/<job-id>/` on the PC and `~/rubinho-bench/jobs/<job-id>/` on the Deck. The PC stores a ZIP of the actual code and inputs used by both workers. The source recording and candidate are copied unchanged.
