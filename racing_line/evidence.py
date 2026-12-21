@@ -110,6 +110,7 @@ def records(directory):
         row = bench.read(path)
         if (row["protocol_sha256"] != protocol_hash or path.stem != row["id"]
                 or row.get("contact_policy") != spec.get("contact_policy")
+                or row.get("reference_policy") != spec.get("reference_policy")
                 or row.get("outlap", {}).get("requested_m") != distance
                 or row.get("outlap", {}).get("mode", "full") != spec.get("start_mode", "full")):
             raise ValueError(f"Inconsistent journal at {path.name}")
@@ -126,13 +127,31 @@ def standing(row):
     return next((lap for lap in row["laps"] if lap.get("start") == "standing"), {})
 
 
-def eligible(row):
-    """One result per reset. A standing exit never erases a clean rolling lap."""
+def completed_rolling(row):
+    """Require one complete timed rolling result per independent start."""
     expected = 1 if row.get("outlap", {}).get("mode") == "short" else 2
     return (row["status"] == "finished" and len(row["laps"]) == expected
-            and row["laps"][-1].get("start") == "rolling" and row["laps"][-1]["valid"]
+            and row["laps"][-1].get("start") == "rolling"
             and row["rolling_lap_s"] is not None and math.isfinite(row["rolling_lap_s"])
             and row["rolling_lap_s"] > 0)
+
+
+def reference_limit_exception(row):
+    """Retain a complete original-line time despite track-limit events."""
+    if (row.get("reference_policy") != bench.REFERENCE_POLICY
+            or row.get("reference_target") is not True
+            or not bench.reference_stage(row["stage"])
+            or row["line"] not in ("base", "seam") or not completed_rolling(row)):
+        return False
+    lap = rolling(row)
+    reasons = set(lap.get("reasons", ()))
+    return not lap["valid"] and bool(reasons) and reasons <= {"exit", "unresolved"}
+
+
+def eligible(row):
+    if not completed_rolling(row):
+        return False
+    return rolling(row)["valid"] or reference_limit_exception(row)
 
 
 def describe(row):
@@ -140,7 +159,9 @@ def describe(row):
     if row["status"] != "finished":
         return f"{text} {row['status']} {row.get('error', '')}"
     lap = rolling(row)
-    if eligible(row):
+    if reference_limit_exception(row):
+        outcome = "reference accepted with track-limit events: " + ", ".join(lap["reasons"])
+    elif eligible(row):
         outcome = "eligible with warnings: " + ", ".join(lap["warnings"]) if lap.get("warnings") else "clean"
     else:
         outcome = ", ".join(lap["reasons"])
@@ -174,12 +195,16 @@ def reference(rows):
     line = series[0]["line"] if series else "seam"
     values = times(series, line)
     if len(values) < MIN_RUNS:
-        raise ValueError("Measure three clean independent base runs first")
+        raise ValueError("Measure three eligible independent base runs first")
     if line not in ("base", "seam") or any(r["line"] != line for r in series) or rows[:len(series)] != series:
         raise ValueError("A single reference geometry must precede all candidates")
     median = statistics.median(values)
-    return dict(line=line, ids=[r["id"] for r in series], clean_s=values, median_s=median,
-                threshold_s=TARGET * median)
+    result = dict(line=line, ids=[r["id"] for r in series], clean_s=values, median_s=median,
+                  threshold_s=TARGET * median)
+    if any(r.get("reference_policy") == bench.REFERENCE_POLICY for r in series):
+        result.update(reference_policy=bench.REFERENCE_POLICY,
+                      reference_with_limits=sum(reference_limit_exception(r) for r in series))
+    return result
 
 
 def control(rows):
@@ -217,6 +242,9 @@ def validation(rows, line, stage):
     a, b = times(series, base), times(series, line)
     result = dict(line=line, base=base, stage=stage, ids=[r["id"] for r in series], base_clean_s=a,
                   candidate_clean_s=b, confirmed=False)
+    if any(r.get("reference_policy") == bench.REFERENCE_POLICY for r in rows):
+        result.update(reference_policy=bench.REFERENCE_POLICY,
+                      base_with_track_limits=sum(reference_limit_exception(r) for r in series))
     if min(len(a), len(b)) >= MIN_RUNS and len(series) % 2 == 0:
         result.update(confirmed=True, **compare(a, b))
     return result

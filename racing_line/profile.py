@@ -30,7 +30,7 @@ def representative(rows, line):
     """Choose one measured lap nearest the median. Never splice a driver reference."""
     valid = [r for r in rows if r["line"] == line and evidence.eligible(r)]
     if not valid:
-        raise ValueError(f"No clean measurements for {line}")
+        raise ValueError(f"No eligible measurements for {line}")
     median = statistics.median(r["rolling_lap_s"] for r in valid)
     return min(valid, key=lambda r: (abs(r["rolling_lap_s"] - median), r["id"]))
 

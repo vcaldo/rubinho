@@ -152,13 +152,16 @@ def report(folder, mod):
             result = evidence.summarize(path.parent, course)
             pair, line = result["stage"].split("-", 1)
             rolling = evidence.rolling(result)
-            accepted = result["status"] == "finished" and rolling.get("valid", False)
+            accepted = evidence.eligible(result)
             rows.append(dict(machine=machine, pair=int(pair), line=line, status=result["status"],
                              rolling_s=result["rolling_lap_s"], top_speed_kmh=result["top_speed_kmh"],
                              damage=result["damage"], wall_s=result.get("wall_s"), eligible=accepted,
                              reasons=", ".join(rolling.get("reasons", [])), error=result.get("error", ""),
                              contact_policy=(result.get("contact_policy") or {}).get("version", "strict"),
                              warnings=", ".join(rolling.get("warnings", [])),
+                             reference_policy=result.get("reference_policy", "strict"),
+                             rolling_track_valid=rolling.get("valid"),
+                             reference_limit_override=evidence.reference_limit_exception(result),
                              attempt=result["id"]))
             if accepted:
                 pairs.setdefault((machine, int(pair)), {})[line] = result["rolling_lap_s"]

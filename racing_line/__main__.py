@@ -28,7 +28,7 @@ def parser():
     vehicle_config.vehicle_options(p)
     outlap.option(p)
     modes = p.add_subparsers(dest="action", required=True)
-    baseline = modes.add_parser("reference", help="measure three clean rolling laps with --smooth-seam")
+    baseline = modes.add_parser("reference", help="measure three eligible reference laps with --smooth-seam")
     baseline.add_argument("--original", action="store_true", help="use the raw line for a separate seam comparison")
     modes.add_parser("seam-control", help="repeat the original lap with only --smooth-seam enabled")
     verify = modes.add_parser("verify", help="check script and target hashes against the original and generated lines")
@@ -238,7 +238,7 @@ def execute(args):
                 return
             n = len(status["ids"])
             if n >= MAX_ATTEMPTS:
-                raise ValueError("Insufficient clean validation laps. Review the attempts")
+                raise ValueError("Insufficient eligible validation laps. Review the attempts")
             measure(args, course, stage, args.name if n % 2 else selected["line"], rows)
 
 

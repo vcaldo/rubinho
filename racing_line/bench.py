@@ -18,6 +18,7 @@ SETTLE_SPEED = 0.1  # m/s before the next placement
 SETTLE_TIMEOUT = 120  # real seconds for the game's stop mode on a slope
 CALIBRATION = Path(track.__file__).with_name("interlagos.json")
 SETTINGS = dict(laps=2, aggression=0.9, racing=True)
+REFERENCE_POLICY = "rubinho.reference/2"
 
 CONDITIONS = """
 local cfg = core_vehicle_manager.getPlayerVehicleData().config
@@ -58,6 +59,11 @@ def settings(short_start):
     return dict(SETTINGS, laps=1, short_start_m=short_start)
 
 
+def reference_stage(stage):
+    return (stage == "reference" or stage.startswith("validation-")
+            or stage.endswith("-reference"))
+
+
 def check_conditions(conditions):
     if not conditions.get("parts"):
         raise ValueError("Load a car on Gheo Interlagos in single player")
@@ -79,6 +85,7 @@ def protocol(client, check, source, short_start=None):
                 start_mode="short" if short_start is not None else "full",
                 source_sha256=digest(source.read_bytes()), measurement=telemetry.SCHEMA,
                 contact_policy=limits.CONTACT_POLICY,
+                reference_policy=REFERENCE_POLICY,
                 placement_sha256=digest(Path(outlap.__file__).read_bytes()),
                 lap_lab_sha256=digest(ai_lap.LAPLAB.read_bytes()),
                 calibration_sha256=digest(CALIBRATION.read_bytes()))
@@ -204,6 +211,8 @@ def run(directory, source, candidate, stage, port=ai_lap.DEFAULT_PORT, *,
                   script_sha256=digest(ai_lap.lua_points(points).encode()),
                   protocol_sha256=digest((directory / "protocol.json").read_bytes()),
                   contact_policy=spec["contact_policy"],
+                  reference_policy=spec["reference_policy"],
+                  reference_target=candidate is None and reference_stage(stage),
                   vehicle_id=check["vehicle_id"], vehicle_setup=check["vehicle_setup"],
                   started=timestamp(), status="pending", outlap=placement)
     meta = attempt / "attempt.json"

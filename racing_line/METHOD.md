@@ -91,6 +91,8 @@ This is a sampled, map-based classification. Wheel hubs approximate tyre footpri
 
 ## Selecting a result
 
+The historical studies below used strict wheel eligibility for both lines. New protocols use the [versioned contact and reference policies](../BENCHES.md#optimize-a-folder-of-recorded-laps). Complete original-line reference times with exit or unresolved-contact events can enter the baseline and alternating reference medians. Improved candidates must pass the wheel audit. The original measurements and track events remain available for both lines.
+
 The journal opens before installation and retains the line fingerprint, stage, run ID and protocol fingerprint. Successful runs retain both lap times and audits. When the game still has the trace after a failure, `bench.recover` saves each completed cut plus the partial trace. A reset, aborted launch, lost telemetry or change in conditions cannot enter the comparison as a valid rolling result.
 
 The initial reference and the validation series have separate roles. Freeze the median of at least three new eligible independent rolling laps on the seam-smoothed recording before testing candidates. Screen measured rolling laps against that median. During validation, start with the seam-only reference and alternate, keeping every attempt in order. A failed or outside lap consumes its turn. Continue in pairs until each line has at least three eligible rolling laps. The standing lap is retained even if it has an exit. Only the rolling lap determines eligibility for the time comparison.

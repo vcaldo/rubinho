@@ -29,6 +29,7 @@ SUMMARY_FIELDS = (
     "source", "machine", "status", "reason", "human_s", "reference_line", "reference_note", "reference_s", "candidate",
     "screened_s", "validation_reference_s", "validation_candidate_s", "gain_pct",
     "target_met", "candidate_file", "best_line", "guide", "results",
+    "reference_policy", "reference_with_limits", "validation_reference_with_limits",
 )
 
 
@@ -190,7 +191,10 @@ def run_lap(ctx, course, summary, rows):
         raise ValueError("Neither candidate met the geometry checks. See rejected-lines.json.")
     check_cancel()
     campaign.reference(ctx, course, rows, key)
-    summary["reference_s"] = evidence.reference(rows)["median_s"]
+    reference = evidence.reference(rows)
+    summary.update(reference_s=reference["median_s"],
+                   reference_policy=reference.get("reference_policy"),
+                   reference_with_limits=reference.get("reference_with_limits", 0))
     for name in generated:
         check_cancel()
         campaign.start(ctx, course, "search", name, rows)
@@ -214,6 +218,7 @@ def run_lap(ctx, course, summary, rows):
     summary.update(candidate=name, screened_s=row["rolling_lap_s"],
                    candidate_file=f"lines/{name}.json")
     summary.update(validation_reference_s=result["base_s"], validation_candidate_s=result["candidate_s"],
+                   validation_reference_with_limits=result.get("base_with_track_limits", 0),
                    gain_pct=result["gain_pct"], target_met=result["met"])
     if result["gain_pct"] > 0:
         campaign.freeze(ctx.work / "best-line.json", bench.read(cli.line_path(ctx, name)))

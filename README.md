@@ -228,7 +228,7 @@ The import was checked with the public samples from [BeamLap replay 3345](https:
 
 ### Racing-line experiments
 
-For fixed reference and candidate comparisons, [run independent pairs on the PC and Steam Deck](BENCHES.md). To optimize a folder of human rolling laps, use the [two-bench folder runner](BENCHES.md#optimize-a-folder-of-recorded-laps). New experiments use the documented marginal-contact tolerance for wheel-audit eligibility; historical experiments retain their strict criteria.
+For fixed reference and candidate comparisons, [run independent pairs on the PC and Steam Deck](BENCHES.md). To optimize a folder of human rolling laps, use the [two-bench folder runner](BENCHES.md#optimize-a-folder-of-recorded-laps). New experiments can time the original reference even with track-limit events, while improved candidates must pass the documented wheel audit. Historical experiments retain their eligibility criteria.
 
 The [December 20 checkpoint](racing_line/CHECKPOINT.md) records the confirmed result, the paused search and how to resume it.
 

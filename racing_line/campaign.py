@@ -30,6 +30,7 @@ COLUMNS = (
     "search_attempts", "screened_line", "screened_s", "screened_gain_pct",
     "rolling_laps_with_exits", "rolling_laps_uncertain", "all_exits", "all_failures",
     "best_exit_s", "best_exit_gain_pct", "best_exit_stage",
+    "reference_policy", "reference_with_limits", "validation_reference_with_limits",
 )
 
 
@@ -243,6 +244,8 @@ def report_row(entry):
                    reason=state.get("reason"),
                    reference_attempts=len(reference_rows), reference_median_s=baseline.get("median_s"),
                    reference_eligible=len(refs),
+                   reference_policy=baseline.get("reference_policy"),
+                   reference_with_limits=baseline.get("reference_with_limits"),
                    rolling_laps_with_exits=sum(bool(export.count(evidence.rolling(r), "exit")) for r in rows),
                    rolling_laps_uncertain=sum(bool(set(evidence.rolling(r).get("reasons", ())) - {"exit"})
                                               for r in rows),
@@ -267,6 +270,7 @@ def report_row(entry):
         validation = [r for r in rows if r["stage"] == result["stage"]]
         summary.update(candidate=result["line"], series=result["stage"],
                        base_eligible=len(result["base_clean_s"]), candidate_eligible=len(result["candidate_clean_s"]),
+                       validation_reference_with_limits=result.get("base_with_track_limits"),
                        validation_exits=sum(export.count(evidence.rolling(r), "exit") for r in validation),
                        validation_uncertain=sum(bool(set(evidence.rolling(r).get("reasons", ())) - {"exit"})
                                                 for r in validation),
@@ -361,6 +365,7 @@ def plan_for(manifest_path, short_start=None, selection=None):
              vehicle_selector_sha256=bench.digest(Path(vehicle_config.__file__).read_bytes()),
              settings=bench.settings(short_start),
              contact_policy=limits.CONTACT_POLICY,
+             reference_policy=bench.REFERENCE_POLICY,
              placement_sha256=bench.digest(Path(outlap.__file__).read_bytes()),
              lap_lab_sha256=bench.digest(ai_lap.LAPLAB.read_bytes()),
              optimizer_sources={name: bench.digest((module_dir / name).read_bytes()) for name in files},

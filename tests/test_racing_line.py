@@ -3,12 +3,12 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import ai_lap
 import telemetry
 from dashboard import track
-from racing_line import archive, bench, control, evidence, generate, geometry, limits, pace, profile, solver
+from racing_line import archive, bench, campaign, control, evidence, generate, geometry, limits, pace, profile, solver
 
 HUMAN = ai_lap.HERE / "human_runs" / "human_20261219_230824_832250_lap_002.json"
 
@@ -115,6 +115,62 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(result["gain_pct"], 5)
         self.assertFalse(result["met"])
         self.assertEqual(len(result["ids"]), 8)
+
+    def test_reference_limits_allowed_but_candidate_limits_remain_ineligible(self):
+        def updated(row, *, reference, reasons):
+            row.update(reference_policy=bench.REFERENCE_POLICY, reference_target=reference)
+            row["laps"][-1].update(valid=not reasons, reasons=reasons)
+            return row
+
+        base = [updated(attempt(i, "seam", t, valid=False), reference=True, reasons=["exit", "unresolved"])
+                for i, t in enumerate([99, 101, 100])]
+        self.assertTrue(all(evidence.eligible(row) for row in base))
+        self.assertEqual(evidence.reference(base)["median_s"], 100)
+        self.assertEqual(evidence.reference(base)["reference_with_limits"], 3)
+        old = dict(base[0], reference_policy=None)
+        self.assertFalse(evidence.eligible(old))
+        incomplete = updated(attempt(20, "seam", 100), reference=True, reasons=["exit", "sample gap"])
+        self.assertFalse(evidence.eligible(incomplete))
+        failed = dict(base[0], status="failed")
+        self.assertFalse(evidence.eligible(failed))
+        unexpected = updated(attempt(21, "seam", 90, "search"), reference=True, reasons=["exit"])
+        self.assertFalse(evidence.eligible(unexpected))
+        seam_control = updated(attempt(22, "seam", 90, "seam-control"), reference=True, reasons=["exit"])
+        self.assertFalse(evidence.eligible(seam_control))
+
+        stage = "validation-new"
+        validation = [
+            updated(attempt(i + 3, "seam" if i % 2 == 0 else "pace", t, stage),
+                    reference=i % 2 == 0,
+                    reasons=["exit"] if i % 2 == 0 or i == 1 else [])
+            for i, t in enumerate([100, 80, 101, 95, 99, 96, 100, 97])
+        ]
+        self.assertFalse(evidence.eligible(validation[1]))
+        self.assertFalse(evidence.validation(base + validation[:6], "pace", stage)["confirmed"])
+        result = evidence.validation(base + validation, "pace", stage)
+        self.assertTrue(result["confirmed"])
+        self.assertEqual(result["base_with_track_limits"], 4)
+        self.assertEqual(result["base_s"], 100)
+        self.assertEqual(result["candidate_clean_s"], [95, 96, 97])
+        self.assertEqual(result["candidate_s"], 96)
+
+    def test_reference_stage_advances_after_three_complete_times_with_limits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ctx = Mock(work=Path(temp))
+            rows = []
+
+            def start(ctx, course, stage, key, rows):
+                row = attempt(len(rows), key, 100 + len(rows), stage, valid=False)
+                row.update(reference_policy=bench.REFERENCE_POLICY, reference_target=True)
+                row["laps"][-1]["reasons"] = ["exit"]
+                rows.append(row)
+
+            with patch.object(campaign, "start", side_effect=start) as run:
+                campaign.reference(ctx, None, rows)
+                self.assertEqual(run.call_count, 3)
+            result = bench.read(ctx.work / "reference.json")
+            self.assertEqual(result["median_s"], 101)
+            self.assertEqual(result["reference_with_limits"], 3)
 
     def test_archived_evidence_without_the_original_work_directory(self):
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as replay:

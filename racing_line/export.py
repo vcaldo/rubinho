@@ -10,6 +10,7 @@ ATTEMPT_FIELDS = (
     "start_mode", "requested_m", "outlap_m", "start_x", "start_y", "start_z",
     "entry_x", "entry_y", "entry_z", "entry_mps", "entry_damage", "approach_exits", "wall_s",
     "contact_policy", "rolling_tolerated_unresolved", "rolling_warnings",
+    "reference_policy", "rolling_track_valid", "reference_limit_override",
 )
 EVENT_FIELDS = (
     "id", "line", "lap", "start", "kind", "at_m", "to_m", "start_s", "end_s", "samples", "wheels",
@@ -58,7 +59,9 @@ def export(directory, rows):
                            count(r["approach"], "exit") if "approach" in r else None, r.get("wall_s"),
                            (r.get("contact_policy") or {}).get("version", "strict"),
                            sum(e.get("tolerated", False) for e in rolling.get("events", [])),
-                           ", ".join(rolling.get("warnings", []))])
+                           ", ".join(rolling.get("warnings", [])),
+                           r.get("reference_policy", "strict"), rolling.get("valid"),
+                           evidence.reference_limit_exception(r)])
             for lap in [r.get("approach", {}), *r["laps"], r.get("partial", {})]:
                 for event in lap.get("events", []):
                     events.writerow(dict(event, id=r["id"], line=r["line"], lap=lap["lap"],

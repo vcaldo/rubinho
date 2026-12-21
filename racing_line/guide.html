@@ -186,7 +186,8 @@ const vehicle = data.vehicle === "vehicles/sunburst2/rally_am_asphalt.pc" ?
   "Sunburst Rally Asphalt (M)" : data.vehicle;
 put("vehicle", vehicle + "   ·   " + comparison.line);
 put("provenance", "Measured lap " + time(data.time) + "  ·  " + data.id + "  ·  " +
-    (comparison.base === "seam" ? "Seam-only control " : "Original-line control ") + data.base_id);
+    (comparison.base === "seam" ? "Seam-only control " : "Original-line control ") + data.base_id +
+    (comparison.base_with_track_limits ? "  ·  " + comparison.base_with_track_limits + " reference laps with track limits" : ""));
 $("seek").max = N - 1;
 const point = p => [p[0] / scale, p[1] / scale];
 const paths = ["source", "target", "driven", "baseline"].map(k => data[k].map(point));
