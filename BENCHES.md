@@ -44,7 +44,7 @@ Point the folder runner at the directory containing the Rubinho human rolling-la
 python -B -m racing_line.folder_bench "C:\path\to\recorded-laps"
 ```
 
-Each attempt uses a single timed rolling lap after an approach of about 1,080 m. The runner measures the seam reference, screens the `smooth` and `pace` candidates and alternates the reference and the fastest eligible candidate for validation. If that candidate fails to validate or shows no gain, it tries the next eligible one. Validated gain compares median rolling times from the same station. The 10% target is recorded separately.
+Each attempt uses a single timed rolling lap after an approach of about 1,080 m. The runner measures the seam reference, screens the `smooth` and `pace` candidates and alternates the reference and the fastest eligible candidate for validation. When the seam correction fails its geometry or placement checks, the reference uses the original recorded line, and the summary identifies the reference and reason. If the fastest candidate fails to validate or shows no gain, the runner tries the next eligible one. Validated gain compares median rolling times from the same station. The 10% target is recorded separately.
 
 Open `bench-results/<job-id>/summary.csv` in the input folder for each recording's result. The combined `attempts.csv` and `events.csv` identify the input file and station for every row. Each per-recording directory retains raw telemetry, candidates, validation data, `drive.html` and `corners.csv` when validation completes. The runner writes `best-line.json` when validation measures a gain. A failure is reported with its reason and the station proceeds to its next recording.
 

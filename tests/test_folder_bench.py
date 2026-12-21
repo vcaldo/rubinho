@@ -5,12 +5,35 @@ import unittest
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
+import ai_lap
 import telemetry
-from racing_line import bench, folder_bench
+from racing_line import bench, campaign, folder_bench
 
 
 class FolderBenchTests(unittest.TestCase):
+    def test_reference_falls_back_to_original_when_seam_is_invalid(self):
+        points = [{"x": 0, "y": 0, "z": 0}]
+        with patch.object(ai_lap, "script_from_lap", return_value=points), \
+                patch.object(ai_lap, "smooth_seam", side_effect=ai_lap.McpError("unsafe seam")), \
+                patch.object(folder_bench.outlap, "plan") as plan:
+            self.assertEqual(folder_bench.reference_line({}, 1080), ("base", "unsafe seam"))
+            plan.assert_called_once_with(points, 1080)
+
+    def test_validation_uses_the_selected_original_reference(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ctx = SimpleNamespace(work=Path(temp))
+            states = [
+                dict(base="base", ids=[], confirmed=False),
+                dict(base="base", ids=["one"], confirmed=False),
+                dict(base="base", ids=["one", "two"], confirmed=True),
+            ]
+            with patch.object(campaign.evidence, "validation", side_effect=states), \
+                    patch.object(campaign, "start") as start:
+                campaign.validate(ctx, None, [], "pace", "folder")
+            self.assertEqual([call.args[3] for call in start.call_args_list], ["base", "pace"])
+
     def test_share_and_loose_recordings_are_assigned_once(self):
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp)

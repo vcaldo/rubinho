@@ -26,7 +26,7 @@ RECIPES = {
     "pace": (solver.Recipe(reserve=1.15), pace.Pace(bending=4)),
 }
 SUMMARY_FIELDS = (
-    "source", "machine", "status", "reason", "human_s", "reference_s", "candidate",
+    "source", "machine", "status", "reason", "human_s", "reference_line", "reference_note", "reference_s", "candidate",
     "screened_s", "validation_reference_s", "validation_candidate_s", "gain_pct",
     "target_met", "candidate_file", "best_line", "guide", "results",
 )
@@ -155,9 +155,23 @@ def check_cancel():
         raise KeyboardInterrupt
 
 
+def reference_line(original, distance):
+    points = ai_lap.script_from_lap(original)
+    try:
+        outlap.plan(ai_lap.smooth_seam(points), distance)
+    except (ValueError, ai_lap.McpError) as error:
+        outlap.plan(points, distance)
+        return "base", str(error)
+    return "seam", ""
+
+
 def run_lap(ctx, course, summary, rows):
     original = ai_lap.load_lap(ctx.lap)[1]
     summary["human_s"] = original["info"]["time_s"]
+    key, note = reference_line(original, ctx.short_start)
+    summary.update(reference_line=key, reference_note=note)
+    if note:
+        print(f"Using the original recorded reference: {note}", flush=True)
     generated = []
     rejected = {}
     for name, (recipe, model) in RECIPES.items():
@@ -175,7 +189,7 @@ def run_lap(ctx, course, summary, rows):
     if not generated:
         raise ValueError("Neither candidate met the geometry checks. See rejected-lines.json.")
     check_cancel()
-    campaign.reference(ctx, course, rows)
+    campaign.reference(ctx, course, rows, key)
     summary["reference_s"] = evidence.reference(rows)["median_s"]
     for name in generated:
         check_cancel()
@@ -207,7 +221,7 @@ def run_lap(ctx, course, summary, rows):
     else:
         summary["status"] = "no_gain"
     check_cancel()
-    guide.build(ctx.work, ctx.lap, course, name, result["stage"])
+    guide.build(ctx.work, ctx.lap, course, name, result["stage"], include_details=True)
     summary["guide"] = "drive.html"
 
 

@@ -94,15 +94,15 @@ def start(ctx, course, stage, key, rows):
         print(f"Recorded failed start {rows[-1]['id']}", flush=True)
 
 
-def reference(ctx, course, rows):
-    if any(r["line"] != "seam" for r in rows if r["stage"] == "reference"):
-        raise ValueError("This campaign needs a separate seam-only reference")
-    while len(evidence.times([r for r in rows if r["stage"] == "reference"], "seam")) < evidence.MIN_RUNS:
+def reference(ctx, course, rows, key="seam"):
+    if any(r["line"] != key for r in rows if r["stage"] == "reference"):
+        raise ValueError("This campaign needs a separate reference for its selected geometry")
+    while len(evidence.times([r for r in rows if r["stage"] == "reference"], key)) < evidence.MIN_RUNS:
         if len(rows) >= MAX_REFERENCE or any(r["stage"] != "reference" for r in rows):
             raise ValueError("Insufficient eligible rolling laps within the reference start budget")
-        start(ctx, course, "reference", "seam", rows)
+        start(ctx, course, "reference", key, rows)
     result = cli.freeze(ctx.work, rows)
-    print(f"{ctx.work.name} seam reference {result['median_s']:.3f} s, "
+    print(f"{ctx.work.name} {key} reference {result['median_s']:.3f} s, "
           f"screening threshold {result['threshold_s']:.6f} s", flush=True)
 
 
@@ -146,7 +146,7 @@ def validate(ctx, course, rows, candidate, series):
     stage = "validation-" + series
     result = evidence.validation(rows, candidate, stage)
     while not result["confirmed"] and len(result["ids"]) < MAX_VALIDATION:
-        start(ctx, course, stage, candidate if len(result["ids"]) % 2 else "seam", rows)
+        start(ctx, course, stage, candidate if len(result["ids"]) % 2 else result["base"], rows)
         result = evidence.validation(rows, candidate, stage)
     series_path = ctx.work / "validation" / (series + ".json")
     series_path.parent.mkdir(exist_ok=True)

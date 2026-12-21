@@ -97,7 +97,7 @@ def details(track, measured, series):
     return result
 
 
-def build(folder, source, course, key, series):
+def build(folder, source, course, key, series, *, include_details=False):
     rows = evidence.records(folder)
     result = evidence.validation(rows, key, series)
     if not result["confirmed"]:
@@ -111,7 +111,7 @@ def build(folder, source, course, key, series):
     if bench.digest(source.read_bytes()) != candidate["source_sha256"]:
         raise ValueError("Wrong human source for the driver's reference")
     data = payload(course, ai_lap.load_lap(source)[1], candidate, measured, base, result)
-    if result["base"] == "seam":
+    if result["base"] == "seam" or include_details:
         data["timeline"] = timeline(course, measured["path"])
         chosen_laps = {chosen["id"]: measured, reference["id"]: base}
         actual = (("base" if r["line"] == result["base"] else "candidate",
