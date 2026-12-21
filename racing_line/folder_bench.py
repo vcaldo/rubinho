@@ -140,6 +140,7 @@ def check_station(machine, mod):
     if check["level"].lower() != bench.LEVEL:
         raise ValueError("Load Gheo Interlagos in single player")
     bench.settle(client)
+    bench.check_conditions(client.lua_json(bench.CONDITIONS))
     quality = client.lua('return tostring(settings.getValue("GraphicOverallQuality"))')
     if machine == "deck" and quality != "Low":
         raise ValueError(f"Set the Deck graphics preset to Low (currently {quality})")

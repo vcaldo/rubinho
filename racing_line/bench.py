@@ -32,7 +32,8 @@ return jsonEncode({
   parts = parts, tuning = cfg.vars, environment = env,
   precipitation = core_environment.getPrecipitation() or false,
   autoClutch = settings.getValue('autoClutch', true),
-  simulationSpeed = simTimeAuthority.getReal()
+  -- The Lua smoother's last value can be stale after an ordinary pause/unpause.
+  simulationSpeed = be:getSimulationTimeScale()
 })
 """
 MOVEMENT = "return jsonEncode({paused=simTimeAuthority.getPause(), speed=getPlayerVehicle(0):getVelocity():length()})"
@@ -56,15 +57,23 @@ def settings(short_start):
     return dict(SETTINGS, laps=1, short_start_m=short_start)
 
 
+def check_conditions(conditions):
+    if not conditions.get("parts"):
+        raise ValueError("Load a car on Gheo Interlagos in single player")
+    if conditions["environment"].get("play"):
+        raise ValueError("Use static time of day")
+    if conditions["simulationSpeed"] != 1:
+        raise ValueError(f"Use normal simulation speed (currently {conditions['simulationSpeed']:.3g}x)")
+
+
 def protocol(client, check, source, short_start=None):
     fixed = {k: check[k] for k in ("game", "vehicle", "configuration", "level")}
     if "vehicle_setup" in check:
         fixed.update(vehicle_setup=check["vehicle_setup"], configuration=check["vehicle_setup"]["path"])
     conditions = client.lua_json(CONDITIONS)
-    if fixed["level"].lower() != LEVEL or not conditions.get("parts"):
+    if fixed["level"].lower() != LEVEL:
         raise ValueError("Load a car on Gheo Interlagos in single player")
-    if conditions["environment"].get("play") or conditions["simulationSpeed"] != 1:
-        raise ValueError("Use static time of day and normal simulation speed")
+    check_conditions(conditions)
     return dict(**fixed, **conditions, settings=settings(short_start), source=source.name,
                 start_mode="short" if short_start is not None else "full",
                 source_sha256=digest(source.read_bytes()), measurement=telemetry.SCHEMA,
@@ -146,6 +155,7 @@ def recover(client, check, attempt, label, reference, gate, record):
 
 def prepare(client, original, *, use_current=False, legacy_config=None, historical=False):
     settle(client)
+    check_conditions(client.lua_json(CONDITIONS))
     return vehicle_config.prepare_vehicle(client, original, use_current=use_current,
                                           legacy_config=legacy_config, historical=historical)
 

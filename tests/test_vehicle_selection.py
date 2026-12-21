@@ -118,6 +118,31 @@ class SelectionTests(unittest.TestCase):
             vehicles.prepare_vehicle(game, recording)
         self.assertEqual(game.swaps, 0)
 
+    def test_inactive_saved_override_does_not_prevent_verified_replacement(self):
+        game = Game(snapshot("sunburst2"))
+        game.target["tuning"]["$removed_differential"] = 0.025
+        recording = dict(LAP, vehicle_config_sha256=HASH, vehicle_config_effective_tuning=SETUP["tuning"])
+        result = vehicles.prepare_vehicle(game, recording)
+        self.assertEqual(game.swaps, 1)
+        self.assertTrue(result["vehicle_setup"]["recording_tuning_verified"])
+
+        changed = dict(SETUP, tuning=dict(SETUP["tuning"], **{"$removed_differential": 0.025}),
+                       defaults=dict(SETUP["defaults"], **{"$removed_differential": 0.025}))
+        game = Game(snapshot(setup=changed))
+        game.target["tuning"]["$removed_differential"] = 0.025
+        with self.assertRaisesRegex(ai_lap.McpError, "available tuning variables differ"):
+            vehicles.prepare_vehicle(game, recording)
+
+    def test_environment_is_validated_before_replacing_a_car(self):
+        game = Game(snapshot("sunburst2"))
+        with patch.object(bench, "settle"), patch.object(game, "lua_json", return_value={
+            "parts": {"slot": "part"}, "environment": {}, "simulationSpeed": 0.5,
+        }):
+            with self.assertRaisesRegex(ValueError, "normal simulation speed"):
+                bench.prepare(game, LAP)
+        self.assertEqual(game.swaps, 0)
+        self.assertIn("be:getSimulationTimeScale()", bench.CONDITIONS)
+
     def test_missing_invalid_or_unavailable_setup_does_not_replace(self):
         for reason in ("missing vehicle configuration", "invalid single-vehicle configuration",
                        "vehicle part unavailable: race"):

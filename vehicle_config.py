@@ -416,6 +416,10 @@ def prepare_vehicle(client, lap, *, use_current=False, legacy_config=None, histo
             recorded_tuning = lap["vehicle_config_effective_tuning"]
             if not isinstance(recorded_tuning, dict) or not all(map(telemetry.finite, recorded_tuning.values())):
                 raise ai_lap.McpError(f"invalid recording-time tuning for {path}")
+            # Saved .pc files may retain overrides for parts no longer installed.
+            # The effective recording still has to match every active variable after loading.
+            wanted = dict(wanted, tuning={name: value for name, value in wanted["tuning"].items()
+                                         if name in recorded_tuning})
         if check["vehicle"] != model or setup_difference(check["setup"], wanted):
             # Always preserve the outgoing setup. Its displayed filename can refer to an older revision.
             probe_controller(client, check)
