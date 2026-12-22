@@ -102,7 +102,7 @@ function render() {
     row.onclick = event => {
       if (event.target.closest('a,input')) return;
       if (comparing) row.querySelector('.pick').click();
-      else location.assign(details.href);
+      else location.assign(open.href);
     };
     if (ranking) {
       if (!leaders.has(lap.clock)) {
