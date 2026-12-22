@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0ZM7 6H3q0 6 5 6m9-6h4q0 6-5 6m-4 2v6m-4 0h8"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 13h4l4-9 4 16 3-7h3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="m9 15 6-6m-5-1 3-3a4.25 4.25 0 0 1 6 6l-3 3m-2 2-3 3a4.25 4.25 0 0 1-6-6l3-3"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+</svg>
+<header class="site">
+  <nav aria-label="Main">
+    <a class="logo" href="/"><img src="/mark.svg" alt="">Rubinho</a>
+    <div class="tabs">
+      <a href="/" id="library"><svg class="icon"><use href="#i-library"/></svg>Library</a>
+      <a href="/leaderboard" id="ranking"><svg class="icon"><use href="#i-trophy"/></svg>Leaderboard</a>
+    </div>
+    <button id="recorder" aria-haspopup="dialog" aria-controls="downloads" aria-label="Download Rubinho Recorder">
+      <svg class="icon"><use href="#i-download"/></svg><span>Download <span class="wide">Rubinho </span>Recorder</span>
+    </button>
+  </nav>
+</header>
+<dialog id="downloads" aria-labelledby="download-title">
+<div class="dialog-title">
+<button id="close" aria-label="Close" autofocus><svg class="icon"><use href="#i-close"/></svg></button>
+<small class="eyebrow">WINDOWS X64 &nbsp; / &nbsp; BEAMNG.DRIVE 0.41</small>
+<h2 id="download-title">Rubinho Lap Recorder 1.1.1</h2>
+</div>
+<p>Includes the calibrated Gheo Interlagos track by <a href="https://gheolei.com/" target="_blank" rel="noopener">GheoLei ↗</a>.</p>
+<a class="btn primary download" href="/downloads/Rubinho-Setup.exe" download><svg class="icon"><use href="#i-download"/></svg>Download installer <span>249 MiB</span></a>
+<ol>
+<li><h3>Install the recorder and track</h3>
+<p>Run <strong>Rubinho-Setup.exe</strong>. Select <strong>Automatically update the recorder on exit</strong> if you want new versions. Open the recorder and check the BeamNG user folder. Use <strong>Browse</strong> for a custom location. Click <strong>Install Track</strong> and wait for verification.</p></li>
+<li><h3>Set up BeamNG.drive</h3>
+<p>Restart the game. Load <strong>Gheo Interlagos</strong> in single-player Freeroam, choose your car and setup, then turn on <strong>Options → Advanced → Enable MCP server</strong>.</p></li>
+<li><h3>Record your first lap</h3>
+<p>Leave the game unpaused. Stop the car, hold the brake, click <strong>Record Lap</strong> and confirm your driver name. Keep braking until you see <strong>Ready to drive</strong>. Cross the yellow line to start timing, then cross it again after one GP lap to finish.</p></li>
+</ol>
+<details><summary>How recorder updates work</summary>
+<p>Automatic updates are optional. Rubinho checks for signed releases at startup and every six hours while idle. It downloads only the recorder and installs it when you close the app. Wait a few seconds before reopening. Your track, settings and laps stay in place.</p>
+<p>Use <strong>Check for updates</strong> in the recorder to check manually. If you have an older version without this option, run this installer once.</p>
+</details>
+<section class="publishing">
+<h3>Automatic uploads</h3>
+<p>Publishing is on by default. Turn it off before recording to keep a lap private. No account is needed.</p>
+<p>Each valid lap is saved in <strong>Desktop → rubinho-laps</strong> first. When publishing is on, the recorder shares your name, telemetry, original .pc file, parts, tuning and mod list. If the connection drops, keep the files in place. The recorder retries automatically and shows the upload status.</p>
+</section>
+<details><summary>File details and installation paths</summary>
+<p>Find your active folder in the BeamNG launcher under <strong>Manage User Folder → Open in Explorer</strong>. Select the folder above <strong>mods</strong>.</p>
+<p>Gheo_Interlagos.zip · 236.6 MiB (248,055,925 bytes). Keep the ZIP intact. Single-player use only. The original license is inside the archive.</p>
+<p>Installer SHA-256</p>
+<code>8b16cdd6d06833c1f7d41d37840e0a56db21dc021be0040c8747a7f9fbfcb0be</code>
+</details>
+</dialog>

@@ -1,17 +1,4 @@
 const el = selector => document.querySelector(selector);
-const dialog = el('#downloads');
-el('#recorder').onclick = () => {
-  dialog.showModal();
-  dialog.scrollTop = 0;
-};
-el('#close').onclick = () => dialog.close();
-dialog.addEventListener('click', event => {
-  if (event.target !== dialog) return;
-  const box = dialog.getBoundingClientRect();
-  if (event.clientX < box.left || event.clientX > box.right ||
-      event.clientY < box.top || event.clientY > box.bottom) dialog.close();
-});
-
 const laps = [];
 const ranking = location.pathname === '/leaderboard';
 const selected = new Set();
@@ -19,10 +6,11 @@ const initial = Number(new URLSearchParams(location.search).get('compare'));
 let comparing = !!initial;
 const validity = {exit:'Track exit', clear:'No exit detected', unknown:'Unknown', null:'Pending'};
 const fields = {author:'Driver',vehicle:'Vehicle',setup:'Configuration',validity:'Track limits',clock:'Clock'};
-el(ranking ? '#ranking' : '#library').setAttribute('aria-current','page');
+
 if (ranking) {
   document.title = 'Leaderboard · Rubinho';
   el('h1').textContent = 'Leaderboard';
+  el('.hero p').textContent = 'Compare lap times, driver bests and gaps to the fastest lap in each clock group.';
   el('#metric').textContent = 'To leader';
   el('#stamp').textContent = 'Track limits';
   el('#facets').hidden = el('#note').hidden = false;
@@ -30,8 +18,12 @@ if (ranking) {
 }
 function selection() {
   el('#cancel').hidden = !comparing;
-  el('#compare').textContent = comparing ? 'Compare Laps (' + selected.size + '/4)' : 'Compare Laps';
-  el('#compare').disabled = comparing && selected.size < 2;
+  el('#compare span').textContent = comparing ? 'Compare (' + selected.size + '/4)' : 'Compare Laps';
+  el('#guide').hidden = !comparing;
+  el('#guide').textContent = selected.size
+    ? [...selected].map((id,i)=>'ABCD'[i]+' · #'+id).join('     ') + '     /     A is the reference.'
+    : 'Select 2–4 laps. The first is the reference.';
+  el('#compare').disabled = laps.length < 2 || (comparing && selected.size < 2);
   for (const box of document.querySelectorAll('.pick')) {
     box.disabled = !box.checked && selected.size >= 4;
   }
@@ -66,11 +58,11 @@ function formatTime(seconds) {
 }
 
 function render() {
-  const query = el('input').value.trim().toLowerCase();
-  selection();
+  const query = el('#query').value.trim().toLowerCase();
   const active = [...el('#facets').children].filter(s=>s.value);
   const matches = laps.filter(lap => active.every(s=>String(lap[s.name])===s.value) && [lap.author,lap.vehicle].join(' ').toLowerCase().includes(query));
-  const order = el('select').value;
+  el('#reset').hidden = !query && !active.length;
+  const order = el('#sort').value;
   if (order === 'time') matches.sort((a,b) => a.time_s - b.time_s);
   if (order === 'speed') matches.sort((a,b) => b.top_speed_kmh - a.top_speed_kmh);
   if (ranking) matches.sort((a,b)=>a.clock.localeCompare(b.clock) || a.time_s-b.time_s);
@@ -81,13 +73,14 @@ function render() {
   for (const lap of matches.slice(0, limit)) {
     const row = document.createElement('div');
     row.className = 'row lap';
-    row.innerHTML = '<div class="author"><i></i><strong></strong></div><div data-label="Lap time"></div><div data-label="Distance"></div><div data-label="Top speed"></div><div data-label="Uploaded"></div><div class="open"><a class="view">Analyze Lap</a><a>Details &rarr;</a></div>';
+    row.innerHTML = '<div class="author"><i></i><strong></strong></div><div data-label="Lap time"></div><div data-label="Distance"></div><div data-label="Top speed"></div><div data-label="Uploaded"></div><div class="open"><a class="btn accent view"><svg class="icon"><use href="#i-chart"/></svg>Analyze Lap</a><a class="details">Details<svg class="icon"><use href="#i-right"/></svg></a></div>';
     row.querySelector('i').textContent = Array.from(lap.author)[0].toUpperCase();
     row.querySelector('strong').textContent = lap.author;
     const vehicle = document.createElement('span');
     vehicle.className = 'clock';
     vehicle.textContent = lap.vehicle || 'Unknown vehicle';
     row.querySelector('strong').append(vehicle);
+    vehicle.append(' · #' + lap.id);
     row.children[1].textContent = formatTime(lap.time_s);
     const clock = document.createElement('span');
     clock.className = 'clock';
@@ -99,6 +92,8 @@ function render() {
     const [open,details]=row.querySelectorAll('a');
     open.href='/analyze?ids='+lap.id;
     details.href='/laps/'+lap.id;
+    open.setAttribute('aria-label','Analyze Lap #' + lap.id);
+    details.setAttribute('aria-label','Details for lap #' + lap.id);
     row.onclick = event => {
       if (event.target.closest('a,input')) return;
       if (comparing) row.querySelector('.pick').click();
@@ -124,8 +119,10 @@ function render() {
       row.children[2].dataset.label='To leader';
       row.children[2].textContent='+'+(lap.time_s-leaders.get(lap.clock)).toFixed(3)+' s';
       row.children[4].dataset.label='Track limits';
-      row.children[4].textContent=validity[lap.validity];
-      row.children[4].className=lap.validity;
+      const status=document.createElement('span');
+      status.textContent=validity[lap.validity];
+      status.className='validity '+lap.validity;
+      row.children[4].replaceChildren(status);
     }
     if (comparing) {
       const pick=document.createElement('input');
@@ -145,10 +142,17 @@ function render() {
   selection();
   el('#more').hidden = limit >= matches.length;
   el('#empty').hidden = matches.length > 0;
-  el('#empty').textContent = laps.length ? 'No matching recordings. Try another name.' : 'No recordings yet. Share the first lap with the Rubinho recorder.';
+  el('#empty').textContent = laps.length ? 'No matching recordings. Try a different search or clear the filters.' : 'No recordings yet. Share the first lap with the Rubinho recorder.';
 }
+el('#reset').onclick = () => {
+  el('#query').value = '';
+  for (const select of el('#facets').children) select.value = '';
+  limit = 50;
+  render();
+  el('#query').focus();
+};
 el('#more').onclick = () => { limit += 50; render(); };
-el('input').oninput = el('select').onchange = () => { limit = 50; render(); };
+el('#query').oninput = el('#sort').onchange = () => { limit = 50; render(); };
 async function load() {
   const endpoint = ranking ? '/api/leaderboard' : '/api/laps';
   let url = endpoint;
@@ -160,6 +164,7 @@ async function load() {
     url = page.next_before ? endpoint+'?before=' + page.next_before : null;
   }
   if (laps.some(l=>l.id===initial)) selected.add(initial);
+  else if (initial) comparing = false;
   if (ranking) {
     for (const lap of laps) {
       lap.setup = lap.setup_hash ? [lap.configuration?.split('/').pop() || lap.vehicle,
@@ -167,6 +172,13 @@ async function load() {
     }
     filters();
   }
+  for (const control of document.querySelectorAll('.filters input,.filters select')) control.disabled=false;
   render();
 }
-load().catch(() => { el('#empty').textContent = 'Could not load recordings. Refresh to try again.'; });
+load().catch(() => {
+  const retry=document.createElement('button');
+  retry.textContent='Try again';
+  retry.className='btn accent';
+  retry.onclick=()=>location.reload();
+  el('#empty').replaceChildren('Could not load recordings.',retry);
+});

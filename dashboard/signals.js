@@ -124,13 +124,12 @@ function drawSignals() {
     }
     clipChart(c);
     sources.forEach((lap,i)=>{
-      if (i) c.setLineDash([4*i,4]);
-      for (const s of visible) drawSignal(c,plot,s,lap);
+      for (const s of visible) drawSignal(c,plot,s,lap,i);
     });
   }
 }
 
-function drawSignal(c,plot,s,lap) {
+function drawSignal(c,plot,s,lap,i=0) {
   let prev=null, prevX;
   c.beginPath();
   for (const p of lap.points) {
@@ -140,14 +139,12 @@ function drawSignal(c,plot,s,lap) {
       continue;
     }
     const y=plot.y(v);
-    if (!prev || p.t-prev.t>lap.maxGap || Math.abs(x-prevX)>chartArea.width/2) c.moveTo(x,y);
+    if (!prev || p.t-prev.t>lap.maxGap || wrapsCircuit(prevX,x)) c.moveTo(x,y);
     else c.lineTo(x,y);
     prev=p;
     prevX=x;
   }
-  c.strokeStyle=s.color;
-  c.lineWidth=1.6;
-  c.stroke();
+  strokeSeries(c,i,s.color);
 }
 
 function highlightSignals(p) {
@@ -156,11 +153,11 @@ function highlightSignals(p) {
   for (const plot of plots) {
     if ($(plot.id).parentElement?.hidden) continue;
     const c=restore($(plot.id),plot.base);
-    if (x!=null) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
+    if (visibleX(x)) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
     for (const s of plot.series) {
       const value=p[s.field];
       s.value.textContent=s.toggle.disabled ? "Unavailable" : signalText(s.field,value);
-      if (x==null || !s.toggle.checked || !Number.isFinite(value)) continue;
+      if (!visibleX(x) || !s.toggle.checked || !Number.isFinite(value)) continue;
       circle(c,x,plot.y(value),4,"#fff");
       circle(c,x,plot.y(value),2.6,s.color);
     }

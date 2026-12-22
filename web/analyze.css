@@ -1,71 +1,226 @@
-:root{--mint:#69fabb;--bg:#0b0f15;--panel:#121821;--line:#2a333f;font-family:Arial,sans-serif}
-header{height:auto;min-height:64px;flex-wrap:wrap;gap:12px;padding:12px 4%}
-a,summary,#paintKey{color:var(--mint);text-decoration:none}
-.brand{color:white;margin-right:auto}
-.brand i,.brand i:after{display:block;width:8px;height:20px;background:var(--mint)}
-.brand i{transform:skew(-26deg);margin-right:14px}
-.brand i:after{content:"";margin-left:11px}
-#lab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto;gap:12px;height:auto;max-width:1540px;padding:16px 3%}
-#lab .full,#lab .track{grid-column:1/-1}
-#lab .track{height:clamp(540px,76dvh,880px)}
-#lab .speed{grid-column:2;grid-row:auto;height:auto;align-self:start}
-#lab .detail{grid-column:1;height:auto;min-height:440px;align-self:start;width:100%}
-#events{max-height:210px}
-#lab .graph{height:143px;flex:none}
-#lab .graph:has(#chart){height:180px}
-#lab .graph canvas{touch-action:pan-y}
-#lab .heading,.bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-#lab .layers{gap:9px}
-#lab .track .heading>div:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
-#key{display:none}
-#lab .detail td{overflow-wrap:anywhere}
-#summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:10px}
-#summary article{padding:14px 18px;overflow-wrap:anywhere;border-top:2px solid var(--lap)}
-#summary strong{font-size:23px;margin-right:10px}
-#summary a,#summary b{color:var(--lap)}
-#summary p{margin:5px 0}
-#summary canvas{cursor:default}
-#pan{max-width:100%;accent-color:var(--mint)}
-.bar{margin-top:12px;font-size:13px}
-#copy{margin-left:auto}
-#cursor{position:sticky;top:0;z-index:3;padding:6px 12px;margin:0}
-#pin[aria-pressed=true]{color:#082218;background:var(--mint)}
-#readout{font:12px monospace;flex:1;min-width:130px}
-#warning,.loss{color:#ff9978}
-.gain{color:var(--mint)}
-#tables{min-width:0;color:#bdc9d6}
-#tables details{margin:12px 0;padding:16px}
-#tables summary{cursor:pointer;font-weight:bold;font-size:16px}
-.scroll{overflow:auto;max-height:560px;margin-top:12px}
-.scroll table{width:100%;margin:0;table-layout:auto;font-size:13px}
-.scroll td,.scroll th{padding:9px;min-width:94px;max-width:330px;overflow-wrap:anywhere}
-.scroll th{position:sticky;top:0;background:#1a222e;z-index:1;font-size:12px}
-.scroll td:first-child{position:sticky;left:0;background:var(--panel)}
-.scroll tr.different{background:#69fabb0a}
-.scroll tr:hover{background:#263444}
-.scroll button{color:var(--mint);text-align:left}
-#lab select{max-width:190px}
-#lab .series{flex-wrap:wrap}
-#lab .signalHeading{flex-wrap:wrap}
-#lab .series label:has(:disabled){display:none}
-@media(max-width:900px){
-#lab{display:flex;flex-direction:column}
-#lab .speed,#lab .detail,#lab .track{order:0;width:100%}
-#lab .track{height:clamp(395px,calc(64vw + 100px),640px)}
-#lab .detail{min-height:0}
-#lab .graph{height:155px}
-#lab .series{width:100%;gap:8px;margin:0}
-#lab .heading{padding:9px}
-#lab .track .heading{flex-wrap:nowrap}
-#lab .detail table{margin-inline:8px}
-#lab #trackMeta{font-size:11px}
-#lab .layers{padding:8px}
-#lab .tools button,#cursor button{height:36px;min-width:36px}
-#lab #terrainKey{display:none}
-header{font-size:13px}
+/* Keep the embedded dashboard's desktop layout below the public site styles. */
+@import url("/viewer.css") layer(viewer);
+@import url("/style.css");
+
+:root { --max:1440px }
+#lab {
+  display:grid; grid-template-columns:minmax(350px,34%) minmax(0,1fr);
+  grid-template-rows:auto; height:auto; gap:16px; max-width:none;
+  padding:24px 0 42px; --cursor-height:60px;
 }
+#lab>* { min-width:0 }
+.full,.track { grid-column:1/-1 }
+.page-title,.bar,.bar label,.stepper,.lapLink,.lapStats,.speeds {
+  display:flex; gap:10px; align-items:center;
+}
+.page-title { justify-content:space-between; margin-bottom:18px; flex-wrap:wrap }
+.page-title h1 { font-size:clamp(28px,3vw,36px) }
+.page-title .actions { margin:0; color:var(--text) }
+#summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,276px),1fr)); gap:12px }
+#summary article {
+  display:grid; align-content:start; padding:16px 20px; gap:5px;
+  overflow-wrap:anywhere; border-top:2px solid var(--lap); color:var(--soft); font-size:13px;
+}
+.lapLink { color:var(--lap); font-size:15px; font-weight:650 }
+.lapLink:hover { text-decoration:underline }
+.dash { width:32px; height:3px; flex:none; background:currentColor }
+article:nth-child(n+2) .dash { background:repeating-linear-gradient(90deg,currentColor 0 var(--len,4px),transparent var(--len,4px) calc(var(--len,4px) + 4px)) }
+article:nth-child(3) .dash { --len:8px }
+article:nth-child(4) .dash { --len:12px }
+.lapStats strong { font:700 26px/1.35 var(--mono); letter-spacing:-1px; color:var(--text) }
+.speeds { flex-wrap:wrap; gap:3px 12px; color:var(--muted) }
+.speeds b { color:var(--text); font-weight:600 }
+#warning { margin-top:12px; font-size:14px; padding:10px 14px; background:#392725; border-radius:8px }
+#warning,.loss { color:var(--warn) }
+.gain { color:var(--mint) }
+.bar { font-size:14px; flex-wrap:wrap }
+.bar label,.stepper { gap:8px }
+#lab select,#lab button:not(.event) { min-height:36px; margin:0; font-size:13px }
+#lab select { max-width:192px; padding-inline:9px 5px }
+#settings { margin-top:16px; gap:10px 20px; color:var(--soft) }
+#settings label { min-width:0 }
+#paintKey,.tip { font-size:13px; color:var(--muted) }
+#paintKey:empty { display:none }
+.tip { margin-left:auto }
+#cursor {
+  position:sticky; top:0; z-index:3; padding:10px 14px; box-shadow:0 6px 14px #060b1033;
+  background:#161f2a; border-color:#344252;
+}
+#cursor button { padding:0 8px; min-width:36px }
+.back { transform:rotate(180deg) }
+#cursor #pin { min-width:62px }
+#pin[aria-pressed=true] { color:#082218; background:var(--mint); border-color:transparent }
+#readout,.signalHeading>output { display:flex; flex-wrap:wrap; gap:3px 14px }
+#readout span,.signalHeading>output span { white-space:nowrap }
+#readout { font:13px/1.55 var(--mono); flex:auto; color:var(--soft) }
+#pan { width:clamp(95px,10vw,170px); max-width:100% }
 
-#lab .speed{min-width:0}
-#lab .detail #active{background:var(--current,var(--orange))}
+/* Circuit, sample and telemetry */
+.track { height:clamp(490px,72dvh,840px); scroll-margin-top:var(--cursor-height) }
+#lab .heading { padding:15px 18px; gap:10px; flex-wrap:wrap }
+#lab .tools { gap:7px }
+#lab .tools button { padding:0 10px; min-width:36px }
+#lab #in,#lab #out { font-size:18px }
+.track .heading>div:first-child { min-width:0; flex:1; overflow-wrap:anywhere }
+#trackName { font-size:21px }
+#trackMeta { margin-top:4px; font-size:13px }
+#key { display:none }
+.layers label,.eventsHeading label,.series label {
+  display:flex; align-items:center; gap:6px; min-height:28px; font-size:13px; cursor:pointer;
+}
+#lab input { margin:0 }
+#lab .layers { padding:8px 18px; gap:6px 18px }
+#lab #mapHint { display:inline; font-size:12px }
+#terrainKey { flex-wrap:wrap }
+#lab h2 { font-size:17px }
+.sampleRail { grid-column:1 }
+#lab .detail {
+  height:auto; position:sticky;
+  top:calc(var(--cursor-height) + 12px);
+}
+.detail .metrics { flex-wrap:wrap; gap:4px 10px; padding:0 16px 10px }
+.detail .metrics strong { font-size:20px }
+#active { background:var(--current,var(--orange)); font-size:13px; margin-left:6px }
+.detail table { table-layout:auto; margin:0 16px }
+.detail :is(td,th) { width:auto; padding:7px 3px; overflow-wrap:anywhere }
+.detail .heading.eventsHeading { padding:10px 16px }
+#events { max-height:clamp(140px,100dvh - var(--cursor-height) - 460px,480px); flex:auto }
+#events .event { justify-content:space-between; border-radius:0; background:none; padding:10px 8px; border:none; border-top:1px solid var(--line); font-size:13px; font-weight:500; text-align:left }
+#events .event:hover,#events .current { background:#233142 }
+#events .current { box-shadow:inset 2px 0 var(--mint) }
+#lab .speed { grid-column:2; grid-row:auto; height:auto; align-self:start }
+#lab .speed .heading { padding-block:14px 6px }
+#lab .graph { height:158px; flex:none }
+#lab .graph:has(#chart) { height:192px }
+#lab .graph canvas { touch-action:pan-y }
+#lab canvas:focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
+.signalHeading { flex-wrap:wrap; padding:10px 16px 3px; gap:6px 10px }
+label.signalHeading { cursor:pointer }
+.signalHeading output { font:13px/1.45 var(--mono); color:var(--soft) }
+.series { flex-wrap:wrap; gap:4px 14px }
+.series label:has(:disabled) { display:none }
+.series output { color:var(--series); margin:0; min-width:4ch; font-weight:600 }
+.series input { accent-color:var(--series) }
+.series input:not(:checked) ~ output { color:var(--muted) }
+#steeringSeries output { min-width:8ch }
+#forceSeries output { min-width:7ch }
+#split { padding:10px 16px; background:#ffffff04 }
+#lab .hint,#alignment,#split,.assists { font-size:12px }
+#message { width:max-content; max-width:90vw; z-index:5; color:var(--text) }
+body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:none; text-align:center; background:var(--panel); padding:22px; border:1px solid var(--line) }
 
-#lab #inspectLap{min-width:45px;padding:7px}
+/* Scroll wide tables independently, retaining the field and column labels. */
+#tables { min-width:0; color:var(--soft); padding-top:10px }
+#tables h2 { font-size:22px; color:var(--text) }
+#tables details { margin-top:12px; overflow:hidden }
+#tables summary { padding:16px 18px; font-size:16px }
+#tables p { margin-top:6px; font-size:14px }
+#tables details p { padding:0 18px 14px; margin:0 }
+.scroll { overflow:auto; max-height:min(65dvh,570px); border-top:1px solid var(--line) }
+.scroll:focus-visible { outline-offset:-2px }
+.scroll table { width:100%; margin:0; table-layout:auto; font-size:13px; border-collapse:separate; border-spacing:0 }
+.scroll td,.scroll th { padding:10px 14px; min-width:100px; max-width:320px; overflow-wrap:anywhere; border-top:none; border-bottom:1px solid var(--line) }
+.scroll th { position:sticky; top:0; background:#1b2633; z-index:1; width:auto; font-size:13px; font-weight:600 }
+.scroll tr>:first-child { position:sticky; left:0; min-width:145px; width:17%; box-shadow:1px 0 var(--line) }
+.scroll th:first-child { z-index:2 }
+.scroll td:first-child { background:var(--panel) }
+.scroll td { scroll-margin-left:160px }
+.scroll tr.different { background:#69fabb0a }
+.scroll tr:hover td { background:#1c2a38 }
+#tables .scroll button { text-align:left; color:var(--mint); background:none; border:0; padding:4px 0; min-height:30px }
+#tables .scroll button:hover { text-decoration:underline }
+
+@media (min-width:800px) {
+  #summary article:only-child {
+    grid-template-columns:minmax(0,1fr) auto; align-items:center;
+    border-top:1px solid var(--line); border-left:3px solid var(--lap);
+  }
+  article:only-child .lapStats,article:only-child .speeds { justify-self:end }
+  #summary:has(article:nth-child(4)) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media (min-width:1260px) {
+  #summary:has(article:nth-child(4)) { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}
+@media (max-width:1040px) {
+  #lab { grid-template-columns:minmax(0,1fr) }
+  #lab .track,#lab .detail,#lab .speed { grid-column:1; position:static; width:100%; order:0 }
+  #lab .track { height:clamp(410px,calc(64vw + 100px),650px) }
+  #events { max-height:215px }
+  #lab #mapHint { display:none }
+  #summary:has(article:nth-child(3):last-child) { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #summary article { padding:12px 14px }
+  .speeds { gap:2px 8px }
+  .tip { display:none }
+}
+@media (max-width:799px) {
+  #lab { padding-top:16px; gap:12px }
+  #summary,#summary:has(article:nth-child(3):last-child) { grid-template-columns:minmax(0,1fr); gap:8px }
+  #summary article { gap:3px; grid-template-columns:1fr auto; align-items:center; border-top:1px solid var(--line); border-left:3px solid var(--lap) }
+  .lapStats strong { font-size:20px }
+  .lapLink { gap:6px; font-size:14px }
+  .dash { width:22px }
+  .lapStats { flex-direction:column; gap:0; grid-column:2; grid-row:1/3; align-items:end }
+  .speeds { grid-column:1/-1 }
+  #lab #settings { margin-top:12px; gap:8px 12px }
+  #settings label { flex:1 1 175px; font-size:13px; justify-content:space-between }
+  #lab #settings select { flex:1; max-width:245px }
+  #cursor { display:grid; grid-template-columns:1fr auto; gap:6px; padding:8px 10px }
+  #cursor .chartZoom { justify-self:end; font-size:13px }
+  #readout { gap:3px 10px }
+  #readout,#pan { grid-column:1/-1; grid-row:2; font-size:12px }
+  #pan { width:100%; grid-row:3 }
+  .stepper { gap:5px }
+  #lab .heading,.signalHeading { padding:12px }
+  #trackMeta { font-size:12px }
+  #lab .layers { padding:8px 12px; gap:4px 12px }
+  .series { width:100%; margin:0; gap:4px 14px }
+  .series label { font-size:12px }
+  #lab .detail th:last-child { min-width:54px }
+  #tables summary { padding:14px }
+  .scroll td { scroll-margin-left:135px }
+  .scroll td,.scroll th { min-width:96px; padding:8px 10px }
+  .scroll tr>:first-child { min-width:120px; max-width:135px }
+  .scroll tr>:not(:first-child) { min-width:112px }
+}
+@media (max-width:520px) {
+  .page-title { margin-bottom:14px; gap:14px }
+  .page-title .actions { width:100% }
+  .page-title .actions>* { flex:auto; padding-inline:8px; font-size:13px }
+  #readout.multiple { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 6px }
+  #readout.multiple span:first-child { grid-column:1/-1 }
+  #readout.multiple:has(:nth-child(5)) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #lab .track .heading { display:grid; grid-template-columns:minmax(0,1fr) auto }
+  .track .heading>div:first-child { display:contents }
+  #trackMeta { grid-column:1/-1; grid-row:2; margin:0 }
+  #trackName { font-size:18px }
+  #lab .tools { gap:4px }
+  #lab .tools button { padding:0 7px }
+  .scale { right:5px; gap:4px }
+  .scale i { width:68px }
+  .detail table { margin-inline:7px; font-size:11.5px }
+  .detail :is(td,th) { padding:6px 2px }
+  .detail .metrics { display:grid; grid-template-columns:1fr 1fr }
+  #lab .assists { flex-wrap:wrap }
+  #lab .speed .heading { gap:4px 8px }
+  #lab #alignment { max-width:none; font-size:12px }
+  .signalHeading output { font-size:12px }
+  #cursor .chartZoom { font-size:0; gap:0 }
+  #lab #range { max-width:90px }
+}
+@media (max-width:365px) {
+  #cursor { padding-inline:5px }
+  #readout.multiple { font-size:11.5px }
+  #cursor #pin { min-width:48px; padding-inline:5px }
+  #lab #inspectLap { padding-inline:4px }
+  .stepper { gap:3px }
+  #lab #range { max-width:86px; padding-inline:4px }
+  #lab .track { height:445px }
+  #trackName { font-size:16px }
+  #summary article { padding:10px }
+}
+@media (max-height:680px) {
+  #lab .detail { position:static }
+}
+@media (max-height:470px) {
+  #cursor { position:static }
+}

@@ -121,3 +121,24 @@ highlight();
 assert.deepEqual($("wheels").children[0].children.slice(1,3).map(cell=>cell.textContent),["—","—"]);
 setDriverView(false);
 assert.equal($("gearBox").hidden,true);
+
+// Zoom must not turn a continuous run into gaps or draw offscreen markers on labels.
+viewer.zoom=16;
+viewer.span=distanceMax/viewer.zoom;
+viewer.start=20;
+const series={driverTelemetry:true,maxGap:.15,points:[
+  {s:20,t:0,v:50}, {s:20.001,t:.02,v:50}, {s:25,t:.04,v:53},
+  {s:26,t:1,v:52}, {s:null,t:1.02,v:51}, {s:99,t:1.04,v:50}, {s:1,t:1.06,v:49}
+]};
+drawLap(chartBase.c,series,0,chartPoint,true);
+assert.deepEqual(chartBase.c.strokePath.map(p=>p[0]),["move","line","line","move","move","move"]);
+assert.equal(visibleX(axisX(19.99)),false);
+assert.equal(visibleX(axisX(20)),true);
+assert.equal(visibleX(axisX(26.26)),false);
+assert.equal(visibleX(null),false);
+
+// A transiently hidden plot must not replace a usable canvas with a zero-size copy.
+const beforeResize=mapBase;
+$("map").clientHeight=0;
+redraw();
+assert.equal(mapBase,beforeResize);

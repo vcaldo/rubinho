@@ -95,7 +95,7 @@ Vehicle downloads require an operator license review. For a release that explici
 
 The Linode stack lives in `/opt/stacks/rubinho`. The app listens on container port 8080 with no published host port. Compose joins the existing Caddy network `beammp-manager_default` (override with `PROXY_NETWORK`). SQLite stores metadata and original files in `/data/laps.sqlite3` on the named volume `rubinho_archive`. Keep at least 5 GiB free on the host. Never use `docker compose down -v` when updating.
 
-The installer lives in the persistent host directory `/opt/stacks/rubinho/downloads` mounted read-only at `/downloads`. Only `GET` and `HEAD /downloads/Rubinho-Setup.exe` expose the package. Keep it outside the image and repository. For a release, upload the installer under a temporary name there, compare its SHA-256 to the local build, then rename it to `Rubinho-Setup.exe` and update the displayed size and digest in `web/index.html`. Verify the HTTPS download against the same digest. The mod is included only in the installer.
+The installer lives in the persistent host directory `/opt/stacks/rubinho/downloads` mounted read-only at `/downloads`. Only `GET` and `HEAD /downloads/Rubinho-Setup.exe` expose the package. Keep it outside the image and repository. For a release, upload the installer under a temporary name there, compare its SHA-256 to the local build, then rename it to `Rubinho-Setup.exe` and update the displayed size and digest in `web/header.html`. Verify the HTTPS download against the same digest. The mod is included only in the installer.
 
 #### Publish a recorder update
 

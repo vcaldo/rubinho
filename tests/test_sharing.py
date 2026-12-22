@@ -43,6 +43,21 @@ class SharingTests(unittest.TestCase):
         with urlopen(self.url + "/api/laps" + path) as response:
             return response.read()
 
+    def test_public_pages_share_navigation_and_recorder(self):
+        for path in ("/", "/leaderboard", "/laps/12", "/analyze?ids=12,11"):
+            with self.subTest(path=path), urlopen(self.url + path) as response:
+                page = response.read().decode()
+                for name in ("library", "ranking", "recorder", "downloads"):
+                    self.assertEqual(page.count(f'id="{name}"'), 1)
+                self.assertIn('src="/site.js"', page)
+                self.assertIn('href="/downloads/Rubinho-Setup.exe"', page)
+                self.assertEqual('id="map"' in page, path.startswith("/analyze"))
+                self.assertNotIn('id="target"', page)
+        for path, mime in (("/site.js", "text/javascript"), ("/mark.svg", "image/svg+xml"),
+                           ("/style.css", "text/css"), ("/analyze.css", "text/css")):
+            with urlopen(self.url + path) as response:
+                self.assertEqual(response.headers.get_content_type(), mime)
+
     def test_round_trip_and_duplicate(self):
         original = self.file.read_bytes()
         self.assertTrue(lap_upload.send(self.file, self.args))

@@ -297,18 +297,21 @@ class Handler(BaseHTTPRequestHandler):
                 elif (url.path in ("/api/track", "/api/compare", "/api/leaderboard")
                       or re.fullmatch(r"/api/laps/[1-9][0-9]{0,17}/analysis", url.path)):
                     return self.telemetry(db, url)
-                elif url.path == "/analyze":
-                    template = (ROOT / "analyze.html").read_bytes()
-                    shared = (analysis.DASH / "index.html").read_bytes()
-                    viewer = b"".join(shared.split(b"<!-- viewer -->")[1].split(b"<!-- local -->")[::2])
-                    return self.reply(200, template.replace(b"<!-- viewer -->", viewer), "text/html; charset=utf-8")
+                elif url.path in ("/", "/leaderboard", "/analyze") or re.fullmatch(r"/laps/[0-9]+", url.path):
+                    name = "lap" if url.path.startswith("/laps/") else "analyze" if url.path == "/analyze" else "index"
+                    template = (ROOT / f"{name}.html").read_bytes()
+                    if name == "analyze":
+                        shared = (analysis.DASH / "index.html").read_bytes()
+                        viewer = b"".join(shared.split(b"<!-- viewer -->")[1].split(b"<!-- local -->")[::2])
+                        template = template.replace(b"<!-- viewer -->", viewer)
+                    page = template.replace(b"<!-- header -->", (ROOT / "header.html").read_bytes())
+                    return self.reply(200, page, "text/html; charset=utf-8")
                 elif url.path in ("/viewer.js", "/signals.js", "/viewer.css"):
                     file = analysis.DASH / ("style.css" if url.path == "/viewer.css" else url.path[1:])
                     return self.reply(200, file.read_bytes(), "text/css" if file.suffix == ".css" else "text/javascript")
-                elif re.fullmatch(r"/laps/[0-9]+", url.path):
-                    return self.reply(200, (ROOT / "lap.html").read_bytes(), "text/html; charset=utf-8")
-                elif url.path in ("/", "/leaderboard", "/app.js", "/analyze.js", "/analyze.css", "/lap.js", "/style.css", "/track.svg"):
-                    file = ROOT / ("index.html" if url.path in ("/", "/leaderboard") else url.path[1:])
+                elif url.path in ("/app.js", "/analyze.js", "/analyze.css", "/lap.js", "/style.css",
+                                  "/site.js", "/track.svg", "/mark.svg"):
+                    file = ROOT / url.path[1:]
                     mime = {".html":"text/html; charset=utf-8", ".css":"text/css",
                             ".js":"text/javascript", ".svg":"image/svg+xml"}[file.suffix]
                     return self.reply(200, file.read_bytes(), mime)

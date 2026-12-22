@@ -4,76 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rubinho · Lap library</title>
+<link rel="icon" href="/mark.svg">
+<script defer src="/site.js"></script>
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 </head>
 <body>
-<header><nav>
-<div class="logo"><i></i>Rubinho</div>
-<button id="recorder" aria-haspopup="dialog" aria-controls="downloads">
-<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
-Download Rubinho Recorder
-</button>
-</nav></header>
+<!-- header -->
 <main>
 <section class="hero">
-<div><small>BEAMNG.DRIVE &nbsp; / &nbsp; GHEO INTERLAGOS</small>
+<div><small class="eyebrow">BEAMNG.DRIVE &nbsp; / &nbsp; GHEO INTERLAGOS</small>
 <h1>Lap library</h1>
-<p>Explore community laps, inspect vehicle setups and download the original recordings.</p></div>
-<figure><img src="/track.svg" alt="Interlagos circuit outline"><figcaption>GHEO INTERLAGOS</figcaption></figure>
+<p>Explore community laps, compare telemetry and download vehicle setups.</p></div>
+<figure><img src="/track.svg" alt="Interlagos circuit outline"></figure>
 </section>
-<div class="switcher">
-<a href="/" id="library">Library</a><a href="/leaderboard" id="ranking">Leaderboard</a>
-<button id="compare">Compare Laps</button><button id="cancel" hidden>Cancel</button>
-</div>
-<p id="note" hidden>Ranked by clock. Track limits are estimates. Unknown laps are unverified. Wall and simulation times are not directly comparable.</p>
-<section class="tools">
-<h2>Recordings <b id="count">–</b></h2>
-<div class="filters">
-<label><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>
-<input type="search" placeholder="Driver or vehicle" aria-label="Search by driver or vehicle"></label>
-<select id="sort" aria-label="Sort recordings"><option value="recent">Newest first</option><option value="time">Fastest first</option><option value="speed">Top speed</option></select>
-</div>
+<section class="toolbar" aria-label="Recordings">
+  <h2>Recordings <span id="count" class="count" aria-live="polite">–</span></h2>
+  <div class="filters">
+    <label class="search"><svg class="icon"><use href="#i-search"/></svg>
+      <input id="query" disabled type="search" placeholder="Driver or vehicle" aria-label="Search by driver or vehicle">
+    </label>
+    <select id="sort" disabled aria-label="Sort recordings"><option value="recent">Newest first</option><option value="time">Fastest first</option><option value="speed">Top speed</option></select>
+    <button id="reset" hidden>Clear filters</button>
+  </div>
+  <div class="actions">
+    <button id="cancel" hidden>Cancel</button>
+    <button id="compare" class="primary" disabled><svg class="icon"><use href="#i-compare"/></svg><span>Compare Laps</span></button>
+  </div>
+  <p id="guide" hidden role="status"></p>
 </section>
-<div class="filters" id="facets" hidden></div>
+<div id="facets" hidden></div>
+<p id="note" hidden>Ranked separately by clock. Wall and simulation times are not directly comparable. Track limits are estimates. Unknown laps are unverified.</p>
 <div class="panel">
-<div class="row heading"><div>Driver / vehicle</div><div>Lap time</div><div id="metric">Distance</div><div>Top speed</div><div id="stamp">Uploaded</div><div>Lap</div></div>
+<div class="row heading"><div>Driver / vehicle</div><div>Lap time</div><div id="metric">Distance</div><div>Top speed</div><div id="stamp">Uploaded</div><div>Actions</div></div>
 <div id="rows"></div>
 <div id="empty" role="status">Loading recordings…</div>
 </div>
 <button id="more" hidden>Show more</button>
 <footer>Rubinho &nbsp; / &nbsp; Lap archive <a href="/api/laps">JSON API ↗</a></footer>
 </main>
-<dialog id="downloads" aria-labelledby="download-title">
-<div class="dialog-title">
-<button id="close" aria-label="Close" autofocus>×</button>
-<small>WINDOWS X64 &nbsp; / &nbsp; BEAMNG.DRIVE 0.41</small>
-<h2 id="download-title">Rubinho Lap Recorder 1.1.1</h2>
-</div>
-<p>Includes the calibrated Gheo Interlagos track by <a href="https://gheolei.com/" target="_blank" rel="noopener">GheoLei ↗</a>.</p>
-<a class="download" href="/downloads/Rubinho-Setup.exe" download>↓ &nbsp; Download installer <span>249 MiB</span></a>
-<ol>
-<li><h3>Install the recorder and track</h3>
-<p>Run <strong>Rubinho-Setup.exe</strong>. Select <strong>Automatically update the recorder on exit</strong> if you want new versions. Open the recorder and check the BeamNG user folder. Use <strong>Browse</strong> for a custom location. Click <strong>Install Track</strong> and wait for verification.</p></li>
-<li><h3>Set up BeamNG.drive</h3>
-<p>Restart the game. Load <strong>Gheo Interlagos</strong> in single-player Freeroam, choose your car and setup, then turn on <strong>Options → Advanced → Enable MCP server</strong>.</p></li>
-<li><h3>Record your first lap</h3>
-<p>Leave the game unpaused. Stop the car, hold the brake, click <strong>Record Lap</strong> and confirm your driver name. Keep braking until you see <strong>Ready to drive</strong>. Cross the yellow line to start timing, then cross it again after one GP lap to finish.</p></li>
-</ol>
-<details><summary>How recorder updates work</summary>
-<p>Automatic updates are optional. Rubinho checks for signed releases at startup and every six hours while idle. It downloads only the recorder and installs it when you close the app. Wait a few seconds before reopening. Your track, settings and laps stay in place.</p>
-<p>Use <strong>Check for updates</strong> in the recorder to check manually. If you have an older version without this option, run this installer once.</p>
-</details>
-<section class="publishing">
-<h3>Automatic uploads</h3>
-<p>Publishing is on by default. Turn it off before recording to keep a lap private. No account is needed.</p>
-<p>Each valid lap is saved in <strong>Desktop → rubinho-laps</strong> first. When publishing is on, the recorder shares your name, telemetry, original .pc file, parts, tuning and mod list. If the connection drops, keep the files in place. The recorder retries automatically and shows the upload status.</p>
-</section>
-<details><summary>File details and installation paths</summary>
-<p>Find your active folder in the BeamNG launcher under <strong>Manage User Folder → Open in Explorer</strong>. Select the folder above <strong>mods</strong>.</p>
-<p>Gheo_Interlagos.zip · 236.6 MiB (248,055,925 bytes). Keep the ZIP intact. Single-player use only. The original license is inside the archive.</p>
-<p>Installer SHA-256</p>
-<code>8b16cdd6d06833c1f7d41d37840e0a56db21dc021be0040c8747a7f9fbfcb0be</code>
-</details>
-</dialog>
 </body></html>

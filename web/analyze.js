@@ -21,15 +21,15 @@ function jump(i,j) {
   const selected=laps[i].points[index];
   reveal(selected);
   const x=distanceX(selected);
-  if (viewer.span && x!=null && (x<chartArea.x || x>chartArea.x+chartArea.width)) centerCharts();
+  if (viewer.span && x!=null && !visibleX(x)) centerCharts();
   highlight();
 }
 function centerCharts() {
   viewer.zoom=Number($("range").value);
   viewer.span=viewer.zoom===1 ? null : distanceMax/viewer.zoom;
   $("pan").hidden=!viewer.span;
-  $("pan").max=Math.ceil(distanceMax-(viewer.span||distanceMax));
-  $("pan").value=getX(laps[focus].points[index])-viewer.span/2;
+  $("pan").max=distanceMax-(viewer.span||distanceMax);
+  $("pan").value=(getX(laps[focus].points[index]) ?? 0)-viewer.span/2;
   $("pan").oninput();
 }
 $("range").onchange=centerCharts;
@@ -73,7 +73,9 @@ $("next").onclick=()=>jump(focus,index+1);
 $("copy").onclick=async()=>{
   try {
     await navigator.clipboard.writeText(location.href);
-    $("copy").textContent="Link copied";
+    const label=$("copy").querySelector("span");
+    label.textContent="Link copied";
+    setTimeout(()=>{label.textContent="Copy link";},2500);
   } catch { message("Copy this page’s address to share."); }
 };
 $("reference").onchange=()=>{
@@ -110,26 +112,25 @@ $("paint").onchange=paint;
 function card(lap,i) {
   const box=element("article","card");
   box.style.setProperty("--lap",colors[i]);
-  const link=element("a","",letters[i]+" · "+lap.author+" / "+lap.vehicle+" ↗");
+  const link=element("a","lapLink");
   link.href="/laps/"+lap.id;
-  const line=element("canvas");
-  line.width=42; line.height=14;
-  line.style.position="static";
-  line.style.width="42px";
-  line.style.height="14px";
-  line.style.display="inline";
-  const c=line.getContext("2d");
-  if (i) c.setLineDash([4*i,4]);
-  c.strokeStyle=colors[i]; c.lineWidth=3;
-  c.beginPath(); c.moveTo(0,9); c.lineTo(39,9); c.stroke();
-  const stats=element("p");
-  stats.append(element("strong","",clock(lap.time_s)),lap.clock==="wall"?"Wall time":"Simulation");
+  const line=element("span","dash");
+  line.setAttribute("aria-hidden","true");
+  link.append(line,element("span","",letters[i]+" · "+lap.author+" / "+lap.vehicle+" · #"+lap.id+" ↗"));
+  const stats=element("div","lapStats");
+  stats.append(element("strong","",clock(lap.time_s)),element("span","",lap.clock==="wall"?"Wall time":"Simulation"));
   const limits={clear:"No exit detected",exit:"Estimated track exit",unknown:"Limits unknown"};
-  box.append(line,link,stats,element("p","muted",lap.distance_m.toFixed(1)+" m · "+limits[lap.validity]),
-    element("b","",format(lap.minimum)+" min / "+format(lap.average)+" avg / "+format(lap.top_speed_kmh)+" max km/h"));
+  const speeds=element("div","speeds");
+  for (const [label,v] of [["Min",lap.minimum],["Avg",lap.average],["Max",lap.top_speed_kmh]]) {
+    const item=element("span","",label+" ");
+    item.append(element("b","",format(v)));
+    speeds.append(item);
+  }
+  speeds.append("km/h");
+  box.append(link,stats,element("p","",lap.distance_m.toFixed(1)+" m · "+limits[lap.validity]),speeds);
   $("summary").append(box);
   $("inspectLap").add(new Option(letters[i],i));
-  $("reference").add(new Option(letters[i]+" · "+lap.author,lap.id));
+  $("reference").add(new Option(letters[i]+" · "+lap.author+" · #"+lap.id,lap.id));
 }
 
 function channel(name,id,series) {
@@ -137,6 +138,8 @@ function channel(name,id,series) {
   const toggle=element("input");
   toggle.type="checkbox";
   toggle.checked=true;
+  toggle.setAttribute("aria-label","Show "+name);
+  toggle.setAttribute("aria-controls",id);
   const output=element("output");
   heading.append(toggle,element("h2","",name),output);
   const graph=element("div","graph"), canvas=element("canvas");
@@ -145,25 +148,32 @@ function channel(name,id,series) {
   graph.append(canvas);
   $("split").before(heading,graph);
   toggle.onchange=()=>{graph.hidden=!toggle.checked; redraw();};
-  let min=0,max=1;
+  let min=0,max=0;
   for (const rows of series) for (const [,v] of rows) {
     if (Number.isFinite(v)) { min=Math.min(min,v); max=Math.max(max,v); }
   }
-  extra.push({canvas,graph,series,output,min,max,id});
+  // Use evenly spaced ticks around zero, even for small negative deltas.
+  const target=(max-min || 1)/4;
+  const step=Math.max(id==="delta" ? .0001 : 1,tickStep(target));
+  const low=Math.floor(min/step), high=Math.ceil(max/step);
+  const ticks=Array.from({length:Math.max(1,high-low)+1},(_,k)=>(low+k)*step);
+  extra.push({canvas,graph,series,output,ticks,id});
 }
 viewer.charts=()=>{
   for (const plot of extra) {
     if (plot.graph.hidden) continue;
-    const {min,max,id}=plot;
+    const {ticks,id}=plot;
+    const min=ticks[0],max=ticks.at(-1);
     plot.base=buffer(plot.canvas);
     const {c,h}=plot.base;
     const {x,width}=chartArea;
     const y=v=>12+(h-36)*(max-v)/(max-min);
     distanceGrid(c,12,h-36);
     c.textAlign="right";
-    for (const v of new Set([min,0,max])) {
+    const digits=id==="delta" ? Math.max(2,-Math.floor(Math.log10(ticks[1]-min))) : 0;
+    for (const v of ticks) {
       line(c,[x,y(v)],[x+width,y(v)],v===0?"#64717f":"#2b323b");
-      c.fillText(format(v,id==="delta"?2:0),x-7,y(v)+3);
+      c.fillText(format(v,digits),x-7,y(v)+3,x-10);
     }
     clipChart(c);
     plot.series.forEach((rows,i)=>{
@@ -172,14 +182,14 @@ viewer.charts=()=>{
       for (const [d,v,t] of rows) {
         if (d==null || !Number.isFinite(v)) {prev=null; continue;}
         const px=axisX(d);
-        if (!prev || Math.abs(d-prev.d)>distanceMax/2 || t-prev.t>laps[i].maxGap) c.moveTo(px,y(v));
+        if (!prev || (id!=="delta" && wrapsCircuit(prev.px,px)) || t-prev.t>laps[i].maxGap) c.moveTo(px,y(v));
         else {
           if (id==="gears") c.lineTo(px,y(prev.v));
           c.lineTo(px,y(v));
         }
-        prev={d,v,t};
+        prev={px,v,t};
       }
-      c.lineWidth=1.6; c.strokeStyle=colors[i]; c.stroke();
+      strokeSeries(c,i,colors[i]);
     });
   }
 };
@@ -188,25 +198,30 @@ viewer.sample=(p,map,chart)=>{
   $("active").style.setProperty("--current",colors[focus]);
   const x=distanceX(p);
   const matches=laps.map((l,i)=>i===focus ? p : l.points[nearest(l,p.s)]);
-  $("readout").textContent=(getX(p)==null ? "Off reference" : format(getX(p))+" m")+" · "+
-    matches.map((q,i)=>{
-      if (!q) return letters[i]+" —";
-      if (i!==focus) {
-        circle(map,...project(q.x,q.y),4,colors[i]);
-        circle(chart,...chartPoint(q),3,colors[i]);
-      }
-      return letters[i]+" "+format(q.v)+" km/h";
-    }).join(" · ");
+  const position=getX(p)==null ? "Off reference" : format(getX(p))+" m";
+  $("readout").replaceChildren(element("span","",position));
+  matches.forEach((q,i)=>{
+    const value=element("span","",letters[i]+" "+(q ? format(q.v)+" km/h" : "—"));
+    value.style.color=colors[i];
+    $("readout").append(value);
+    if (!q || i===focus) return;
+    circle(map,...project(q.x,q.y),4,colors[i]);
+    const point=chartPoint(q);
+    if (point && visibleX(point[0])) circle(chart,...point,3,colors[i]);
+  });
+  $("speedReading").style.color=colors[focus];
 
   for (const plot of extra) {
-    if (plot.graph.hidden) continue;
+    if (plot.graph.hidden) { plot.output.replaceChildren(); continue; }
     const c=restore(plot.canvas,plot.base);
-    if (x!=null) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
+    if (visibleX(x)) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
     const k=p.s==null ? -1 : Math.floor(p.s/laps[0].section);
-    plot.output.textContent=matches.map((q,i)=>{
+    plot.output.replaceChildren(...matches.map((q,i)=>{
       const value=plot.id==="delta" ? signed(comparison.delta_s[i][k]) : format(q?.[plot.id==="rpmPlot"?"rpm":"gear"],0);
-      return letters[i]+" "+value;
-    }).join("  ·  ");
+      const item=element("span","",letters[i]+" "+value);
+      item.style.color=colors[i];
+      return item;
+    }));
   }
 };
 
@@ -216,6 +231,9 @@ function table(name,labels,note="",open=false) {
   panel.append(element("summary","",name));
   if (note) panel.append(element("p","",note));
   const box=element("div","scroll"), grid=element("table"), head=element("tr");
+  box.tabIndex=0;
+  box.setAttribute("role","region");
+  box.setAttribute("aria-label",name);
   for (const label of labels) head.append(element("th","",label));
   grid.append(head); box.append(grid); panel.append(box); $("tables").append(panel);
   return (cells,different=false)=>{
@@ -274,8 +292,8 @@ function tables() {
     const sets=laps.map(l=>field==="vehicle" ? {Vehicle:l.setup.vehicle,Configuration:l.setup.path||l.setup.configuration,
       Name:l.setup.name,Game:l.setup.game,"Setup SHA-256":l.setup.sha256} : l.setup[field]||{});
     const keys=new Set(sets.flatMap(s=>Object.keys(s)));
-    if (!keys.size) continue;
-    const add=table(title,["Field",...headers],"Differences appear first.",field==="vehicle");
+    if (![...keys].some(key=>sets.some(set=>Object.hasOwn(set,key) && set[key]!=null))) continue;
+    const add=table(title,["Field",...headers],laps.length>1 ? "Differences appear first." : "",field==="vehicle");
     const rows=[...keys].map(key=>{
       const values=sets.map(s=>Object.hasOwn(s,key)?s[key]:null);
       return {key,values,diff:new Set(values).size>1};
@@ -288,7 +306,7 @@ function tables() {
 
 async function start() {
   if (!/^[1-9]\d{0,17}(,[1-9]\d{0,17}){0,3}$/.test(ids.join(",")) || new Set(ids).size!==ids.length) {
-    return message("Choose one to four different laps from the library.");
+    return unavailable("Choose one to four different laps from the library.");
   }
   track=await request("/api/track");
   if (ids.length>1) comparison=await request("/api/compare?ids="+ids.join(","));
@@ -310,7 +328,17 @@ async function start() {
     }
   };
   $("add").href="/?compare="+ids[0];
+  if (ids.length>1) $("pageTitle").textContent="Lap comparison";
+  // Keep the sticky sample card within the telemetry row as the tables scroll up.
+  const rail=element("div","sampleRail");
+  const detail=document.querySelector(".detail");
+  detail.before(rail);
+  rail.append(detail);
   $("lab").hidden=false;
+  $("readout").classList.toggle("multiple",ids.length>2);
+  new ResizeObserver(()=>{
+    $("lab").style.setProperty("--cursor-height",$("cursor").offsetHeight+"px");
+  }).observe($("cursor"));
   document.title=recordings.map(l=>l.author).join(" vs ")+" · Rubinho";
   recordings.forEach(card);
   for (const option of [...$("paint").options].slice(2)) {
@@ -339,13 +367,25 @@ async function start() {
     show.type="checkbox";
     show.checked=true;
     show.setAttribute("aria-label","Show "+plot.id);
+    show.setAttribute("aria-controls",plot.id);
     show.onchange=()=>{graph.hidden=!show.checked; redraw();};
     heading.prepend(show);
   }
   for (const canvas of document.querySelectorAll(".card:not(article) canvas")) navigate(canvas);
-  $("events").addEventListener("click",()=>hold(true));
+  $("events").addEventListener("click",event=>{
+    if (!event.target.closest(".event")) return;
+    jump(focus,index);
+    $("plot").scrollIntoView({block:"center"});
+  });
   tables();
   paint();
   message();
 }
-start().catch(e=>{ console.error(e); message("Analysis unavailable. Check the recording links or retry shortly."); });
+function unavailable(text) {
+  $("lab").hidden=true;
+  message(text);
+  const back=element("a","btn accent","Back to library");
+  back.href="/";
+  $("message").append(back);
+}
+start().catch(e=>{ console.error(e); unavailable("Analysis unavailable. Check the recording links or retry shortly."); });

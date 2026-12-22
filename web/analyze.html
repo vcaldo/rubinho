@@ -4,36 +4,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lap analysis · Rubinho</title>
-<link rel="stylesheet" href="/viewer.css">
+<link rel="icon" href="/mark.svg">
+<script defer src="/site.js"></script>
 <link rel="stylesheet" href="/analyze.css">
 <script defer src="/viewer.js"></script>
 <script defer src="/signals.js"></script>
 <script defer src="/analyze.js"></script>
 </head>
 <body>
-<header><a class="brand" href="/"><i></i>Rubinho</a><a href="/">Library</a><a href="/leaderboard">Leaderboard</a><a id="add" href="/">Compare Laps</a></header>
+<!-- header -->
 <main id="lab" hidden>
 <section class="full">
+  <div class="page-title">
+    <h1 id="pageTitle">Lap analysis</h1>
+    <div class="actions">
+      <button id="copy"><svg class="icon"><use href="#i-link"/></svg><span>Copy link</span></button>
+      <a class="btn primary" href="/" id="add"><svg class="icon"><use href="#i-compare"/></svg>Compare Laps</a>
+    </div>
+  </div>
 <div id="summary"></div>
 <p id="warning" hidden>Wall and simulation times are not directly comparable. Time differences across clocks are unavailable.</p>
-<div class="bar">
+<div class="bar" id="settings">
 <label id="referenceLabel">Reference <select id="reference"></select></label>
 <label>Map <select id="paint"><option value="lap">Lap color</option><option value="speed">Speed</option>
 <option value="gLong">Longitudinal G</option><option value="brake">Braking</option><option value="throttle">Throttle</option></select></label>
 <span id="paintKey"></span>
-<button id="copy">Copy link</button>
+<span class="tip">Tap a point to pin it. Use the arrows to step through samples.</span>
 </div>
 </section>
 <div class="bar full card" id="cursor">
+<div class="stepper">
 <select id="inspectLap" aria-label="Inspect lap" hidden></select>
-<button id="prev" aria-label="Previous sample">←</button><button id="pin" aria-pressed="false">Pin</button>
-<button id="next" aria-label="Next sample">→</button><output id="readout"></output>
-<label>Charts <select id="range"><option value="1">Full lap</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select></label>
-<input id="pan" type="range" min="0" value="0" aria-label="Chart start in metres" hidden>
+<button id="prev" aria-label="Previous sample"><svg class="icon back"><use href="#i-right"/></svg></button><button id="pin" aria-pressed="false">Pin</button>
+<button id="next" aria-label="Next sample"><svg class="icon"><use href="#i-right"/></svg></button>
+</div>
+<output id="readout"></output>
+<label class="chartZoom">Charts <select id="range" aria-label="Chart zoom"><option value="1">Full lap</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option></select></label>
+<input id="pan" type="range" step="any" min="0" value="0" aria-label="Chart start in metres" hidden>
 </div>
 <!-- viewer -->
 <section class="full" id="tables">
-<p>Click or tap to pin a sample. Use the arrows to step. Drag the map to pan. Chart dashes identify each lap. Select a distance or corner to inspect it.</p>
+<h2>Lap breakdown</h2>
+<p>Select a corner or distance to inspect it on the map.</p>
 </section>
 </main>
 <div id="message" role="status">Loading telemetry…</div>

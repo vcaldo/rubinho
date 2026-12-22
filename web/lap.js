@@ -67,7 +67,7 @@ async function loadLap() {
   el('#time').textContent = Math.floor(ms / 60000) + ':' + ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
   el('#driver').textContent = lap.author;
   el('#stats').textContent = lap.distance_m.toLocaleString('en-US') + ' m · ' + lap.top_speed_kmh.toFixed(1) + ' km/h';
-  el('#date').textContent = 'UPLOADED ' + new Date(lap.uploaded_at).toLocaleDateString('en-GB');
+  el('#date').textContent = 'Uploaded ' + new Date(lap.uploaded_at).toLocaleDateString('en-GB');
   el('#model').textContent = [lap.vehicle || 'Unknown vehicle', setup.game && 'BeamNG ' + setup.game].filter(Boolean).join(' · ');
   el('#config').textContent = setup.name || setup.path || setup.configuration || 'Configuration unavailable';
   el('#open').href = '/analyze?ids=' + lap.id;
@@ -92,4 +92,10 @@ async function loadLap() {
   el('#status').hidden = true;
   el('article').hidden = false;
 }
-loadLap().catch(() => { el('#status').textContent = 'Recording unavailable. Return to the library or try again.'; });
+loadLap().catch(() => {
+  const back=document.createElement('a');
+  back.className='btn accent';
+  back.href='/';
+  back.textContent='Back to library';
+  el('#status').replaceChildren('Recording unavailable.',back);
+});

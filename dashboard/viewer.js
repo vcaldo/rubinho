@@ -256,23 +256,33 @@ function terrain(c) {
   }
 }
 function drawLap(c,lap,i,coords,chart=false,first=0) {
-  const width = chart ? 2 : Math.max(3,Math.min(6,camera.scale*.65));
+  const width = Math.max(3,Math.min(6,camera.scale*.65));
+  if (chart) c.beginPath();
   const parts = [];
   const base = chart ? chartBase : mapBase;
   let prev=first ? base.tail : null, total=0;
   for (let j=first;j<lap.points.length;j++) {
     const p = lap.points[j];
     const next = coords(p);
-    if (chart && lap.driverTelemetry && j && p.t-lap.points[j-1].t>lap.maxGap) prev=null;
-    if (prev && next && (!chart || Math.abs(next[0]-prev[0]) < chartArea.width/2)) {
+    if (lap.driverTelemetry && j && p.t-lap.points[j-1].t>lap.maxGap && (chart || viewer.overlay)) prev=null;
+    if (chart) {
+      // Keep every sample, including subpixel peaks and the ends of each run.
+      if (next && prev && !wrapsCircuit(prev[0],next[0])) {
+        if (j===first) c.moveTo(...prev);
+        c.lineTo(...next);
+      } else if (next) c.moveTo(...next);
+      prev=next;
+      continue;
+    }
+    if (prev && next) {
       const len = Math.hypot(next[0]-prev[0],next[1]-prev[1]);
       if (len < .45) continue;
       if (viewer.color && len > 10000) { prev=next; continue; }
-      const color = chart ? colors[i] : viewer.color?.(p,i) ?? speedColor(p.v);
+      const color = viewer.color?.(p,i) ?? speedColor(p.v);
       if (!i) parts.push([prev,next,color]);
       else {
         // Split long segments too, so B stays dashed at any zoom.
-        const period=(chart ? 16 : 24) + (i-1)*7;
+        const period=24+(i-1)*7;
         const at = d => [prev[0]+(next[0]-prev[0])*d/len, prev[1]+(next[1]-prev[1])*d/len];
         for (let d=0; d<len;) {
           const phase=(total+d)%period;
@@ -287,8 +297,9 @@ function drawLap(c,lap,i,coords,chart=false,first=0) {
     prev = next;
   }
   base.tail=prev;
+  if (chart) return strokeSeries(c,i,colors[i],2);
   // Stroke the full outline first so short adjacent segments cannot erase one another.
-  if (i && !chart) for (const [a,b] of parts) line(c,a,b,"#10151f",width+2.5);
+  if (i) for (const [a,b] of parts) line(c,a,b,"#10151f",width+2.5);
   for (const [a,b,color] of parts) line(c,a,b,color,width);
 }
 function drawMap() {
@@ -335,6 +346,26 @@ function drawMap() {
 function getX(p) { return aligned ? p.s : p.d; }
 function axisX(d) {
   return chartArea.x+(d-(viewer.start || 0))/(viewer.span || distanceMax)*chartArea.width;
+}
+function wrapsCircuit(x1,x2) {
+  // A lap wraps on the full reference axis, independent of the visible window.
+  return aligned && Math.abs(x2-x1)>chartArea.width*(viewer.zoom || 1)/2;
+}
+function visibleX(x) {
+  return x!=null && x>=chartArea.x && x<=chartArea.x+chartArea.width;
+}
+function strokeSeries(c,i,color,width=1.6) {
+  c.lineWidth=width;
+  c.strokeStyle=color;
+  if (i) {
+    // Keep the contour legible between dashes without bridging missing subpaths.
+    c.globalAlpha=.32;
+    c.stroke();
+    c.globalAlpha=1;
+    c.setLineDash([4*i,4]);
+  }
+  c.stroke();
+  if (i) c.setLineDash([]);
 }
 function clipChart(c) {
   if (!viewer.span) return;
@@ -389,15 +420,24 @@ function drawChart() {
   if (driverView) drawSignals();
   viewer.charts?.();
 }
+function tickStep(target) {
+  const unit=10**Math.floor(Math.log10(target));
+  return [1,2,5,10].find(n=>n*unit>=target)*unit;
+}
 function distanceGrid(c,y,height) {
   const {x,width}=chartArea;
   c.fillStyle="#a1adbb"; c.textAlign="center";
-  const step = (width>620 ? 500 : 1000)/(viewer.zoom || 1);
-  for (let d=0;d<=distanceMax;d+=step) {
+  const span=viewer.span || distanceMax;
+  if (!(span>0)) return;
+  const step=tickStep(span/Math.max(1,Math.floor(width/50)));
+  const start=viewer.start || 0;
+  const digits=Math.max(0,-Math.floor(Math.log10(step)));
+  for (let k=Math.ceil(start/step); k*step<=Math.min(distanceMax,start+span); k++) {
+    const d=k*step;
     const xp=axisX(d);
     if (xp<x-1 || xp>x+width+1) continue;
     line(c,[xp,y],[xp,y+height],"#252b33");
-    c.fillText(Math.round(d),xp,y+height+17);
+    c.fillText(d.toFixed(digits),xp,y+height+17,42);
   }
 }
 function highlight() {
@@ -425,7 +465,7 @@ function highlight() {
     }
   }
   const q=chartPoint(p);
-  if (q) {
+  if (q && visibleX(q[0])) {
     line(c,[q[0],chartArea.y],[q[0],chartArea.y+chartArea.height],"#ffffffaa");
     circle(c,...q,5,"#fff"); circle(c,...q,3,colors[focus]);
   }
@@ -435,6 +475,9 @@ function highlight() {
 }
 function redraw() {
   if (!laps.length || $("leaderboard")?.hidden === false) return;
+  // A resize can briefly collapse the plot. Preserve the last usable buffers.
+  if ($("map").clientWidth<=32 || $("map").clientHeight<=40 ||
+      $("chart").clientWidth<=78 || $("chart").clientHeight<=40) return;
   drawMap(); drawChart(); highlight();
 }
 
@@ -470,7 +513,7 @@ function inspect(event,chart,signals=false) {
     if (signals && i!==focus) return;
     lap.points.forEach((p,j)=>{
       const q=chart ? chartPoint(p) : project(p.x,p.y);
-      if (!q) return;
+      if (!q || (chart && viewer.span && !visibleX(q[0]))) return;
       const d=(q[0]-x)**2+(q[1]-y)**2*yWeight;
       if (d<best) { best=d; pick=i; ix=j; }
     });
