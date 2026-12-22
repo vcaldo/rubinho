@@ -118,6 +118,7 @@ function rankedLap(row, run) {
   const time=element("span","rankTime",clock(lap.time_s));
   const number=lap.lap ? "Lap "+lap.lap : "Lap";
   time.append(element("small","",best ? "Best · "+number : number+"  "+lapGap(row,run)));
+  markExit(time,lap);
   const car=element("span","",row.vehicle);
   car.append(element("small","",row.source+(row.driver==="Unknown" ? "" : " · "+row.driver)));
   const start=element("span","rankStart",row.start);

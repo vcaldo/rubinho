@@ -2,6 +2,12 @@
 
 Use [the quick start](../README.md#local-telemetry-dashboard) for recording and viewing. The browser only reads local files through the dashboard server. It never talks to the game.
 
+## Recordings
+
+Select **Skip AI laps** to skip scanning the AI archive and any configured AI folder. The tab remembers this choice across refreshes. Clear it to restore the previous AI folder.
+
+The **Track limits** badge marks a lap with at least one sample showing all four tyres outside the calibrated lines. This estimate uses the default four-wheel rule even when the **Exit** control is set to fewer wheels. It does not change rankings. Missing wheel data or calibration can prevent detection.
+
 ## Live telemetry
 
 With the [experimental short start](../racing_line/SHORT_START.md), Live waits for the opening gate. AI lap 1 is rolling and its first sample has zero elapsed time. The archive labels short starts with their actual approach distance. The separate `approach.json` contains raw pre-gate frames through the shared entry sample and stays outside the lap list. Use `start` for the cut type and `entry.v` in m/s for the observed crossing speed when present. A run number or lap number alone says nothing about entry quality.

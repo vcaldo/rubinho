@@ -293,6 +293,13 @@ class HttpTests(unittest.TestCase):
                         scan(ai=str(ai))
                     self.assertEqual(error.exception.code, 400)
                     self.assertEqual(scan()[0]["id"], default["id"])
+                    archived = root / "ai_runs/ai_test/lap_001.json"
+                    archived.parent.mkdir(parents=True)
+                    shutil.copyfile(ai, archived)
+                    self.assertEqual(len(scan()), 2)
+                    with patch("dashboard.__main__.read_lap", wraps=read_lap) as reader:
+                        self.assertEqual(scan(ai=False), [default])
+                        reader.assert_called_once_with(human)
                 finally:
                     server.shutdown()
                     thread.join()
@@ -372,11 +379,17 @@ class HttpTests(unittest.TestCase):
                     self.assertTrue(get("/leaderboard.js"))
                     listing = json.loads(get("/api/laps"))
                     self.assertEqual(len(listing["laps"]), 1)
+                    self.assertTrue(listing["laps"][0]["track_exit"])
                     self.assertEqual(listing["skipped"], ["human_runs/human_bad.json"])
                     query = "?" + urllib.parse.urlencode({"id": listing["laps"][0]["id"]})
                     self.assertEqual(get("/download" + query), path.read_bytes())
                     view = json.loads(get("/api/lap" + query))
                     self.assertEqual(view["events"][1]["kind"], "exit")
+                    partial = simulated()
+                    for point in partial["path"]:
+                        point["wheels"]["FL"]["load"] = 0
+                    telemetry.write_json(path, partial)
+                    self.assertFalse(json.loads(get("/api/laps"))["laps"][0]["track_exit"])
                     with self.assertRaises(urllib.error.HTTPError):
                         get("/download?id=../README.md")
                 finally:

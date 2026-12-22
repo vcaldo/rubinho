@@ -21,6 +21,10 @@ main {
 }
 .card { border:1px solid var(--line); border-radius:12px; background:var(--panel); min-height:0; overflow:hidden }
 .library { grid-row:1/3; overflow:auto }
+.skipAI { display:block; margin:0 16px 9px; font-size:13px; cursor:pointer }
+.trackExit { display:inline-block; background:#ff764c22; color:#ff9978; border:1px solid #ff764c66;
+  padding:1px 5px; border-radius:4px; font-size:11px; font-weight:600; letter-spacing:0 }
+.rankTime .trackExit { display:table; margin-top:3px }
 .recordingFolders { margin:0 16px 10px; font-size:12px }
 .recordingFolders summary { cursor:pointer; color:var(--blue) }
 #folderForm { display:grid; gap:8px; padding-top:8px }

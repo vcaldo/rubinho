@@ -103,7 +103,7 @@ function historyList() {
     const row=element("div","lap"), line=element("div");
     line.append(element("span","","Lap "+item.lap),element("strong","",liveClock(item.time)));
     row.append(line,element("span","muted",startLabel(item.start)));
-    if (item.file) {
+    if (item.file && !($("skipAI").checked && item.file.startsWith("ai_runs/"))) {
       const open=element("button","","Open in Recordings →");
       open.onclick=()=>{showLeaderboard(false); switchTab(false); refresh(item.file);};
       row.append(document.createElement("br"),open);

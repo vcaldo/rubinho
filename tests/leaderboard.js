@@ -13,7 +13,7 @@ const laps = [
   {...ai, id:"standing", lap:1, time_s:130, start:"standing", label:"Sam"},
   {...ai, id:"faster", lap:2, time_s:122.30021, driver_name:"Sam"},
   {...ai, id:"human", source:"human", run_id:"human_test", lap:1, time_s:121, driver:"Sam"},
-  {...ai, id:"human2", source:"human", run_id:"human_test", lap:2, time_s:125, driver:"Sam"},
+  {...ai, id:"human2", source:"human", run_id:"human_test", lap:2, time_s:125, driver:"Sam", track_exit:true},
   {...ai, id:"other", run_id:"ai_other", vehicle:"pessima", time_s:99, driver_name:"Jo"},
   {...ai, id:"next", run_id:"ai_next", lap:2, time_s:124, driver_name:"Sam"},
   {id:"old", source:"human", time_s:123, clock:"wall", start:"recorded"},
@@ -92,6 +92,7 @@ async function checkCards() {
   assert.equal(toggle.attrs["aria-expanded"],"true");
   assert.equal(panel.hidden,false);
   assert.equal(cards()[2].children[2].hidden,true);
+  assert.doesNotMatch(cards()[2].children[0].textContent,/Track limits/);
   assert.equal(panel.children.length,2);
   const actions = panel.children[1].children[1];
   assert.equal(actions.children[1].href,"/download?id=standing");
@@ -113,10 +114,12 @@ async function checkCards() {
   assert.equal(more.textContent,"1 more lap");
   more.onclick();
   assert.match(rest.children[0].textContent,/\+4.000 s/);
+  assert.match(rest.children[0].textContent,/Track limits/);
   await rest.children[0].onclick();
   assert.ok($("leaderboard").hidden);
   assert.deepEqual(selection,["human2"]);
   assert.equal(cards()[2].children[2].hidden,false);
+  assert.match(cards()[2].children[2].textContent,/Track limits/);
   assert.equal(cards()[2].children[2].children[0].className,"lapEntry selected");
 
   $("leaderboardTab").onclick();
@@ -141,6 +144,7 @@ async function checkFolderForm() {
     assert.equal(options.method,"POST");
     const folders = JSON.parse(options.body);
     requests.push(folders);
+    if (folders.ai === false) return {ok:true,json:async()=>({laps:[catalog[3]],skipped:[]})};
     if (folders.ai === "missing") return {ok:false,json:async()=>({error:"AI folder could not be opened."})};
     return {ok:true,json:async()=>({laps:[custom],skipped:[]})};
   };
@@ -152,6 +156,13 @@ async function checkFolderForm() {
   assert.deepEqual(selection,[custom.id]);
   assert.equal(cards()[0].children[0].children[0].title,custom.file);
   assert.equal(JSON.parse(saved.get(folderStorage)).ai,"experiments");
+  $("skipAI").checked = true;
+  await $("skipAI").onchange();
+  assert.equal(requests.at(-1).ai,false);
+  assert.deepEqual(selection,["human"]);
+  $("skipAI").checked = false;
+  await $("skipAI").onchange();
+  assert.equal(requests.at(-1).ai,"experiments");
   $("aiFolder").value = "missing";
   await submit();
   assert.equal($("folderError").hidden,false);

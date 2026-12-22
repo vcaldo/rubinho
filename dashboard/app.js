@@ -38,6 +38,12 @@ function recordingStamp(lap) {
   const date = id.match(/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/);
   return date ? date[3]+"/"+date[2]+" · "+date.slice(4,7).join(":") : id;
 }
+function markExit(container, lap) {
+  if (!lap.track_exit) return;
+  const badge=element("span","trackExit","⚠ Track limits");
+  badge.title="Estimated exit with all four tyres outside the track";
+  container.append(badge);
+}
 function libraryLap(row,run) {
   const lap=row.lap, i=selection.indexOf(lap.id);
   const entry=element("div","lapEntry" + (i < 0 ? "" : i ? " second" : " selected"));
@@ -47,6 +53,7 @@ function libraryLap(row,run) {
   const time=element("strong","",clock(lap.time_s));
   if (run.others.length) time.append(element("small","",row===run ? "Best" : lapGap(row,run)));
   button.append(heading,time);
+  markExit(button,lap);
   if (row===run) {
     button.append(element("span","muted",recordingStamp(lap)+" · "+lap.clock+" time"));
     if (lap.label) button.append(element("span","muted",lap.label));
@@ -82,25 +89,27 @@ function library() {
     for (const run of group) list.append(runCard(run,"library"));
   }
 }
+async function readArchive(folders) {
+  const skipAI = $("skipAI").checked;
+  if (!skipAI && !folders.human && !folders.ai) return request("/api/laps");
+  const response = await fetch("/api/laps", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(skipAI ? {...folders,ai:false} : folders)
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || "Could not read recording folders.");
+  return data;
+}
 async function refresh(openId, folders=archiveFolders) {
   const version = ++archiveRevision;
   message("Reading recordings…");
   $("folderError").hidden = true;
   try {
-    let data;
-    if (folders.human || folders.ai) {
-      const response = await fetch("/api/laps", {
-        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(folders)
-      });
-      data = await response.json();
-      if (!response.ok) throw Error(data.error || "Could not read recording folders.");
-      if (openId && !data.laps.some(lap => lap.id === openId)) {
-        const defaults = await request("/api/laps");
-        const opened = defaults.laps.find(lap => lap.id === openId);
-        if (opened) data.laps.push(opened);
-      }
-    } else {
-      data = await request("/api/laps");
+    const data = await readArchive(folders);
+    if (openId && (folders.human || folders.ai) && !data.laps.some(lap => lap.id === openId)) {
+      const defaults = await readArchive({});
+      const opened = defaults.laps.find(lap => lap.id === openId);
+      if (opened) data.laps.push(opened);
     }
     if (version !== archiveRevision) return;
     revision++;
@@ -133,15 +142,22 @@ async function refresh(openId, folders=archiveFolders) {
 }
 function loadRecordingFolders() {
   try {
+    $("skipAI").checked = sessionStorage.getItem("rubinho-skip-ai") === "true";
     archiveFolders = JSON.parse(sessionStorage.getItem(folderStorage)) || {};
   } catch {
     archiveFolders = {};
   }
   $("humanFolder").value = archiveFolders.human || "";
   $("aiFolder").value = archiveFolders.ai || "";
+  $("aiFolder").disabled = $("skipAI").checked;
   $("recordingFolders").open = !!(archiveFolders.human || archiveFolders.ai);
   refresh();
 }
+$("skipAI").onchange = () => {
+  $("aiFolder").disabled = $("skipAI").checked;
+  sessionStorage.setItem("rubinho-skip-ai", String($("skipAI").checked));
+  return refresh();
+};
 $("folderForm").onsubmit = event => {
   event.preventDefault();
   return refresh(undefined, {
@@ -193,6 +209,7 @@ function showRecording() {
   laps.forEach((l,i) => {
     const row = element("div");
     row.append(tag(i), element("i"), document.createTextNode(title(l) + " · " + clock(l.time_s)));
+    markExit(row,l);
     $("key").append(row);
   });
   $("targetLabel").hidden = !laps[0].target;

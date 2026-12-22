@@ -20,8 +20,10 @@ ARCHIVE = (
 ARCHIVE_UNITS = {"ai": (UNITS, COMMON_UNITS), "human": (UNITS, LEGACY_HUMAN_UNITS, HUMAN_UNITS)}
 
 
-def candidates(root):
+def candidates(root, excluded=()):
     for pattern in ARCHIVE:
+        if ("ai" if pattern.startswith("ai_runs/") else "human") in excluded:
+            continue
         for path in root.glob(pattern):
             if archive_file(path, root):
                 yield path
@@ -165,6 +167,27 @@ def find_events(points, threshold=4):
     return log.events
 
 
+def wheel_limit(track, point, wheel, projection):
+    if projection and "x" in wheel and "y" in wheel and math.hypot(
+            wheel["x"] - point["x"], wheel["y"] - point["y"]) < 5:
+        return track.limit(wheel, projection[0])
+    return "unknown"
+
+
+def has_track_exit(data, track):
+    """Short-circuit the default four-wheel exit check without building a trajectory."""
+    if not track.sections or data["level"].lower() != "gheo_interlagos":
+        return False
+    for point in data["path"]:
+        wheels = point.get("wheels", {})
+        if not all(name in wheels for name in WHEELS):
+            continue
+        projection = track.locate(point["x"], point["y"])
+        if all(wheel_limit(track, point, wheels[name], projection) == "outside" for name in WHEELS):
+            return True
+    return False
+
+
 class Trajectory:
     def __init__(self, track, level):
         self.track = track if track.sections and level.lower() == "gheo_interlagos" else None
@@ -180,9 +203,7 @@ class Trajectory:
         projection = self.track.locate(p["x"], p["y"]) if self.track else None
         wheels = {}
         for name, w in p.get("wheels", {}).items():
-            status = "unknown"
-            if projection and "x" in w and "y" in w and math.hypot(w["x"] - p["x"], w["y"] - p["y"]) < 5:
-                status = self.track.limit(w, projection[0])
+            status = wheel_limit(self.track, p, w, projection)
             surface = w.get("surface") if w.get("load", 0) > 0 else None
             wheel = {k: w[k] for k in ("x", "y", "z", "load", *WHEEL_SIGNAL_UNITS) if number(w.get(k))}
             wheel.update(surface=surface, limit=status)

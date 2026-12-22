@@ -8,7 +8,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-from .catalog import ROOT, analyse, archive_file, candidates, folder_candidates, read_lap, summary
+from .catalog import (ROOT, analyse, archive_file, candidates, folder_candidates,
+                      has_track_exit, read_lap, summary)
 from .demo import demo
 from .feed import Feed
 from .track import DEFAULT_MOD, load_track
@@ -39,6 +40,7 @@ def handler(track, root=ROOT, demo_path=None):
     root = root.resolve()
     feed = Feed(track, root, demo_path)
     tokens, folders = {}, {}
+    exits = {}
 
     class Dashboard(BaseHTTPRequestHandler):
         def log_request(self, *args):
@@ -61,10 +63,12 @@ def handler(track, root=ROOT, demo_path=None):
                       "application/json", status=status)
 
         def list_laps(self, selected):
+            skip_ai = "ai" in selected and selected["ai"] is None
             files = [(path.relative_to(root).as_posix(), path, None, root)
-                     for path in candidates(root)
-                     if ("ai" if path.relative_to(root).parts[0] == "ai_runs" else "human") not in selected]
+                     for path in candidates(root, selected)]
             for source, folder in selected.items():
+                if folder is None:
+                    continue
                 token = tokens.setdefault((source, folder), secrets.token_urlsafe())
                 folders[token] = (source, folder)
                 files.extend((f"folders/{token}/{path.relative_to(folder).as_posix()}", path, source, folder)
@@ -72,10 +76,17 @@ def handler(track, root=ROOT, demo_path=None):
             laps, skipped = [], []
             for key, path, source, boundary in sorted(files, reverse=True):
                 try:
+                    stat = path.stat()
+                    stamp = (stat.st_mtime_ns, stat.st_size)
                     data = folder_lap(path, source) if source else read_lap(path)
-                    if data is None:
+                    if data is None or (skip_ai and data["source"] == "ai"):
                         continue
                     item = summary(data, key)
+                    previous, flagged = exits.get(path, (None, False))
+                    if previous != stamp:
+                        flagged = item["wheels"] and has_track_exit(data, track)
+                        exits[path] = stamp, flagged
+                    item["track_exit"] = flagged
                     if source:
                         item["file"] = path.relative_to(boundary).as_posix()
                     if item["source"] == "ai":
@@ -107,12 +118,16 @@ def handler(track, root=ROOT, demo_path=None):
                 values = json.loads(self.rfile.read(size))
                 if not isinstance(values, dict) or values.keys() - {"human", "ai"}:
                     raise ValueError
-                if any(not isinstance(value, str) for value in values.values()):
+                if any(not isinstance(value, str) and not (key == "ai" and value is False)
+                       for key, value in values.items()):
                     raise ValueError
             except ValueError:
                 return self.json({"error": "Invalid folder selection."}, status=400)
             selected = {}
             for source, value in values.items():
+                if value is False:
+                    selected[source] = None
+                    continue
                 if not value:
                     continue
                 try:
