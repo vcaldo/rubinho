@@ -6,6 +6,18 @@ A framework for trying improvements to lap data and seeing whether the BeamNG.dr
 
 Visit [rubinho.dibre.fun](https://rubinho.dibre.fun) to search by driver or vehicle. Open a row to see the lap, car, selected parts, tuning and available downloads. The website is read-only. Publish from Rubinho Lap Recorder or `record_lap.py` with a public driver name. No account is needed. Names are self-reported. Desktop packages include the original vehicle save. Older JSON-only recordings remain available with their original data.
 
+### Analyze public laps
+
+Choose **Analyze Lap** in the [library](https://rubinho.dibre.fun/) or [leaderboard](https://rubinho.dibre.fun/leaderboard). Choose **Compare Laps**, check two to four recordings, then press the button again. Drivers, vehicles and setups can differ. The first selection is A. Change **Reference** to move another lap to A. **Copy link** shares the ordered selection at `/analyze?ids=ID,ID`. One ID opens an individual lap.
+
+- Hover over any chart or the map, then click or tap to pin. Use the arrow buttons or Left/Right with a canvas focused. Unpin or press Escape to resume inspection. Drag the map, zoom with +/− or the wheel, and use Fit. Chart zoom centers on the sample. Use the slider to pan and Full lap to reset.
+- Speed is in km/h. The average is recorded distance divided by lap duration. Map coloring uses recorded speed, longitudinal G or pedal application when available. Solid and dashed series identify laps. Select channels, switch between applied and input pedals, inspect wheel contact and jump to estimated exits or kerbs. A dash means unavailable.
+- Individual charts use driven distance. Comparisons use the same projected circuit distance and interpolated forward crossings as the local dashboard. Sections start at reference zero, which can differ from the recording gate. The accumulated delta sums the displayed 100 m section times (including the short last section), stops at the first missing split and can differ slightly from the total due to rounding. Green means faster than A. Wall time and simulation time have separate rankings and no cross-clock deltas. Slow motion affects wall time. Legacy start lines can differ.
+- Corner groups use the project's informal boundaries. Entry and exit are the first and last speeds inside the group with a measured boundary crossing. Estimated apex speed uses a sample within 3 m of the strongest reference bend, measured using directions five segments before and after it. This is a geometric estimate for the group. Minimum speed and its gear are separate. Brake is the first applied reading ≥10% and power the first ≥90% at or after minimum speed. Positions are reference metres.
+- Rankings include all submitted laps by default. Filter by driver, vehicle, configuration, clock or track limits. Positions, driver bests and leader gaps reflect the filtered results. **Track exit** uses the unchanged four-wheel rule and 0.35 m allowance. **No exit detected** requires every section, no sample gap over 0.15 s and at least one definitely inside tyre at each sample. Otherwise the result is **Unknown** unless an exit was detected. **Pending** means analysis is queued. These are estimates, not official validation. Changing the event threshold only affects inspection.
+- The server uses the repository calibration directly, assuming the published Gheo Interlagos layout. No game files or local installation are needed for analysis. Unlike the local dashboard it cannot verify an uploader's mod against the calibration CRCs.
+
+
 ### Windows installer
 
 Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.exe) and run it as your Windows user. It includes the recorder and the original `Gheo_Interlagos.zip` by [GheoLei](https://gheolei.com/). The track is for personal single-player use. See `levels/Gheo_Interlagos/License.md` in the ZIP. Redistribution requires explicit permission from the author.
@@ -60,6 +72,10 @@ All paths are relative to https://rubinho.dibre.fun. Responses are JSON except f
 
 | Method and path | Request and result |
 | --- | --- |
+| `GET /api/leaderboard` | Same newest-first pagination as the library. Each row adds position, gap_s and driver_best within its clock, configuration, setup_hash and validity (exit, clear, unknown or null while pending). The browser reranks filtered rows. No samples. |
+| `GET /api/track` | Calibrated sections, terrain outlines, reference length and tyre allowance in metres. |
+| `GET /api/laps/ID/analysis` | Human summary, points (v in km/h, t in seconds, d driven and s projected metres), wheel limits, events, alternate exit thresholds, splits, corner groups, minimum and average speeds. Use the existing metadata endpoint for setup data. Supports gzip. |
+| `GET /api/compare?ids=A,B` | Two to four distinct numeric IDs, reference first. Returns ids, section length and delta_s arrays in the same order, starting at zero. Empty arrays indicate incompatible clocks. Fetch individual analyses for overlays. |
 | `GET /api/laps` | Returns `{total, laps, next_before}` with up to 50 metadata rows, newest first. Pass `?before=ID` using the previous `next_before` until it is null. |
 | `GET /api/laps/ID` | Returns `id`, `author`, `uploaded_at` (UTC), `time_s`, `distance_m`, `top_speed_kmh`, `points`, `vehicle`, `has_setup`, `clock` (`wall` or `simulation`) and `setup` with available configuration details, dependencies, selected parts, saved overrides and effective tuning. |
 | `GET /api/laps/ID/download` | Returns the exact original bytes as a JSON attachment named `lap_ID.json`. |
@@ -88,12 +104,14 @@ The installer lives in the persistent host directory `/opt/stacks/rubinho/downlo
 3. Check all three file hashes after uploading to staging. Move the two executables to the persistent downloads directory first and replace `latest.json` last. Update the version, size and installer digest in the site and redeploy the web container. Running an older client against the new release should offer an update. The current version must report that it is up to date.
 4. Verify `GET /downloads/latest.json` and `GET /downloads/Rubinho-Recorder.exe` over HTTPS. Both also support HEAD. The manifest contains `version`, `size` in bytes, lowercase `sha256` and a Base64 RSA/SHA-256 signature over the ASCII string `rubinho/windows-x64/VERSION/SIZE/SHA256`. The client checks the signature, version, byte count and hash before staging the update. The exit helper checks the staged and installed file hashes again before replacement.
 
+Back up SQLite before updating an existing installation (see below). The additive analyses table stores a compressed view per lap. A background worker processes missing entries serially. Changes to analysis code, shared Python modules or calibration invalidate the cache automatically. Originals and setup downloads remain independent. Analysis allows five concurrent requests, one computation at a time, 24,000 points, up to eight wheels per sample and 96,000 wheel readings per lap, 0.01–20,000 m, and 32 MiB uncompressed per view. Unsupported analyses return 422, busy requests 429. Existing uploads remain downloadable.
+
 Run these commands from WSL in the checkout to deploy or update just Rubinho.
 
 ```sh
 ssh admin@172.233.123.150 'mkdir -p /opt/stacks/rubinho'
-scp -r web Dockerfile .dockerignore compose.yaml Caddyfile.rubinho admin@172.233.123.150:/opt/stacks/rubinho/
-ssh admin@172.233.123.150 'cd /opt/stacks/rubinho && docker compose up -d --build && docker compose ps'
+scp -r web dashboard telemetry.py Dockerfile .dockerignore compose.yaml Caddyfile.rubinho admin@172.233.123.150:/opt/stacks/rubinho/
+ssh admin@172.233.123.150 'cd /opt/stacks/rubinho && docker compose up -d --build --no-deps rubinho && docker compose ps'
 ```
 
 For initial setup, point the domain to the host and append the block from `Caddyfile.rubinho` once to `/opt/stacks/beammp-manager/caddy/Caddyfile`. Keep the existing sites and the bind-mounted file in place. Back it up before editing. The running Caddy instance handles certificates, renewal and HTTP redirects. Validate and reload on the host only when changing the proxy.

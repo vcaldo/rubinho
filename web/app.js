@@ -13,6 +13,52 @@ dialog.addEventListener('click', event => {
 });
 
 const laps = [];
+const ranking = location.pathname === '/leaderboard';
+const selected = new Set();
+const initial = Number(new URLSearchParams(location.search).get('compare'));
+let comparing = !!initial;
+const validity = {exit:'Track exit', clear:'No exit detected', unknown:'Unknown', null:'Pending'};
+const fields = {author:'Driver',vehicle:'Vehicle',setup:'Configuration',validity:'Track limits',clock:'Clock'};
+el(ranking ? '#ranking' : '#library').setAttribute('aria-current','page');
+if (ranking) {
+  document.title = 'Leaderboard · Rubinho';
+  el('h1').textContent = 'Leaderboard';
+  el('#metric').textContent = 'To leader';
+  el('#stamp').textContent = 'Track limits';
+  el('#facets').hidden = el('#note').hidden = false;
+  el('#sort').hidden = true;
+}
+function selection() {
+  el('#cancel').hidden = !comparing;
+  el('#compare').textContent = comparing ? 'Compare Laps (' + selected.size + '/4)' : 'Compare Laps';
+  el('#compare').disabled = comparing && selected.size < 2;
+  for (const box of document.querySelectorAll('.pick')) {
+    box.disabled = !box.checked && selected.size >= 4;
+  }
+}
+el('#compare').onclick = () => {
+  if (comparing) location.assign('/analyze?ids=' + [...selected].join(','));
+  else { comparing = true; render(); }
+};
+el('#cancel').onclick = () => {
+  comparing = false;
+  selected.clear();
+  history.replaceState(null,'',location.pathname);
+  render();
+};
+function filters() {
+  for (const [field,label] of Object.entries(fields)) {
+    const select = document.createElement('select');
+    select.name = field;
+    select.setAttribute('aria-label',label);
+    select.add(new Option(label,''));
+    for (const value of [...new Set(laps.map(l=>l[field]))].sort()) {
+      select.add(new Option(field==='validity' ? validity[value] : value || 'Unknown',String(value)));
+    }
+    select.onchange = () => { limit=50; render(); };
+    el('#facets').append(select);
+  }
+}
 let limit = 50;
 function formatTime(seconds) {
   const ms = Math.round(seconds * 1000);
@@ -21,17 +67,21 @@ function formatTime(seconds) {
 
 function render() {
   const query = el('input').value.trim().toLowerCase();
-  const matches = laps.filter(lap => [lap.author,lap.vehicle].join(' ').toLowerCase().includes(query));
+  selection();
+  const active = [...el('#facets').children].filter(s=>s.value);
+  const matches = laps.filter(lap => active.every(s=>String(lap[s.name])===s.value) && [lap.author,lap.vehicle].join(' ').toLowerCase().includes(query));
   const order = el('select').value;
   if (order === 'time') matches.sort((a,b) => a.time_s - b.time_s);
   if (order === 'speed') matches.sort((a,b) => b.top_speed_kmh - a.top_speed_kmh);
+  if (ranking) matches.sort((a,b)=>a.clock.localeCompare(b.clock) || a.time_s-b.time_s);
+  const leaders = new Map(), personal = new Map();
+  let place=0, previous, rank;
   el('#count').textContent = matches.length;
   el('#rows').replaceChildren();
   for (const lap of matches.slice(0, limit)) {
-    const row = document.createElement('a');
-    row.href = '/laps/' + lap.id;
+    const row = document.createElement('div');
     row.className = 'row lap';
-    row.innerHTML = '<div class="author"><i></i><strong></strong></div><div data-label="Lap time"></div><div data-label="Distance"></div><div data-label="Top speed"></div><div data-label="Uploaded"></div><span class="view">Details &rarr;</span>';
+    row.innerHTML = '<div class="author"><i></i><strong></strong></div><div data-label="Lap time"></div><div data-label="Distance"></div><div data-label="Top speed"></div><div data-label="Uploaded"></div><div class="open"><a class="view">Analyze Lap</a><a>Details &rarr;</a></div>';
     row.querySelector('i').textContent = Array.from(lap.author)[0].toUpperCase();
     row.querySelector('strong').textContent = lap.author;
     const vehicle = document.createElement('span');
@@ -46,8 +96,53 @@ function render() {
     row.children[2].textContent = lap.distance_m.toLocaleString('en-US') + ' m';
     row.children[3].textContent = lap.top_speed_kmh.toFixed(1) + ' km/h';
     row.children[4].textContent = new Date(lap.uploaded_at).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'});
+    const [open,details]=row.querySelectorAll('a');
+    open.href='/analyze?ids='+lap.id;
+    details.href='/laps/'+lap.id;
+    row.onclick = event => {
+      if (event.target.closest('a,input')) return;
+      if (comparing) row.querySelector('.pick').click();
+      else location.assign(details.href);
+    };
+    if (ranking) {
+      if (!leaders.has(lap.clock)) {
+        leaders.set(lap.clock,lap.time_s);
+        place=0; previous=null;
+      }
+      const key=lap.clock+'/'+lap.author;
+      place++;
+      if (lap.time_s!==previous) rank=place;
+      previous=lap.time_s;
+      row.querySelector('i').textContent=rank;
+      if (!personal.has(key) || personal.get(key)===lap.time_s) {
+        personal.set(key,lap.time_s);
+        const best=document.createElement('span');
+        best.className='best clock';
+        best.textContent='Driver best';
+        row.querySelector('strong').append(best);
+      }
+      row.children[2].dataset.label='To leader';
+      row.children[2].textContent='+'+(lap.time_s-leaders.get(lap.clock)).toFixed(3)+' s';
+      row.children[4].dataset.label='Track limits';
+      row.children[4].textContent=validity[lap.validity];
+      row.children[4].className=lap.validity;
+    }
+    if (comparing) {
+      const pick=document.createElement('input');
+      pick.type='checkbox';
+      pick.className='pick';
+      pick.checked=selected.has(lap.id);
+      pick.setAttribute('aria-label','Compare '+lap.author+' lap '+lap.id);
+      pick.onchange=()=>{
+        if (pick.checked) selected.add(lap.id);
+        else selected.delete(lap.id);
+        selection();
+      };
+      row.querySelector('.author').prepend(pick);
+    }
     el('#rows').append(row);
   }
+  selection();
   el('#more').hidden = limit >= matches.length;
   el('#empty').hidden = matches.length > 0;
   el('#empty').textContent = laps.length ? 'No matching recordings. Try another name.' : 'No recordings yet. Share the first lap with the Rubinho recorder.';
@@ -55,13 +150,22 @@ function render() {
 el('#more').onclick = () => { limit += 50; render(); };
 el('input').oninput = el('select').onchange = () => { limit = 50; render(); };
 async function load() {
-  let url = '/api/laps';
+  const endpoint = ranking ? '/api/leaderboard' : '/api/laps';
+  let url = endpoint;
   while (url) {
     const response = await fetch(url);
     if (!response.ok) throw Error();
     const page = await response.json();
     laps.push(...page.laps);
-    url = page.next_before ? '/api/laps?before=' + page.next_before : null;
+    url = page.next_before ? endpoint+'?before=' + page.next_before : null;
+  }
+  if (laps.some(l=>l.id===initial)) selected.add(initial);
+  if (ranking) {
+    for (const lap of laps) {
+      lap.setup = lap.setup_hash ? [lap.configuration?.split('/').pop() || lap.vehicle,
+        lap.setup_hash.slice(0,12)].join(' · ') : lap.configuration;
+    }
+    filters();
   }
   render();
 }

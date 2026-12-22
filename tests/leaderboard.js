@@ -68,6 +68,7 @@ global.document = {body:node(), createElement:node, getElementById:id=>nodes[id]
 global.ResizeObserver = class { observe(){} };
 let activeFilters = {};
 global.FormData = class { constructor() { return Object.entries(activeFilters); } };
+vm.runInThisContext(fs.readFileSync("dashboard/viewer.js","utf8"));
 vm.runInThisContext(fs.readFileSync("dashboard/app.js","utf8"));
 showRecording = () => {};
 const catalog = laps.slice(0,6).map(lap => ({...lap,wheels:true,distance_m:4200,top_speed_kmh:200}));

@@ -6,6 +6,7 @@
   <title>Rubinho · Lap telemetry</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/leaderboard.js"></script>
+  <script defer src="/viewer.js"></script>
   <script defer src="/app.js"></script>
   <script defer src="/signals.js"></script>
   <script defer src="/live.js"></script>
@@ -87,6 +88,7 @@
       <div class="heading"><h2>Completed laps</h2><span id="completed">0</span></div>
       <div id="history"></div>
     </aside>
+    <!-- viewer -->
     <section class="track card">
       <div class="heading">
         <div><h1 id="trackName">Gheo Interlagos</h1><div id="trackMeta" class="muted"></div></div>
@@ -104,7 +106,9 @@
       <div class="layers">
         <label><input id="paving" type="checkbox" checked>Terrain</label>
         <label><input id="lines" type="checkbox" checked>White lines</label>
+        <!-- local -->
         <label id="targetLabel"><input id="target" type="checkbox"><span id="targetName">AI target A</span></label>
+        <!-- local -->
         <div id="terrainKey"><span>Kerb</span><span>Grass</span><span>Gravel</span><span>Paving</span></div>
         <span id="mapHint">Scroll to zoom · Drag to pan</span>
       </div>
@@ -166,6 +170,7 @@
       <div class="driver graph"><canvas id="forces" aria-label="Longitudinal, lateral and vertical acceleration by distance, in g"></canvas></div>
       <div id="split"></div>
     </section>
+    <!-- viewer -->
   </main>
   <div id="message" role="status" hidden></div>
 </body>

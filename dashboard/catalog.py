@@ -2,6 +2,7 @@
 import json
 import math
 import os
+from bisect import bisect_right
 from pathlib import Path
 
 from telemetry import (COMMON_UNITS, HUMAN_UNITS, LEGACY_HUMAN_UNITS, SCHEMA, UNITS,
@@ -89,7 +90,7 @@ def summary(data, key):
             "wheels": any(p.get("wheels") for p in data["path"])}
 
 
-def section_times(points, length, duration):
+def crossings_at(points, length, gates):
     """Interpolate forward crossings of fixed gates, even across a rotated recording seam."""
     crossings = {}
     for a, b in zip(points, points[1:]):
@@ -100,13 +101,19 @@ def section_times(points, length, duration):
             y += length
         if not 0 < y - x < 20:
             continue
-        gate = min((int(x // SECTION) + 1) * SECTION, length)
+        gate = gates[bisect_right(gates, x)] if x < length else length
         if x == 0:
             crossings[0] = a["t"]
         if gate <= y:
-            key = 0 if gate == length else int(gate // SECTION)
+            key = 0 if gate == length else gate
             crossings[key] = a["t"] + (b["t"] - a["t"]) * (gate - x) / (y - x)
+    return crossings
+
+
+def section_times(points, length, duration):
     count = math.ceil(length / SECTION)
+    gates = [i * SECTION for i in range(count)] + [length]
+    crossings = {int(s // SECTION): t for s, t in crossings_at(points, length, gates).items()}
     return [round((crossings[(i + 1) % count] - crossings[i]) % duration, 4)
             if i in crossings and (i + 1) % count in crossings else None for i in range(count)]
 

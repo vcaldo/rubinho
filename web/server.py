@@ -1,4 +1,5 @@
 """Public Rubinho archive. Run behind the TLS proxy."""
+import gzip
 import hashlib
 import json
 import math
@@ -14,9 +15,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 if __package__:
-    from . import packages
+    from . import analysis, packages
 else:
-    import packages
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from web import analysis, packages
 
 ROOT = Path(__file__).parent
 DB = Path(os.environ.get("RUBINHO_DB", "laps.sqlite3"))
@@ -33,6 +36,7 @@ rate_lock = threading.Lock()
 
 def initialize():
     with closing(sqlite3.connect(DB)) as db:
+        analysis.initialize(db)
         db.execute("""CREATE TABLE IF NOT EXISTS laps (
             id INTEGER PRIMARY KEY AUTOINCREMENT, fingerprint TEXT UNIQUE NOT NULL,
             author TEXT NOT NULL, uploaded_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -193,10 +197,15 @@ def allowed(ip):
 class Handler(BaseHTTPRequestHandler):
     timeout = 20  # seconds per socket operation
 
-    def reply(self, status, data, mime="application/json", filename=None):
+    def reply(self, status, data, mime="application/json", filename=None, compressed=False):
         if not isinstance(data, bytes):
             data = json.dumps(data).encode()
+        if compressed and not re.search(r"\bgzip\b(?!\s*;\s*q=0(?:\.0*)?(?:,|$))", self.headers.get("Accept-Encoding", "")):
+            data = gzip.decompress(data)
+            compressed = False
         self.send_response(status)
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
@@ -223,6 +232,46 @@ class Handler(BaseHTTPRequestHandler):
             if self.command != "HEAD":
                 shutil.copyfileobj(file, self.wfile, length=256 * 1024)
 
+    def telemetry(self, db, url):
+        if not analysis.requests.acquire(False):
+            return self.reply(429, {"error": "Busy. Try again shortly."})
+        try:
+            if url.path == "/api/track":
+                return self.reply(200, analysis.TRACK.as_dict())
+            if url.path == "/api/leaderboard":
+                before = int(parse_qs(url.query).get("before", [2**63-1])[0])
+                # The container has no writable temporary directory for window sorts.
+                db.execute("PRAGMA temp_store=MEMORY")
+                rows = db.execute(f"""WITH ranked AS (
+                    SELECT {COLUMNS},
+                        rank() OVER (PARTITION BY clock ORDER BY time_s) AS position,
+                        time_s - min(time_s) OVER (PARTITION BY clock) AS gap_s,
+                        time_s = min(time_s) OVER (PARTITION BY clock,author) AS driver_best
+                    FROM laps)
+                    SELECT ranked.*, validity,
+                        substr(coalesce(json_extract(details,'$.configuration'),json_extract(details,'$.path')),1,200)
+                        AS configuration, json_extract(details,'$.sha256') AS setup_hash
+                    FROM ranked JOIN laps USING(id) LEFT JOIN analyses ON id=lap_id AND version=?
+                    WHERE id < ? ORDER BY id DESC LIMIT ?""", (analysis.VERSION, before, PAGE + 1)).fetchall()
+                return self.reply(200, dict(laps=list(map(dict, rows[:PAGE])),
+                                            next_before=rows[PAGE-1]["id"] if len(rows)>PAGE else None))
+            if url.path == "/api/compare":
+                value = parse_qs(url.query, max_num_fields=1).get("ids", [""])[0]
+                if not re.fullmatch(r"[1-9]\d{0,17}(,[1-9]\d{0,17}){1,3}", value, re.ASCII):
+                    raise ValueError
+                ids = list(map(int, value.split(",")))
+                if len(set(ids)) != len(ids):
+                    raise ValueError
+                return self.reply(200, analysis.compare(db, ids))
+            payload = analysis.fetch(db, int(url.path.split("/")[3]))
+            if not payload:
+                return self.reply(422, {"error": "Unsupported recording or analysis limit exceeded"})
+            return self.reply(200, payload, compressed=True)
+        except KeyError:
+            return self.reply(404, {"error": "Recording not found"})
+        finally:
+            analysis.requests.release()
+
     def dispatch(self):
         try:
             url = urlsplit(self.path)
@@ -245,10 +294,21 @@ class Handler(BaseHTTPRequestHandler):
                 if self.command == "POST":
                     if url.path == "/api/laps":
                         return self.upload(db)
+                elif (url.path in ("/api/track", "/api/compare", "/api/leaderboard")
+                      or re.fullmatch(r"/api/laps/[1-9][0-9]{0,17}/analysis", url.path)):
+                    return self.telemetry(db, url)
+                elif url.path == "/analyze":
+                    template = (ROOT / "analyze.html").read_bytes()
+                    shared = (analysis.DASH / "index.html").read_bytes()
+                    viewer = b"".join(shared.split(b"<!-- viewer -->")[1].split(b"<!-- local -->")[::2])
+                    return self.reply(200, template.replace(b"<!-- viewer -->", viewer), "text/html; charset=utf-8")
+                elif url.path in ("/viewer.js", "/signals.js", "/viewer.css"):
+                    file = analysis.DASH / ("style.css" if url.path == "/viewer.css" else url.path[1:])
+                    return self.reply(200, file.read_bytes(), "text/css" if file.suffix == ".css" else "text/javascript")
                 elif re.fullmatch(r"/laps/[0-9]+", url.path):
                     return self.reply(200, (ROOT / "lap.html").read_bytes(), "text/html; charset=utf-8")
-                elif url.path in ("/", "/app.js", "/lap.js", "/style.css", "/track.svg"):
-                    file = ROOT / (url.path[1:] or "index.html")
+                elif url.path in ("/", "/leaderboard", "/app.js", "/analyze.js", "/analyze.css", "/lap.js", "/style.css", "/track.svg"):
+                    file = ROOT / ("index.html" if url.path in ("/", "/leaderboard") else url.path[1:])
                     mime = {".html":"text/html; charset=utf-8", ".css":"text/css",
                             ".js":"text/javascript", ".svg":"image/svg+xml"}[file.suffix]
                     return self.reply(200, file.read_bytes(), mime)
@@ -315,4 +375,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     initialize()
+    threading.Thread(target=analysis.warm, args=(DB,), daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

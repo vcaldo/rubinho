@@ -1,3 +1,15 @@
 *
 !web/
 !web/*
+!telemetry.py
+!dashboard/
+dashboard/*
+!dashboard/__init__.py
+!dashboard/catalog.py
+!dashboard/corners.py
+!dashboard/track.py
+!dashboard/interlagos.json
+!dashboard/viewer.js
+!dashboard/signals.js
+!dashboard/style.css
+!dashboard/index.html

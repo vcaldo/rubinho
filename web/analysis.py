@@ -1,0 +1,194 @@
+"""Bounded public views of immutable human recordings."""
+import gzip
+import hashlib
+import json
+import sqlite3
+import threading
+import time
+from contextlib import closing
+from pathlib import Path
+
+from dashboard import catalog, corners, track
+from telemetry import finite
+
+MAX_POINTS = 24000  # samples per lap
+MAX_WHEELS = 8  # wheels per sample
+MAX_DISTANCE = 20000  # m per recording
+MAX_BYTES = 32 * 1024**2  # uncompressed bytes per response
+DASH = track.REFERENCE.parent
+VERSION = hashlib.sha256(b"".join(p.read_bytes() for p in (
+    track.REFERENCE, Path(__file__), DASH / "catalog.py", DASH / "corners.py",
+    DASH / "track.py", DASH.parent / "telemetry.py"))).hexdigest()
+calibration = json.loads(track.REFERENCE.read_bytes())
+TRACK = track.Track(calibration["sections"], calibration["outlines"])
+compute = threading.Lock()
+requests = threading.BoundedSemaphore(5)
+
+
+def initialize(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS analyses (
+        lap_id INTEGER PRIMARY KEY, version TEXT NOT NULL, validity TEXT NOT NULL,
+        splits TEXT NOT NULL, payload BLOB)""")
+
+
+def corner_stats(points, duration):
+    length = TRACK.length
+    gates = [a for a, *_ in corners.SECTORS] + [length]
+    times = catalog.crossings_at(points, length, gates)
+    result = []
+    for a, end, number, name in corners.SECTORS:
+        b = min(end, length)
+        stop = b % length
+        elapsed = (times[stop] - times[a]) % duration if a in times and stop in times else None
+        samples = sorted((p for p in points if p["s"] is not None and a <= p["s"] < b),
+                         key=lambda p: p["s"])
+        row = dict(name=f"T{number} · {name}", start=a, end=b, time=elapsed)
+        result.append(row)
+        if not samples:
+            continue
+        slow = min(samples, key=lambda p: p["v"])
+        row.update(minimum=slow["v"], slow=slow["s"], gear=slow["gear"])
+        if a in times:
+            row["entry"] = samples[0]["v"]
+        if stop in times:
+            row["exit"] = samples[-1]["v"]
+        for p in samples:
+            if p.get("brake", 0) >= corners.BRAKE:
+                row.setdefault("brake", p["s"])
+            if p["s"] >= slow["s"] and p.get("throttle", 0) >= corners.THROTTLE:
+                row.setdefault("power", p["s"])
+        # Approximate the geometric apex by the strongest bend of the reference.
+        def bend(i):
+            segments = TRACK.segments
+            u, v = segments[i - 5], segments[(i + 5) % len(segments)]
+            return 1 - u[2] * v[2] - u[3] * v[3]
+
+        apex = max((i for i, seg in enumerate(TRACK.segments) if a <= seg[-1] < b), key=bend)
+        station = TRACK.segments[apex][-1]
+        near = min(samples, key=lambda p: abs(p["s"] - station))
+        if abs(near["s"] - station) < 3 and bend(apex) > .005:
+            row.update(apex=near["v"], apex_m=near["s"])
+    return result
+
+
+def analyse(data, row):
+    points = data["path"]
+    if not 0.01 <= row["distance_m"] <= MAX_DISTANCE:
+        raise ValueError
+    if len(points) > MAX_POINTS or sum(len(p.get("wheels", {})) for p in points) > MAX_POINTS * 4:
+        raise ValueError
+    for p in points:
+        if max(abs(p[k]) for k in "xyztv") > 100000:
+            raise ValueError
+        wheels = p.get("wheels", {})
+        if len(wheels) > MAX_WHEELS:
+            raise ValueError
+        for w in wheels.values():
+            if not isinstance(w, dict):
+                raise ValueError
+            for key in ("x", "y", "width", "load"):
+                if key in w and not finite(w[key]):
+                    w.pop(key)
+            if not isinstance(w.get("surface"), str) or len(w["surface"]) > 80:
+                w.pop("surface", None)
+        if not finite(p.get("gear")):
+            p.pop("gear", None)
+        if not isinstance(p.get("gearbox"), str):
+            p.pop("gearbox", None)
+    data["level"] = "gheo_interlagos"
+    view = catalog.analyse(data, TRACK)
+    samples = view["points"]
+    view["exits"] = {n: [e for e in catalog.find_events(samples, n) if e["kind"] == "exit"]
+                     for n in (1, 2, 3)}
+    outside = any(e["kind"] == "exit" for e in view["events"])
+    # A single definitely inside tyre rules out a four-wheel exit at this sample.
+    covered = (all(t is not None for t in view["splits"])
+               and all(b["t"] - a["t"] <= catalog.MAX_GAP for a, b in zip(samples, samples[1:]))
+               and all(any(p["wheels"].get(k, {}).get("limit") == "inside"
+                           for k in catalog.WHEELS) for p in samples))
+    validity = "exit" if outside else "clear" if covered else "unknown"
+    gate = data.get("gate")
+    if (not isinstance(gate, dict) or not all(finite(gate.get(k)) for k in "xy")
+            or not isinstance(gate.get("dir"), dict) or not all(finite(gate["dir"].get(k)) for k in "xy")):
+        view["gate"] = points[0]
+    view.update(dict(row), level=data["level"], vehicle=row["vehicle"] or "Unknown",
+                configuration=data.get("vehicle_config_path"), validity=validity, track_exit=outside,
+                wheels=any(p["wheels"] for p in samples), minimum=min(p["v"] for p in samples),
+                average=row["distance_m"] * 3.6 / row["time_s"],
+                corners=corner_stats(samples, row["time_s"]))
+    return view
+
+
+def cached(db, key, column):
+    return db.execute(f"SELECT {column} FROM analyses WHERE lap_id=? AND version=?", (key, VERSION)).fetchone()
+
+
+def fetch(db, key, summary=False):
+    column = "splits" if summary else "payload"
+    hit = cached(db, key, column)
+    if hit:
+        return hit[0]
+    with compute:
+        hit = cached(db, key, column)
+        if hit:
+            return hit[0]
+        row = db.execute("""SELECT id,author,vehicle,clock,time_s,distance_m,top_speed_kmh,points AS count
+                            FROM laps WHERE id=?""", (key,)).fetchone()
+        if not row:
+            raise KeyError
+        try:
+            if row["count"] > MAX_POINTS:
+                raise ValueError
+            raw = db.execute("SELECT original FROM laps WHERE id=?", (key,)).fetchone()[0]
+            view = analyse(json.loads(raw), row)
+            encoded = json.dumps(view, separators=(",", ":"), allow_nan=False).encode()
+            if len(encoded) > MAX_BYTES:
+                raise ValueError
+            payload = gzip.compress(encoded, compresslevel=2)
+            validity, splits = view["validity"], view["splits"]
+        except (ValueError, KeyError, TypeError, RecursionError, OverflowError, AttributeError):
+            payload, validity, splits = None, "unknown", []
+        with db:
+            db.execute("INSERT OR REPLACE INTO analyses VALUES (?,?,?,?,?)",
+                       (key, VERSION, validity, json.dumps(splits), payload))
+        return json.dumps(splits) if summary else payload
+
+
+def warm(path):
+    """Process one missing entry at a time outside library requests."""
+    with closing(sqlite3.connect(path)) as db:
+        db.row_factory = sqlite3.Row
+        while True:
+            try:
+                row = db.execute("""SELECT id FROM laps LEFT JOIN analyses
+                    ON lap_id=id AND version=? WHERE lap_id IS NULL ORDER BY id DESC LIMIT 1""",
+                                 (VERSION,)).fetchone()
+                if row:
+                    fetch(db, row[0])
+                    continue
+            except sqlite3.Error:
+                db.rollback()
+            time.sleep(5)
+
+
+def compare(db, ids):
+    rows = []
+    for key in ids:
+        splits = json.loads(fetch(db, key, summary=True))
+        if not splits:
+            raise ValueError
+        row = db.execute("SELECT clock FROM laps WHERE id=?", (key,)).fetchone()
+        rows.append((row[0], splits))
+    clock, reference = rows[0]
+    deltas = []
+    for source, splits in rows:
+        total = 0
+        series = [0] if source == clock else []
+        if series:
+            for a, b in zip(reference, splits):
+                if a is None or b is None:
+                    break
+                total += b - a
+                series.append(round(total, 4))
+        deltas.append(series)
+    return dict(ids=ids, delta_s=deltas, section=catalog.SECTION)

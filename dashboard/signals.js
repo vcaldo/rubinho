@@ -77,14 +77,16 @@ function signalText(field,value) {
 
 function drawSignals() {
   plottedLap=laps[focus];
+  const sources=viewer.overlay ? laps : [plottedLap];
   const raw=$("rawPedals");
-  raw.disabled=!plottedLap.points.some(p=>plots[0].series.some(s=>Number.isFinite(p[s.key+"Input"])));
+  raw.disabled=!sources.some(l=>l.points.some(p=>plots[0].series.some(s=>Number.isFinite(p[s.key+"Input"]))));
   if (raw.disabled) $("pedalMode").value="";
   for (const plot of plots) {
+    if ($(plot.id).parentElement?.hidden) continue;
     const steering=plot.id==="steering", pedals=plot.id==="pedals";
     for (const s of plot.series) {
       s.field=s.key+(pedals ? $("pedalMode").value : "");
-      s.toggle.disabled=!plottedLap.points.some(p=>Number.isFinite(p[s.field]));
+      s.toggle.disabled=!sources.some(l=>l.points.some(p=>Number.isFinite(p[s.field])));
     }
     if (steering && !plot.series.some(s=>s.toggle.checked && !s.toggle.disabled)) {
       const available=plot.series.find(s=>!s.toggle.disabled);
@@ -96,7 +98,7 @@ function drawSignals() {
     if (!pedals) {
       const step=angle ? 30 : steering ? .25 : .5;
       max=step;
-      for (const s of visible) for (const p of plottedLap.points) {
+      for (const s of visible) for (const lap of sources) for (const p of lap.points) {
         if (Number.isFinite(p[s.field])) max=Math.max(max,Math.abs(p[s.field]));
       }
       max=Math.ceil(max/step)*step;
@@ -120,7 +122,11 @@ function drawSignals() {
       c.fillText(plot.series.every(s=>s.toggle.disabled) ? "Signals unavailable" : "Select a series",
         x+width/2,top+height*.35);
     }
-    for (const s of visible) drawSignal(c,plot,s,plottedLap);
+    clipChart(c);
+    sources.forEach((lap,i)=>{
+      if (i) c.setLineDash([4*i,4]);
+      for (const s of visible) drawSignal(c,plot,s,lap);
+    });
   }
 }
 
@@ -145,9 +151,10 @@ function drawSignal(c,plot,s,lap) {
 }
 
 function highlightSignals(p) {
-  if (plottedLap!==laps[focus]) drawSignals();
+  if (!viewer.overlay && plottedLap!==laps[focus]) drawSignals();
   const x=distanceX(p);
   for (const plot of plots) {
+    if ($(plot.id).parentElement?.hidden) continue;
     const c=restore($(plot.id),plot.base);
     if (x!=null) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
     for (const s of plot.series) {

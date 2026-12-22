@@ -70,6 +70,8 @@ async function loadLap() {
   el('#date').textContent = 'UPLOADED ' + new Date(lap.uploaded_at).toLocaleDateString('en-GB');
   el('#model').textContent = [lap.vehicle || 'Unknown vehicle', setup.game && 'BeamNG ' + setup.game].filter(Boolean).join(' · ');
   el('#config').textContent = setup.name || setup.path || setup.configuration || 'Configuration unavailable';
+  el('#open').href = '/analyze?ids=' + lap.id;
+  el('#compare').href = '/?compare=' + lap.id;
   el('#json').href = base + '/download';
   if (lap.has_setup) {
     el('#pc').hidden = el('#zip').hidden = false;

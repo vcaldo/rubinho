@@ -29,7 +29,7 @@ global.document = {
 for (const [,id] of fs.readFileSync("dashboard/index.html","utf8").matchAll(/ id="(\w+)"/g)) nodes[id]=node();
 global.window = {devicePixelRatio:1};
 global.ResizeObserver = class { observe(){} };
-for (const name of ["leaderboard","app","signals"]) vm.runInThisContext(fs.readFileSync("dashboard/"+name+".js","utf8"));
+for (const name of ["leaderboard","viewer","app","signals"]) vm.runInThisContext(fs.readFileSync("dashboard/"+name+".js","utf8"));
 
 laps=[{...lap,level:"gheo_interlagos",vehicle:"test-car",wheels:true,events:[]}];
 track={length:0,road:[]};
@@ -43,6 +43,15 @@ chartArea={x:44,width:633,y:14,height:140};
 $("pedalMode").value="Input";
 setDriverView(true);
 drawSignals();
+
+// Hidden charts have zero-sized canvases and cannot be copied with drawImage.
+$("pedals").parentElement={hidden:true};
+plots[0].base=null;
+updateSignals();
+assert.equal(plots[0].base,null);
+$("pedals").parentElement.hidden=false;
+updateSignals();
+assert.ok(plots[0].base);
 
 const charts=["chart","pedals","steering","forces"];
 for (const id of charts) {
