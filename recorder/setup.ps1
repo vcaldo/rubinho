@@ -2,7 +2,8 @@ param(
     [string]$Python = "python",
     [string]$Compiler = "makensis.exe",
     [string]$Track = "$env:LOCALAPPDATA\BeamNG\BeamNG.drive\current\mods\Gheo_Interlagos.zip",
-    [string]$Output = (Join-Path $PSScriptRoot "..\..\Rubinho-packages")
+    [string]$Output = (Join-Path $PSScriptRoot "..\..\Rubinho-packages"),
+    [switch]$SignUpdate
 )
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -25,6 +26,10 @@ try {
         & $Compiler /V2 setup.nsi
         if ($LASTEXITCODE) { throw "NSIS build failed." }
         Copy-Item -LiteralPath "$stage\Rubinho-Setup.exe" -Destination $dest
+        if ($SignUpdate) {
+            Copy-Item -LiteralPath "$stage\Rubinho Lap Recorder.exe" -Destination "$dest\Rubinho-Recorder.exe"
+            & "$PSScriptRoot\sign-update.ps1" -Output $dest
+        }
         Get-FileHash -LiteralPath "$dest\Rubinho-Setup.exe"
     } finally { Pop-Location }
 } finally {

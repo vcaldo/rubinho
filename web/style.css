@@ -56,7 +56,7 @@ dialog .download{display:block;margin:16px 0 22px}
 dialog ol{padding:0;list-style:none;counter-reset:step}
 dialog li{counter-increment:step;position:relative;padding-left:40px;margin-bottom:18px}
 dialog li::before{content:counter(step);position:absolute;left:0;top:-2px;border-radius:50%;width:28px;line-height:28px;text-align:center;background:#17342e;color:var(--mint);font-weight:bold}
-.publishing{padding:16px;border:1px solid #26473f;background:#122521;border-radius:10px}
+.publishing{margin-top:16px;padding:16px;border:1px solid #26473f;background:#122521;border-radius:10px}
 .publishing h3{color:var(--mint)}
 .publishing p+p,dialog code{margin-top:8px}
 code{display:block;background:#080e15;color:var(--mint);padding:14px;line-height:1.6;overflow-wrap:anywhere}

@@ -1,6 +1,10 @@
 Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
 
 1. Run Rubinho-Setup.exe and open Rubinho Lap Recorder.
+   Optional automatic updates check rubinho.dibre.fun at startup and every
+   six hours. Verified recorder updates install when you close the app.
+   Allow a few seconds before reopening. You can change this option or
+   check for updates manually in the recorder. Track files stay unchanged.
 2. Check the detected BeamNG user folder. For custom locations, use Browse
    to choose the folder shown by the launcher under Manage User Folder.
    Click Install Track. Wait for calibration verification, then restart BeamNG.

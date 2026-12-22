@@ -85,6 +85,22 @@ class SharingTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404)
             caught.exception.close()
 
+    def test_release_routes_are_separate_from_the_install_bundle(self):
+        manifest = self.root / "latest.json"
+        recorder = self.root / "Rubinho-Recorder.exe"
+        with patch.object(server, "INSTALLER", self.root / "Rubinho-Setup.exe"):
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(self.url + "/downloads/latest.json")
+            self.assertEqual(caught.exception.code, 404)
+            caught.exception.close()
+            manifest.write_bytes(b'{"version":"1.1.0"}')
+            recorder.write_bytes(b"recorder only")
+            for path in (manifest, recorder):
+                with urlopen(self.url + "/downloads/" + path.name) as response:
+                    self.assertEqual(response.read(), path.read_bytes())
+                    if path == manifest:
+                        self.assertEqual(response.headers["Cache-Control"], "no-store")
+
     def test_invalid_uploads(self):
         for author, raw in [("", self.file.read_bytes()), ("Alice", b"[]"), ("Alice", b"{"),
                             ("Alice", b'{"info":NaN}'), ("Alice", b'{"path":[],"path":[]}')]:

@@ -228,6 +228,13 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             if self.command in ("HEAD", "GET") and url.path == "/downloads/Rubinho-Setup.exe":
                 return self.attachment(INSTALLER)
+            if self.command in ("HEAD", "GET") and url.path == "/downloads/latest.json":
+                manifest = INSTALLER.with_name("latest.json")
+                if manifest.is_file():
+                    return self.reply(200, manifest.read_bytes())
+                return self.reply(404, {"error":"No release available"})
+            if self.command in ("HEAD", "GET") and url.path == "/downloads/Rubinho-Recorder.exe":
+                return self.attachment(INSTALLER.with_name("Rubinho-Recorder.exe"))
             mod = re.fullmatch(r"/downloads/mods/([0-9a-f]{64})\.(zip|txt)", url.path)
             if mod and self.command in ("HEAD", "GET"):
                 archive = packages.mod_file(mod[1])

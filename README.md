@@ -15,6 +15,12 @@ Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.e
 3. Restart BeamNG.drive, load Gheo Interlagos in single player, and follow [START HERE.txt](recorder/START%20HERE.txt). Publishing is enabled by default. Turn it off before recording a private lap. Click **Record Lap** and confirm or edit the driver name. The app remembers your settings in `~/.rubinho/desktop.json`.
 4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
 
+### Recorder updates
+
+Install version 1.1.0 or later once to get the updater. On the components page, select **Automatically update the recorder on exit** to opt in. You can also toggle **Automatically update Rubinho** in the installed app. The preference is stored as `auto-update.enabled` in the installation folder. Automatic updates are off by default and independent of lap publishing.
+
+Rubinho checks at launch and every six hours while idle. **Check for updates** works with automatic checks off and asks before downloading a newer version. After the recorder confirms a verified download, close it normally and wait a few seconds before reopening. The updater replaces only the recorder executable. It preserves the previous executable as `Rubinho Lap Recorder.exe.previous`, along with the original track, settings, pending uploads and recordings. If the check or download fails, keep using the installed version and retry later. The update requires Windows PowerShell, a writable installation folder and HTTPS access to rubinho.dibre.fun.
+
 ### Reproduce a setup
 
 Open the lap page, check the game version and install the listed dependencies. Download **Full package**. Copy its `vehicles` directory into the active BeamNG user folder, keeping the relative paths and preserving existing files. Select the corresponding configuration for the vehicle. The standalone `.pc` download has the original filename. Use the SHA-256 on the lap page to check it. For automated checks, `vehicle_config.prepare_vehicle` verifies the original configuration hash, selected parts and effective tuning, including defaults. It backs up the current vehicle before replacement.
@@ -74,6 +80,13 @@ Vehicle downloads require an operator license review. For a release that explici
 The Linode stack lives in `/opt/stacks/rubinho`. The app listens on container port 8080 with no published host port. Compose joins the existing Caddy network `beammp-manager_default` (override with `PROXY_NETWORK`). SQLite stores metadata and original files in `/data/laps.sqlite3` on the named volume `rubinho_archive`. Keep at least 5 GiB free on the host. Never use `docker compose down -v` when updating.
 
 The installer lives in the persistent host directory `/opt/stacks/rubinho/downloads` mounted read-only at `/downloads`. Only `GET` and `HEAD /downloads/Rubinho-Setup.exe` expose the package. Keep it outside the image and repository. For a release, upload the installer under a temporary name there, compare its SHA-256 to the local build, then rename it to `Rubinho-Setup.exe` and update the displayed size and digest in `web/index.html`. Verify the HTTPS download against the same digest. The mod is included only in the installer.
+
+#### Publish a recorder update
+
+1. Increase `VERSION` in `recorder_update.py` using three numeric components. Never reuse a released version. Build with `recorder/setup.ps1 -SignUpdate` using the [Windows build tools](#experimental-short-start). The same build produces the installer, `Rubinho-Recorder.exe` and `latest.json`. The latter two files are the only ones required for an automatic update.
+2. Signing uses the non-exportable Windows user key container `Rubinho.Update.Release.v1` on the release machine. Keep that Windows profile available. Losing the key requires distributing a fresh installer with a new pinned public key. An unsigned build can still produce a standalone installer. The update signature is separate from Windows Authenticode.
+3. Check all three file hashes after uploading to staging. Move the two executables to the persistent downloads directory first and replace `latest.json` last. Update the version, size and installer digest in the site and redeploy the web container. Running an older client against the new release should offer an update. The current version must report that it is up to date.
+4. Verify `GET /downloads/latest.json` and `GET /downloads/Rubinho-Recorder.exe` over HTTPS. Both also support HEAD. The manifest contains `version`, `size` in bytes, lowercase `sha256` and a Base64 RSA/SHA-256 signature over the ASCII string `rubinho/windows-x64/VERSION/SIZE/SHA256`. The client checks the signature, version, byte count and hash before staging the update. The exit helper checks the staged and installed file hashes again before replacement.
 
 Run these commands from WSL in the checkout to deploy or update just Rubinho.
 

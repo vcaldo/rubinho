@@ -10,12 +10,13 @@ import threading
 import tkinter as tk
 import uuid
 from pathlib import Path, PurePosixPath
-from tkinter import filedialog, simpledialog, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from types import SimpleNamespace
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import ai_lap
 import lap_upload
+import recorder_update as updater
 import track_install
 import record_telemetry
 import telemetry
@@ -225,7 +226,7 @@ class RecorderWindow:
         self.upload_status = tk.StringVar()
         self.attempt = None
         self.closing = False
-        root.title("Rubinho Lap Recorder")
+        root.title(f"Rubinho Lap Recorder {updater.VERSION}")
         root.minsize(660, 480)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -266,12 +267,98 @@ class RecorderWindow:
         self.message = tk.StringVar(value="Ready when your car is stopped.")
         ttk.Label(panel, textvariable=self.message, wraplength=565).pack(anchor="w", pady=(16, 0))
         ttk.Label(panel, textvariable=self.upload_status, wraplength=565).pack(anchor="w", pady=6)
+        self.pending_update = None
+        self.checking = False
+        self.installed = getattr(sys, "frozen", False) and Path(sys.executable).name == updater.APP
+        if self.installed:
+            self.update_controls(panel)
         if self.upload.get():
             for author in set(lap_upload.pending_drivers(self.folder, lap_upload.DEFAULT_SERVER)):
                 self.worker(author)
             if self.author.get().strip():
                 self.worker()
         root.after(UI_POLL, self.update)
+
+    def update_controls(self, panel):
+        self.install_dir = Path(sys.executable).parent
+        self.flag = self.install_dir / updater.FLAG
+        self.automatic = tk.BooleanVar(value=self.flag.is_file())
+        self.update_status = tk.StringVar(value="Updates install when you close Rubinho.")
+        ttk.Separator(panel).pack(fill="x", pady=10)
+        row = ttk.Frame(panel)
+        row.pack(fill="x")
+        ttk.Checkbutton(row, text="Automatically update Rubinho", variable=self.automatic,
+                        command=self.toggle_updates).pack(side="left")
+        self.check_button = ttk.Button(row, text="Check for updates", command=lambda: self.check_updates(True))
+        self.check_button.pack(side="right")
+        ttk.Label(panel, textvariable=self.update_status, wraplength=565).pack(anchor="w", pady=5)
+        failed = self.install_dir / (updater.APP + ".update-failed")
+        if failed.exists():
+            self.update_status.set("Last update failed. Close other copies and check for updates again.")
+            try:
+                failed.unlink()
+            except OSError:
+                pass
+        self.root.after(1500, self.periodic_check)
+
+    def toggle_updates(self):
+        try:
+            if self.automatic.get():
+                self.flag.touch()
+                self.check_updates()
+            else:
+                self.flag.unlink(missing_ok=True)
+                self.pending_update = None
+                self.update_status.set("Automatic updates off.")
+        except OSError:
+            self.automatic.set(self.flag.is_file())
+            self.update_status.set("Cannot change preferences. Check installation folder permissions.")
+
+    def periodic_check(self):
+        if self.automatic.get() and not self.attempt and not self.installing:
+            self.check_updates()
+        self.root.after(updater.INTERVAL, self.periodic_check)
+
+    def check_updates(self, manual=False):
+        if self.checking or self.pending_update:
+            return
+        self.checking = True
+        self.check_button.state(["disabled"])
+        self.update_status.set("Checking for updates…")
+        self.update_task("release", manual, updater.latest)
+
+    def update_task(self, event, manual, operation):
+        def run():
+            try:
+                result = operation()
+            except Exception:
+                self.inbox.put(("update_error", (manual, None)))
+                return
+            self.inbox.put((event, (manual, result)))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def update_result(self, event, manual, result):
+        if not manual and not self.automatic.get():
+            self.update_status.set("Automatic updates off.")
+        elif event == "update_error":
+            self.update_status.set("Could not verify or download the update. Current version kept.")
+        elif event == "release" and result is None:
+            self.update_status.set(f"Rubinho {updater.VERSION} is up to date.")
+        elif event == "release":
+            name = result["version"]
+            if not manual or messagebox.askyesno("Update Rubinho",
+                    f"Download version {name} and install it when you close Rubinho?", parent=self.root):
+                self.update_status.set(f"Downloading Rubinho {name}…")
+                self.update_task("downloaded", manual,
+                                 lambda: (updater.download(result, self.install_dir), result))
+                return
+            self.update_status.set(f"Version {name} is available.")
+        else:
+            self.pending_update = result
+            self.update_status.set(f"Verified version {result[1]['version']}. Close Rubinho to install it.")
+        self.checking = False
+        self.check_button.state(["!disabled"])
 
     def save_settings(self):
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
@@ -361,6 +448,12 @@ class RecorderWindow:
 
     def close(self):
         if self.attempt is None:
+            if self.pending_update:
+                try:
+                    updater.apply_on_exit(*self.pending_update)
+                except (OSError, ValueError):
+                    messagebox.showwarning("Update failed", "Current version kept. Try again later.",
+                                           parent=self.root)
             self.root.destroy()
         else:
             self.closing = True
@@ -376,7 +469,9 @@ class RecorderWindow:
     def update(self):
         while not self.inbox.empty():
             event, message = self.inbox.get()
-            if event == "upload":
+            if event in ("release", "downloaded", "update_error"):
+                self.update_result(event, *message)
+            elif event == "upload":
                 self.upload_status.set(message)
             elif event == "installed":
                 self.installing = False
@@ -389,7 +484,7 @@ class RecorderWindow:
             elif event == "done":
                 self.attempt = None
                 if self.closing:
-                    self.root.destroy()
+                    self.close()
                     return
                 self.busy(False)
                 self.cancel_button.state(["disabled"])
