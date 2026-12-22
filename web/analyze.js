@@ -91,32 +91,148 @@ $("threshold").onchange=()=>{
   highlight();
 };
 
+// Keep zero visible against both the asphalt and the grass.
+const scales={
+  throttle:["#8faade","#26d4bb","#acff65"],
+  brake:["#8faade","#ff6963","#ffe96b"],
+  gLong:["#ff765d","#d6dcff","#35f7ae"]
+};
+const unavailableColor="#777e88";
+function mapColor(mode,v) {
+  if (!Number.isFinite(v)) return unavailableColor;
+  const stops=scales[mode];
+  const t=Math.max(0,Math.min(2,mode==="gLong" ? 1+v : v*2));
+  const i=Math.min(1,Math.floor(t));
+  const rgb=[1,3,5].map(k=>{
+    const a=parseInt(stops[i].slice(k,k+2),16), b=parseInt(stops[i+1].slice(k,k+2),16);
+    return Math.round(a+(b-a)*(t-i));
+  });
+  return "rgb("+rgb.join(",")+")";
+}
 viewer.color=(p,i)=>{
   const mode=$("paint").value;
   if (mode==="lap") return colors[i];
   if (mode==="speed") return speedColor(p.v);
-  const v=p[mode];
-  if (!Number.isFinite(v)) return "#59616c";
-  const hue=mode==="brake" || v<0 ? 6 : 152;
-  return "hsl("+hue+" 86% "+(22+38*Math.min(1,Math.abs(v)))+"%)";
+  return mapColor(mode,p[mode]);
 };
 function paint() {
   const mode=$("paint").value;
   document.querySelector(".scale").hidden=mode!=="speed";
-  $("paintKey").textContent=mode==="gLong" ? "Red −1 g · Green +1 g · Gray unavailable" :
-    ["brake","throttle"].includes(mode) ? "Dark 0% · Bright 100% · Gray unavailable" : "";
+  const key=$("paintKey");
+  key.replaceChildren();
+  if (scales[mode]) {
+    const ramp=element("i","ramp");
+    ramp.style.background="linear-gradient(90deg,"+scales[mode].join(",")+")";
+    const missing=element("i","missing");
+    missing.style.background=unavailableColor;
+    key.append(mode==="gLong" ? "−1 g" : "0%",ramp,mode==="gLong" ? "+1 g" : "100%",missing,"Unavailable");
+  }
   redraw();
 }
+
 $("paint").onchange=paint;
+
+function swatch(i) {
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 32 6");
+  svg.setAttribute("aria-hidden","true");
+  svg.classList.add("dash");
+  const path=document.createElementNS(svg.namespaceURI,"path");
+  path.setAttribute("d","M1 3H31");
+  if (i) path.setAttribute("stroke-dasharray",chartDashes[i].join(" "));
+  svg.append(path);
+  return svg;
+}
+
+function lapValue(i,tag="span") {
+  const item=element(tag,"lapValue");
+  item.style.color=colors[i];
+  item.append(swatch(i),element("span"));
+  return item;
+}
+
+function setupReadout(recordings) {
+  const position=element("span");
+  const values=recordings.map((lap,i)=>{
+    const value=lapValue(i,comparison ? "button" : "span");
+    if (comparison) {
+      value.setAttribute("aria-pressed","false");
+      value.setAttribute("aria-label","Highlight lap "+letters[i]+", "+lap.author);
+      value.setAttribute("aria-describedby","lapSpeed"+i);
+      value.lastChild.id="lapSpeed"+i;
+      value.title="Highlight lap "+letters[i]+" on the map and charts";
+      value.onclick=()=>{
+        viewer.emphasis=viewer.emphasis===i ? null : i;
+        values.forEach((v,j)=>v.setAttribute("aria-pressed",viewer.emphasis===j));
+        redraw();
+      };
+    }
+    return value;
+  });
+  $("readout").replaceChildren(position,...values);
+  return {position,values};
+}
+
+// A color always identifies the same lap, even when several channels are enabled.
+function signalRows(plot,visible) {
+  if (!plot.rows) {
+    const first=$(plot.id);
+    plot.graph=first.parentElement;
+    plot.graph.classList.add("byLap");
+    plot.rows=plot.series.map((_,i)=>{
+      const container=element("div","signalRow"), title=element("div","rowTitle");
+      const canvas=i ? element("canvas") : first;
+      const name=element("strong");
+      const readings=laps.map((_,j)=>lapValue(j));
+      title.append(name,...readings);
+      container.append(title,canvas);
+      plot.graph.append(container);
+      if (i) navigate(canvas);
+      return {container,title,name,readings,canvas};
+    });
+  }
+  plot.rows.forEach((row,i)=>{
+    row.signal=visible[i];
+    row.container.hidden=i>0 && !row.signal;
+    row.title.hidden=!row.signal;
+    row.name.textContent=row.signal?.name || "";
+    row.canvas.setAttribute("aria-label",(row.signal?.name || plot.id)+" by distance");
+  });
+  return plot.rows.slice(0,Math.max(1,visible.length));
+}
+
+function compareSignals(matches,x) {
+  for (const plot of plots) {
+    if (!plot.rows || plot.graph.hidden) continue;
+    for (const row of plot.rows) {
+      if (!row.signal) continue;
+      const c=restore(row.canvas,row.base);
+      if (visibleX(x)) line(c,[x,12],[x,row.base.h-24],"#ffffffaa");
+      const field=row.signal.field;
+      matches.forEach((q,i)=>{
+        const value=q?.[field];
+        row.readings[i].lastChild.textContent=letters[i]+" "+signalText(field,value);
+        if (!Number.isFinite(value)) return;
+        const px=distanceX(q);
+        if (!visibleX(px)) return;
+        circle(c,px,row.y(value),4,"#0b0f15");
+        circle(c,px,row.y(value),2.8,colors[i]);
+      });
+      const value=matches[focus]?.[field];
+      if (visibleX(x) && Number.isFinite(value)) {
+        circle(c,x,row.y(value),5,"white");
+        circle(c,x,row.y(value),3.4,colors[focus]);
+      }
+    }
+  }
+}
 
 function card(lap,i) {
   const box=element("article","card");
   box.style.setProperty("--lap",colors[i]);
   const link=element("a","lapLink");
   link.href="/laps/"+lap.id;
-  const line=element("span","dash");
-  line.setAttribute("aria-hidden","true");
-  link.append(line,element("span","",letters[i]+" · "+lap.author+" / "+lap.vehicle+" · #"+lap.id+" ↗"));
+  link.append(swatch(i),element("span","",letters[i]+" · "+lap.author+" / "+lap.vehicle+" · #"+lap.id+" ↗"));
   const stats=element("div","lapStats");
   stats.append(element("strong","",clock(lap.time_s)),element("span","",lap.clock==="wall"?"Wall time":"Simulation"));
   const limits={clear:"No exit detected",exit:"Estimated track exit",unknown:"Limits unknown"};
@@ -141,6 +257,8 @@ function channel(name,id,series) {
   toggle.setAttribute("aria-label","Show "+name);
   toggle.setAttribute("aria-controls",id);
   const output=element("output");
+  const readings=laps.map((_,i)=>lapValue(i));
+  output.append(...readings);
   heading.append(toggle,element("h2","",name),output);
   const graph=element("div","graph"), canvas=element("canvas");
   canvas.id=id;
@@ -157,7 +275,7 @@ function channel(name,id,series) {
   const step=Math.max(id==="delta" ? .0001 : 1,tickStep(target));
   const low=Math.floor(min/step), high=Math.ceil(max/step);
   const ticks=Array.from({length:Math.max(1,high-low)+1},(_,k)=>(low+k)*step);
-  extra.push({canvas,graph,series,output,ticks,id});
+  extra.push({canvas,graph,series,output,readings,ticks,id});
 }
 viewer.charts=()=>{
   for (const plot of extra) {
@@ -199,29 +317,27 @@ viewer.sample=(p,map,chart)=>{
   const x=distanceX(p);
   const matches=laps.map((l,i)=>i===focus ? p : l.points[nearest(l,p.s)]);
   const position=getX(p)==null ? "Off reference" : format(getX(p))+" m";
-  $("readout").replaceChildren(element("span","",position));
+  viewer.readout.position.textContent=position;
   matches.forEach((q,i)=>{
-    const value=element("span","",letters[i]+" "+(q ? format(q.v)+" km/h" : "—"));
-    value.style.color=colors[i];
-    $("readout").append(value);
+    viewer.readout.values[i].lastChild.textContent=letters[i]+" "+(q ? format(q.v)+" km/h" : "—");
     if (!q || i===focus) return;
     circle(map,...project(q.x,q.y),4,colors[i]);
     const point=chartPoint(q);
     if (point && visibleX(point[0])) circle(chart,...point,3,colors[i]);
   });
   $("speedReading").style.color=colors[focus];
+  if (comparison) compareSignals(matches,x);
 
   for (const plot of extra) {
-    if (plot.graph.hidden) { plot.output.replaceChildren(); continue; }
+    plot.output.hidden=plot.graph.hidden;
+    if (plot.graph.hidden) continue;
     const c=restore(plot.canvas,plot.base);
     if (visibleX(x)) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
     const k=p.s==null ? -1 : Math.floor(p.s/laps[0].section);
-    plot.output.replaceChildren(...matches.map((q,i)=>{
+    matches.forEach((q,i)=>{
       const value=plot.id==="delta" ? signed(comparison.delta_s[i][k]) : format(q?.[plot.id==="rpmPlot"?"rpm":"gear"],0);
-      const item=element("span","",letters[i]+" "+value);
-      item.style.color=colors[i];
-      return item;
-    }));
+      plot.readings[i].lastChild.textContent=letters[i]+" "+value;
+    });
   }
 };
 
@@ -234,7 +350,11 @@ function table(name,labels,note="",open=false) {
   box.tabIndex=0;
   box.setAttribute("role","region");
   box.setAttribute("aria-label",name);
-  for (const label of labels) head.append(element("th","",label));
+  for (const label of labels) {
+    const th=element("th");
+    th.append(label);
+    head.append(th);
+  }
   grid.append(head); box.append(grid); panel.append(box); $("tables").append(panel);
   return (cells,different=false)=>{
     const row=element("tr",different?"different":"");
@@ -269,16 +389,21 @@ function difference(i,v,base) {
   return element(Math.abs(delta)>=.1?"strong":"span",delta<0?"gain":delta>0?"loss":"",signed(delta));
 }
 function tables() {
-  const headers=laps.map((l,i)=>letters[i]+" · "+l.author);
+  function lapLabel(i,label) {
+    const name=element("span","",label);
+    name.style.color=colors[i];
+    return name;
+  }
+  const headers=()=>laps.map((l,i)=>lapLabel(i,letters[i]+" · "+l.author));
   const corners=table("Corner groups",["Turn","Lap","Time (s)","Δ vs A (s)","Entry","Apex est.","Exit","Min speed","Gear at min","Brake (m)","Power (m)"],
     "Speeds in km/h at group boundaries and near the strongest reference bend. Brake ≥10%, power ≥90% from minimum speed. Green gains time on A. Differences of 0.1 s or more appear in bold.",true);
   laps[0].corners.forEach((base,k)=>laps.forEach((lap,i)=>{
     const r=lap.corners[k];
-    corners([go(r.name,i,r.slow),letters[i],format(r.time,3),difference(i,r.time,base.time),
+    corners([go(r.name,i,r.slow),lapLabel(i,letters[i]),format(r.time,3),difference(i,r.time,base.time),
       format(r.entry),go(format(r.apex),i,r.apex_m),format(r.exit),format(r.minimum),r.gear,
       go(format(r.brake),i,r.brake),go(format(r.power),i,r.power)]);
   }));
-  const sections=table("Section times",["Reference (m)",...headers],"Seconds per section. Differences are relative to A.");
+  const sections=table("Section times",["Reference (m)",...headers()],"Seconds per section. Differences are relative to A.");
   laps[0].splits.forEach((v,k)=>{
     const start=k*laps[0].section;
     sections([go(start+"–"+Math.round(Math.min(start+laps[0].section,track.length)),0,start),
@@ -293,7 +418,7 @@ function tables() {
       Name:l.setup.name,Game:l.setup.game,"Setup SHA-256":l.setup.sha256} : l.setup[field]||{});
     const keys=new Set(sets.flatMap(s=>Object.keys(s)));
     if (![...keys].some(key=>sets.some(set=>Object.hasOwn(set,key) && set[key]!=null))) continue;
-    const add=table(title,["Field",...headers],laps.length>1 ? "Differences appear first." : "",field==="vehicle");
+    const add=table(title,["Field",...headers()],laps.length>1 ? "Differences appear first." : "",field==="vehicle");
     const rows=[...keys].map(key=>{
       const values=sets.map(s=>Object.hasOwn(s,key)?s[key]:null);
       return {key,values,diff:new Set(values).size>1};
@@ -328,7 +453,10 @@ async function start() {
     }
   };
   $("add").href="/?compare="+ids[0];
-  if (ids.length>1) $("pageTitle").textContent="Lap comparison";
+  if (ids.length>1) {
+    $("pageTitle").textContent="Lap comparison";
+    document.querySelector(".tip").textContent="Select a speed below to highlight a lap. Tap a point to pin it.";
+  }
   // Keep the sticky sample card within the telemetry row as the tables scroll up.
   const rail=element("div","sampleRail");
   const detail=document.querySelector(".detail");
@@ -341,6 +469,7 @@ async function start() {
   }).observe($("cursor"));
   document.title=recordings.map(l=>l.author).join(" vs ")+" · Rubinho";
   recordings.forEach(card);
+  viewer.readout=setupReadout(recordings);
   for (const option of [...$("paint").options].slice(2)) {
     if (!recordings.some(l=>l.points.some(p=>Number.isFinite(p[option.value])))) option.remove();
   }
@@ -372,6 +501,10 @@ async function start() {
     heading.prepend(show);
   }
   for (const canvas of document.querySelectorAll(".card:not(article) canvas")) navigate(canvas);
+  if (comparison) {
+    document.querySelector(".speed").classList.add("comparison");
+    viewer.signalRows=signalRows;
+  }
   $("events").addEventListener("click",event=>{
     if (!event.target.closest(".event")) return;
     jump(focus,index);

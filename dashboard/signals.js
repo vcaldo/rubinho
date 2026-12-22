@@ -82,7 +82,7 @@ function drawSignals() {
   raw.disabled=!sources.some(l=>l.points.some(p=>plots[0].series.some(s=>Number.isFinite(p[s.key+"Input"]))));
   if (raw.disabled) $("pedalMode").value="";
   for (const plot of plots) {
-    if ($(plot.id).parentElement?.hidden) continue;
+    if (plot.graph?.hidden || $(plot.id).parentElement?.hidden) continue;
     const steering=plot.id==="steering", pedals=plot.id==="pedals";
     for (const s of plot.series) {
       s.field=s.key+(pedals ? $("pedalMode").value : "");
@@ -104,29 +104,37 @@ function drawSignals() {
       max=Math.ceil(max/step)*step;
     }
 
-    plot.base=buffer($(plot.id));
-    const {c,h}=plot.base, {x,width}=chartArea;
-    const top=12, height=h-36, min=pedals ? 0 : -max;
-    plot.y=v=>top+height*(max-v)/(max-min);
-    distanceGrid(c,top,height);
-    c.textAlign="right";
-    for (const v of [max,(max+min)/2,min]) {
-      const y=plot.y(v);
-      line(c,[x,y],[x+width,y],v===0 ? "#64717f" : "#2b323b");
-      const side=steering && v!==0 ? (v<0 ? "L " : "R ") : "";
-      const label=angle ? Math.abs(v)+"°" : plot.id==="forces" ? v+" g" : Math.round(Math.abs(v)*100)+"%";
-      c.fillText(side+label,x-8,y+4, x-10);
+    const rows=viewer.signalRows?.(plot,visible) || [plot];
+    for (const row of rows) {
+      const series=row.signal ? [row.signal] : visible;
+      drawSignalRow(row,plot,series,sources,max,angle);
     }
-    if (!visible.length) {
-      c.textAlign="center";
-      c.fillText(plot.series.every(s=>s.toggle.disabled) ? "Signals unavailable" : "Select a series",
-        x+width/2,top+height*.35);
-    }
-    clipChart(c);
-    sources.forEach((lap,i)=>{
-      for (const s of visible) drawSignal(c,plot,s,lap,i);
-    });
   }
+}
+
+function drawSignalRow(row,plot,series,sources,max,angle) {
+  row.base=buffer(row.canvas || $(plot.id));
+  const {c,h}=row.base, {x,width}=chartArea;
+  const top=12, height=h-36, min=plot.id==="pedals" ? 0 : -max;
+  row.y=v=>top+height*(max-v)/(max-min);
+  distanceGrid(c,top,height);
+  c.textAlign="right";
+  for (const v of [max,(max+min)/2,min]) {
+    const y=row.y(v);
+    line(c,[x,y],[x+width,y],v===0 ? "#64717f" : "#2b323b");
+    const side=plot.id==="steering" && v!==0 ? (v<0 ? "L " : "R ") : "";
+    const label=angle ? Math.abs(v)+"°" : plot.id==="forces" ? v+" g" : Math.round(Math.abs(v)*100)+"%";
+    c.fillText(side+label,x-8,y+4, x-10);
+  }
+  if (!series.length) {
+    c.textAlign="center";
+    c.fillText(plot.series.every(s=>s.toggle.disabled) ? "Signals unavailable" : "Select a series",
+      x+width/2,top+height*.35);
+  }
+  clipChart(c);
+  sources.forEach((lap,i)=>{
+    for (const s of series) drawSignal(c,row,s,lap,i);
+  });
 }
 
 function drawSignal(c,plot,s,lap,i=0) {
@@ -144,14 +152,16 @@ function drawSignal(c,plot,s,lap,i=0) {
     prev=p;
     prevX=x;
   }
-  strokeSeries(c,i,s.color);
+  strokeSeries(c,i,plot.signal ? colors[i] : s.color);
 }
 
 function highlightSignals(p) {
   if (!viewer.overlay && plottedLap!==laps[focus]) drawSignals();
   const x=distanceX(p);
   for (const plot of plots) {
-    if ($(plot.id).parentElement?.hidden) continue;
+    if (plot.graph?.hidden || $(plot.id).parentElement?.hidden) continue;
+    // Comparison rows share the matched samples with the public speed readout.
+    if (plot.rows) continue;
     const c=restore($(plot.id),plot.base);
     if (visibleX(x)) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
     for (const s of plot.series) {

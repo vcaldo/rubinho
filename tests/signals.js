@@ -137,6 +137,36 @@ assert.equal(visibleX(axisX(20)),true);
 assert.equal(visibleX(axisX(26.26)),false);
 assert.equal(visibleX(null),false);
 
+// The same pedal must identify different laps without changing its sample path.
+const throttle=plots[0].series[0];
+const pedalRow={signal:throttle,y:plots[0].y};
+const strokes=[];
+const pen=node().getContext();
+pen.setLineDash=pattern=>{pen.dashes=pattern;};
+pen.stroke=()=>strokes.push({path:pen.path,color:pen.strokeStyle,alpha:pen.globalAlpha,dashes:pen.dashes});
+viewer.overlay=true;
+drawSignal(pen,pedalRow,throttle,lap,0);
+const reference=strokes.at(-1);
+assert.equal(reference.color,colors[0]);
+for (const i of [1,2,3]) {
+  drawSignal(pen,pedalRow,throttle,lap,i);
+  assert.deepEqual(strokes.at(-1).path,reference.path);
+  assert.equal(strokes.at(-1).color,colors[i]);
+  assert.deepEqual(strokes.at(-1).dashes,chartDashes[i]);
+  assert.equal(pen.globalAlpha,1);
+  assert.deepEqual(pen.dashes,[]);
+}
+viewer.emphasis=1;
+drawSignal(pen,pedalRow,throttle,lap,0);
+assert.ok(strokes.at(-1).alpha<1);
+drawSignal(pen,pedalRow,throttle,lap,1);
+assert.equal(strokes.at(-1).alpha,1);
+assert.deepEqual(strokes.at(-1).path,reference.path);
+viewer.emphasis=null;
+viewer.overlay=false;
+drawSignal(pen,plots[0],throttle,lap);
+assert.equal(strokes.at(-1).color,throttle.color);
+
 // A transiently hidden plot must not replace a usable canvas with a zero-size copy.
 const beforeResize=mapBase;
 $("map").clientHeight=0;

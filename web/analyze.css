@@ -23,10 +23,9 @@
 }
 .lapLink { color:var(--lap); font-size:15px; font-weight:650 }
 .lapLink:hover { text-decoration:underline }
-.dash { width:32px; height:3px; flex:none; background:currentColor }
-article:nth-child(n+2) .dash { background:repeating-linear-gradient(90deg,currentColor 0 var(--len,4px),transparent var(--len,4px) calc(var(--len,4px) + 4px)) }
-article:nth-child(3) .dash { --len:8px }
-article:nth-child(4) .dash { --len:12px }
+.dash { width:32px; height:6px; flex:none; stroke:currentColor; stroke-width:2.5; stroke-linecap:round }
+.lapValue { display:inline-flex; align-items:center; gap:5px; font:600 13px/1.45 var(--mono); white-space:nowrap }
+.lapValue .dash { width:26px }
 .lapStats strong { font:700 26px/1.35 var(--mono); letter-spacing:-1px; color:var(--text) }
 .speeds { flex-wrap:wrap; gap:3px 12px; color:var(--muted) }
 .speeds b { color:var(--text); font-weight:600 }
@@ -40,6 +39,9 @@ article:nth-child(4) .dash { --len:12px }
 #settings { margin-top:16px; gap:10px 20px; color:var(--soft) }
 #settings label { min-width:0 }
 #paintKey,.tip { font-size:13px; color:var(--muted) }
+#paintKey { display:flex; gap:7px; align-items:center; color:var(--soft) }
+#paintKey .ramp { width:105px; height:7px; border-radius:4px }
+#paintKey .missing { width:10px; height:10px; border-radius:2px; margin-left:6px }
 #paintKey:empty { display:none }
 .tip { margin-left:auto }
 #cursor {
@@ -52,7 +54,12 @@ article:nth-child(4) .dash { --len:12px }
 #pin[aria-pressed=true] { color:#082218; background:var(--mint); border-color:transparent }
 #readout,.signalHeading>output { display:flex; flex-wrap:wrap; gap:3px 14px }
 #readout span,.signalHeading>output span { white-space:nowrap }
-#readout { font:13px/1.55 var(--mono); flex:auto; color:var(--soft) }
+#readout { align-items:center; gap:5px 8px; font:13px/1.55 var(--mono); flex:auto; color:var(--soft) }
+#readout .lapValue { min-width:0 }
+#cursor #readout button { font:600 13px/1.4 var(--mono); padding:0 8px; min-height:32px; border-radius:6px }
+#cursor #readout button[aria-pressed=true] { border-color:currentColor; box-shadow:inset 0 -2px currentColor; background:var(--bg) }
+#readout button:focus-visible { outline-offset:0 }
+#readout .dash { width:20px }
 #pan { width:clamp(95px,10vw,170px); max-width:100% }
 
 /* Circuit, sample and telemetry */
@@ -104,6 +111,15 @@ label.signalHeading { cursor:pointer }
 .series input:not(:checked) ~ output { color:var(--muted) }
 #steeringSeries output { min-width:8ch }
 #forceSeries output { min-width:7ch }
+.comparison .series output { display:none }
+.comparison .series input { accent-color:var(--mint) }
+#lab .graph.byLap { height:auto }
+.signalRow { padding-top:6px }
+.signalRow+.signalRow { border-top:1px solid var(--line) }
+.signalRow canvas { position:static; height:135px; scroll-margin-top:calc(var(--cursor-height) + 60px) }
+.rowTitle { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; padding:4px 16px; font-size:14px }
+.rowTitle strong { margin-right:auto }
+.comparison .signalHeading>output { margin-left:auto }
 #split { padding:10px 16px; background:#ffffff04 }
 #lab .hint,#alignment,#split,.assists { font-size:12px }
 #message { width:max-content; max-width:90vw; z-index:5; color:var(--text) }
@@ -159,6 +175,9 @@ body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:n
   .lapStats strong { font-size:20px }
   .lapLink { gap:6px; font-size:14px }
   .dash { width:22px }
+  .rowTitle { padding-inline:12px; gap:4px 12px }
+  .lapValue { font-size:12px }
+  .lapValue .dash { width:20px }
   .lapStats { flex-direction:column; gap:0; grid-column:2; grid-row:1/3; align-items:end }
   .speeds { grid-column:1/-1 }
   #lab #settings { margin-top:12px; gap:8px 12px }
@@ -166,7 +185,8 @@ body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:n
   #lab #settings select { flex:1; max-width:245px }
   #cursor { display:grid; grid-template-columns:1fr auto; gap:6px; padding:8px 10px }
   #cursor .chartZoom { justify-self:end; font-size:13px }
-  #readout { gap:3px 10px }
+  #readout { gap:4px 8px }
+  #cursor #readout button { padding:0 4px; font-size:12px }
   #readout,#pan { grid-column:1/-1; grid-row:2; font-size:12px }
   #pan { width:100%; grid-row:3 }
   .stepper { gap:5px }
@@ -184,10 +204,16 @@ body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:n
 }
 @media (max-width:520px) {
   .page-title { margin-bottom:14px; gap:14px }
+  #readout .dash { display:none }
+  #readout:has(button) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #readout:has(button)>span { grid-column:1/-1 }
+  .rowTitle,.signalHeading>output { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px }
+  .rowTitle strong { grid-column:1/-1 }
+  .signalHeading>output { flex-basis:100% }
+  #paintKey .ramp { width:72px }
   .page-title .actions { width:100% }
   .page-title .actions>* { flex:auto; padding-inline:8px; font-size:13px }
-  #readout.multiple { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px 6px }
-  #readout.multiple span:first-child { grid-column:1/-1 }
+  #readout.multiple { grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px 6px }
   #readout.multiple:has(:nth-child(5)) { grid-template-columns:repeat(2,minmax(0,1fr)) }
   #lab .track .heading { display:grid; grid-template-columns:minmax(0,1fr) auto }
   .track .heading>div:first-child { display:contents }
@@ -209,7 +235,7 @@ body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:n
 }
 @media (max-width:365px) {
   #cursor { padding-inline:5px }
-  #readout.multiple { font-size:11.5px }
+  #cursor #readout button { padding:0 1px; font-size:11px }
   #cursor #pin { min-width:48px; padding-inline:5px }
   #lab #inspectLap { padding-inline:4px }
   .stepper { gap:3px }

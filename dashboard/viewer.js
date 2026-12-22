@@ -4,7 +4,8 @@ const viewer = {};
 const $ = id => document.getElementById(id);
 const letters = ["A", "B", "C", "D"];
 const wheelNames = ["FL", "FR", "RL", "RR"];
-const colors = ["#ff764c", "#79cfff", "#e7a1ff", "#ffda65"];
+const colors = ["#ff9061", "#59d5ff", "#f0a1ff", "#ffe367"];
+const chartDashes = [[], [6,4], [2,5], [12,4,2,4]];
 const palette = [[87,126,255], [58,207,255], [79,226,175], [255,224,106], [255,102,70]];
 const cache = new Map();
 let archive = [], track, laps = [], selection = [], focus = 0, index = 0, revision = 0;
@@ -314,7 +315,9 @@ function drawMap() {
       c.closePath();
       c.setLineDash([6,5]); c.strokeStyle="#f1f3fc"; c.lineWidth=1.6; c.stroke(); c.setLineDash([]);
     }
+    c.globalAlpha=lapOpacity(i);
     drawLap(c,lap,i,p=>project(p.x,p.y));
+    c.globalAlpha=1;
     const gate = lap.gate || (!liveMode && lap.points[0]);
     if (!gate || (!gate.dir && !lap.points[8])) return;
     const dir = gate.dir || {x:lap.points[8]?.x-gate.x,y:lap.points[8]?.y-gate.y};
@@ -354,17 +357,23 @@ function wrapsCircuit(x1,x2) {
 function visibleX(x) {
   return x!=null && x>=chartArea.x && x<=chartArea.x+chartArea.width;
 }
+function lapOpacity(i) {
+  return viewer.emphasis==null || viewer.emphasis===i ? 1 : .22;
+}
 function strokeSeries(c,i,color,width=1.6) {
+  const alpha=lapOpacity(i);
+  if (viewer.overlay && laps.length>1) width=viewer.emphasis===i ? 2.6 : 2;
   c.lineWidth=width;
   c.strokeStyle=color;
   if (i) {
     // Keep the contour legible between dashes without bridging missing subpaths.
-    c.globalAlpha=.32;
+    c.globalAlpha=alpha*(viewer.emphasis===i ? .75 : .28);
     c.stroke();
-    c.globalAlpha=1;
-    c.setLineDash([4*i,4]);
+    c.setLineDash(chartDashes[i]);
   }
+  c.globalAlpha=alpha;
   c.stroke();
+  c.globalAlpha=1;
   if (i) c.setLineDash([]);
 }
 function clipChart(c) {
@@ -385,7 +394,7 @@ function plotSpeed(lap,i,first=0) {
   const {c}=chartBase, {x,y,width,height}=chartArea;
   if (!i && laps.length===1 && lap.points.length) {
     const grad=c.createLinearGradient(0,y,0,y+height);
-    grad.addColorStop(0,"#ff764c45"); grad.addColorStop(1,"#ff764c02");
+    grad.addColorStop(0,colors[i]+"45"); grad.addColorStop(1,colors[i]+"02");
     const start=Math.max(0,first-1);
     c.fillStyle=grad; c.beginPath(); c.moveTo(chartPoint(lap.points[start])[0],y+height);
     for (let j=start;j<lap.points.length;j++) {
@@ -408,7 +417,7 @@ function drawChart() {
   const left=driverView ? 55 : 44;
   chartArea = {x:left,y:14,width:w-left-23,height:h-40};
   const {x,y,width,height} = chartArea;
-  c.fillStyle="#a1adbb"; c.textAlign="right";
+  c.fillStyle="#bbc8d8"; c.textAlign="right";
   for (let i=0;i<=4;i++) {
     const yp = y + height*i/4;
     line(c,[x,yp],[x+width,yp],"#2b323b");
@@ -426,7 +435,7 @@ function tickStep(target) {
 }
 function distanceGrid(c,y,height) {
   const {x,width}=chartArea;
-  c.fillStyle="#a1adbb"; c.textAlign="center";
+  c.fillStyle="#bbc8d8"; c.textAlign="center";
   const span=viewer.span || distanceMax;
   if (!(span>0)) return;
   const step=tickStep(span/Math.max(1,Math.floor(width/50)));
@@ -452,7 +461,7 @@ function highlight() {
     line(m,project(retained.x,retained.y),[x,y],speedColor(p.v),3);
     line(c,chartPoint(retained),chartPoint(p),colors[0],2);
   }
-  circle(m,x,y,8,"#10161e"); circle(m,x,y,6,"white"); circle(m,x,y,4,speedColor(p.v));
+  circle(m,x,y,8,"#10161e"); circle(m,x,y,6,"white"); circle(m,x,y,4,viewer.color?.(p,focus) ?? speedColor(p.v));
   if (camera.scale>3) {
     for (const [name,w] of Object.entries(p.wheels)) {
       if (w.x==null || w.y==null) continue;
