@@ -1,18 +1,22 @@
 """Double-click recorder for the Gheo Interlagos GP short start."""
 import hashlib
+import json
 import ctypes
 import os
 import queue
+import sys
 import tempfile
 import threading
 import tkinter as tk
 import uuid
 from pathlib import Path, PurePosixPath
-from tkinter import ttk
+from tkinter import filedialog, simpledialog, ttk
 from types import SimpleNamespace
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import ai_lap
+import lap_upload
+import track_install
 import record_telemetry
 import telemetry
 from vehicle_config import config_path
@@ -20,6 +24,36 @@ from vehicle_config import config_path
 SHORT_START = 1080  # m before the GP line
 REQUEST_TIMEOUT = 4  # wall seconds per game request
 UI_POLL = 100  # ms between worker message checks
+SETTINGS = Path.home() / ".rubinho" / "desktop.json"
+PART_SOURCES = """
+local v = getPlayerVehicle(0)
+local d = core_vehicle_manager.getVehicleData(v:getID())
+local jbeam = require('jbeam/io')
+local parts = core_vehicle_partmgmt.partsTreeToPartsMap(d.config.partsTree)
+local mods, unknown = {}, {}
+local function inspect(part)
+  if part == '' then return end
+  local _, file = jbeam.getPart(d.ioCtx, part)
+  local origin = file and FS:getOriginArchivePathRelative(file)
+  if origin and origin:lower():match('^/?content/vehicles/') then return end
+  local mod = file and core_modmanager.getModFromPath(file)
+  if not mod then unknown[part] = true; return end
+  local meta = mod.modData or {}
+  local name = mod.filename or mod.modname
+  if not name then unknown[part] = true; return end
+  name = name:match('[^/]+$')
+  mods[name] = mods[name] or {title = tostring(meta.title or name),
+    version = meta.version_string and tostring(meta.version_string),
+    resource_id = tonumber(meta.resource_id), parts = {}, path = mod.fullpath}
+  table.insert(mods[name].parts, part)
+end
+local function check(part)
+  if part and not pcall(inspect, part) then unknown[part] = true end
+end
+check(d.config.partsTree.chosenPartName)
+for _, part in pairs(parts) do check(part) end
+return jsonEncode({parts = parts, mods = mods, unknown = unknown})
+"""
 STAGES = {
     "positioning": "Keep the car stopped. Rubinho is moving it to the short start.",
     "setup": "Keep holding the brake while Rubinho checks the position and saves your setup.",
@@ -43,7 +77,11 @@ def recordings_folder():
 
 
 class Attempt:
-    def __init__(self, notify, folder):
+    def __init__(self, notify, folder, mod=None, outbox=None, driver=None):
+        self.driver = driver
+        self.dependencies = {}
+        self.mod = mod
+        self.outbox = outbox
         self.notify = notify
         self.folder = folder
         self.cancel = threading.Event()
@@ -90,8 +128,26 @@ return jsonEncode({{pc = readHex({ai_lap.lua_string(name)}),
         self.files[name] = pc
         if assets.get("info"):
             self.files[companion] = bytes.fromhex(assets["info"])
+        sources = client.lua_json(PART_SOURCES)
+        if sources["parts"] != json.loads(pc)["parts"]:
+            raise ValueError("Saved parts differ from the active vehicle.")
+        for filename, mod in (sources["mods"] or {}).items():
+            path = mod.pop("path", "")
+            mod["parts"] = sorted(set(mod["parts"]))
+            # Only identify local archives. Never upload their contents or local paths.
+            if self.mod and path.lower().startswith("/mods/") and path.lower().endswith(".zip"):
+                try:
+                    archive = (self.mod.parent / path[6:]).resolve()
+                    if archive.is_relative_to(self.mod.parent.resolve()) and archive.name == filename:
+                        with archive.open("rb") as stream:
+                            mod["sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+                except OSError:
+                    pass
+        self.dependencies = dict(mods=sources["mods"] or {}, unresolved=sorted(sources["unknown"]))
 
     def publish(self, file, data):
+        if self.driver:
+            data.update(driver=self.driver, vehicle_dependencies=self.dependencies)
         share = file.with_name(f"{file.stem}_share.zip")
         with tempfile.TemporaryDirectory(prefix=".rubinho-", dir=file.parent) as temp:
             staged = Path(temp)
@@ -108,7 +164,9 @@ return jsonEncode({{pc = readHex({ai_lap.lua_string(name)}),
                 share.unlink()
                 raise
         duration = ai_lap.format_time(data["info"]["time_s"])
-        self.result = f"Saved lap of {duration}\n{file}\n\nSend {share.name} to share the lap and car setup."
+        if self.outbox:
+            self.outbox.enqueue(share)
+        self.result = f"Saved lap of {duration}\n{file}\nSetup package: {share.name}"
 
     def run(self):
         try:
@@ -135,7 +193,7 @@ def retry_message(error):
     if "MCP server" in detail or "did not answer" in detail:
         action = "Open Gheo Interlagos in single player, enable the MCP server and unpause."
     elif "calibrated Gheo" in detail:
-        action = "Install the matching Gheo_Interlagos.zip from your friend. See START HERE.txt."
+        action = "Click Install Track and check your BeamNG user folder."
     elif "active" in detail or "other Rubinho" in detail:
         action = "Close the other recorder or finish the AI test, then try again."
     elif isinstance(error, OSError):
@@ -150,10 +208,25 @@ class RecorderWindow:
         self.root = root
         self.inbox = queue.SimpleQueue()
         self.folder = recordings_folder()
+        self.workers = {}
+        self.installing = False
+        try:
+            settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
+            if not isinstance(settings, dict):
+                settings = {}
+        except (OSError, ValueError):
+            settings = {}
+        selected = settings.get("folder")
+        self.manual = bool(selected and Path(selected).is_dir())
+        detected = Path(selected) if self.manual else track_install.detect()
+        self.user = tk.StringVar(value=str(detected or ""))
+        self.author = tk.StringVar(value=settings.get("author", ""))
+        self.upload = tk.BooleanVar(value=settings.get("upload", True))
+        self.upload_status = tk.StringVar()
         self.attempt = None
         self.closing = False
         root.title("Rubinho Lap Recorder")
-        root.minsize(630, 290)
+        root.minsize(660, 480)
         root.protocol("WM_DELETE_WINDOW", self.close)
 
         panel = ttk.Frame(root, padding=22)
@@ -165,9 +238,26 @@ class RecorderWindow:
             "Keep the game unpaused. Stop the car and hold the brake before recording."
         )).pack(anchor="w", pady=(8, 16))
 
+        ttk.Label(panel, text="Active BeamNG user folder (above mods)").pack(anchor="w")
+        location = ttk.Frame(panel)
+        location.pack(fill="x", pady=(4, 8))
+        ttk.Entry(location, textvariable=self.user, state="readonly").pack(side="left", fill="x", expand=True)
+        self.browse = ttk.Button(location, text="Browse...", command=self.choose)
+        self.browse.pack(side="left", padx=5)
+        self.install_button = ttk.Button(location, text="Install Track", command=self.install)
+        self.install_button.pack(side="left")
+        ttk.Label(panel, text="Interlagos by GheoLei (runorunoruno)  ·  Single player only").pack(anchor="w")
+        sharing = ttk.Frame(panel)
+        sharing.pack(fill="x", pady=(18, 5))
+        ttk.Label(sharing, text="Driver").pack(side="left")
+        self.name = ttk.Entry(sharing, textvariable=self.author, width=24)
+        self.name.pack(side="left", padx=8)
+        self.share = ttk.Checkbutton(sharing, text="Publish laps to rubinho.dibre.fun", variable=self.upload)
+        self.share.pack(side="left")
+        ttk.Label(panel, text="Publishing shares your name, telemetry, original .pc, parts and tuning.").pack(anchor="w", pady=(0, 18))
         buttons = ttk.Frame(panel)
         buttons.pack(anchor="w")
-        self.record_button = ttk.Button(buttons, text="Record lap", command=self.start)
+        self.record_button = ttk.Button(buttons, text="Record Lap", command=self.start)
         self.record_button.pack(side="left")
         self.cancel_button = ttk.Button(buttons, text="Cancel", command=self.cancel, state="disabled")
         self.cancel_button.pack(side="left", padx=8)
@@ -175,15 +265,92 @@ class RecorderWindow:
 
         self.message = tk.StringVar(value="Ready when your car is stopped.")
         ttk.Label(panel, textvariable=self.message, wraplength=565).pack(anchor="w", pady=(16, 0))
+        ttk.Label(panel, textvariable=self.upload_status, wraplength=565).pack(anchor="w", pady=6)
+        if self.upload.get():
+            for author in set(lap_upload.pending_drivers(self.folder, lap_upload.DEFAULT_SERVER)):
+                self.worker(author)
+            if self.author.get().strip():
+                self.worker()
         root.after(UI_POLL, self.update)
 
+    def save_settings(self):
+        SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        data = dict(author=self.author.get().strip(), upload=self.upload.get(),
+                    folder=self.user.get() if self.manual else "")
+        tmp = SETTINGS.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        tmp.replace(SETTINGS)
+
+    def choose(self):
+        folder = filedialog.askdirectory(title="Select BeamNG's active user folder (above mods)",
+                                         mustexist=True)
+        if folder:
+            path = Path(folder)
+            self.user.set(str(path.parent if path.name.lower() == "mods" else path))
+            self.manual = True
+
+    def install(self):
+        if not self.user.get():
+            self.choose()
+        if not self.user.get():
+            return
+        folder = Path(self.user.get())
+        self.busy(True)
+        self.installing = True
+        self.message.set("Checking Gheo Interlagos against the recorder calibration…")
+
+        def copy():
+            try:
+                message = track_install.install(folder)
+            except (OSError, ValueError) as error:
+                message = f"Track installation failed.\n{error}"
+            self.inbox.put(("installed", message))
+
+        threading.Thread(target=copy).start()
+
+    def worker(self, author=None):
+        author = author or self.author.get().strip()
+        if author not in self.workers:
+            args = SimpleNamespace(server=lap_upload.DEFAULT_SERVER, author=author, dir=self.folder)
+            worker = lap_upload.Outbox(args, lambda text: self.inbox.put(("upload", text)), "human_")
+            worker.start()
+            self.workers[author] = worker
+        return self.workers[author]
+
+    def busy(self, active):
+        for control in (self.record_button, self.install_button, self.browse, self.name, self.share):
+            control.state(["disabled" if active else "!disabled"])
+
     def start(self):
-        if self.attempt is not None:
+        if self.attempt is not None or self.installing:
+            return
+        answer = simpledialog.askstring("Record Lap", "Driver name", parent=self.root,
+                                        initialvalue=self.author.get().strip())
+        if answer is None:
+            return
+        author = answer.strip()
+        if not author or len(author) > 80 or not author.isprintable():
+            self.message.set("Enter a driver name (1–80 printable characters).")
+            return
+        self.author.set(author)
+        if not self.user.get():
+            self.choose()
+        if not self.user.get():
+            return
+        mod = Path(self.user.get()) / "mods" / track_install.NAME
+        if not mod.is_file():
+            self.message.set("Click Install Track before recording.")
+            return
+        try:
+            self.save_settings()
+        except OSError as error:
+            self.message.set(f"Could not save settings. {error}")
             return
         self.message.set("Connecting to BeamNG…")
-        self.record_button.state(["disabled"])
+        self.busy(True)
         self.cancel_button.state(["!disabled"])
-        self.attempt = Attempt(self.inbox.put, self.folder)
+        self.attempt = Attempt(self.inbox.put, self.folder, mod,
+                               self.worker() if self.upload.get() else None, author)
         threading.Thread(target=self.attempt.run).start()
 
     def cancel(self):
@@ -209,12 +376,22 @@ class RecorderWindow:
     def update(self):
         while not self.inbox.empty():
             event, message = self.inbox.get()
-            if event == "done":
+            if event == "upload":
+                self.upload_status.set(message)
+            elif event == "installed":
+                self.installing = False
+                self.busy(False)
+                try:
+                    self.save_settings()
+                except OSError as error:
+                    message += f"\nCould not save settings. {error}"
+                self.message.set(message)
+            elif event == "done":
                 self.attempt = None
                 if self.closing:
                     self.root.destroy()
                     return
-                self.record_button.state(["!disabled"])
+                self.busy(False)
                 self.cancel_button.state(["disabled"])
                 self.message.set(message)
             elif not self.attempt.cancel.is_set():
@@ -223,6 +400,9 @@ class RecorderWindow:
 
 
 def main():
+    if sys.argv[1:] == ["--verify-install"]:
+        track_install.verify(track_install.PACKAGE)
+        return
     root = tk.Tk()
     RecorderWindow(root)
     root.mainloop()

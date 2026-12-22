@@ -1,0 +1,93 @@
+const el = selector => document.querySelector(selector);
+const base = '/api' + location.pathname;
+
+function list(selector, values) {
+  if (!values || !Object.keys(values).length) return;
+  const section = el(selector);
+  section.hidden = false;
+  const entries = Object.entries(values).sort(([a],[b]) => a.localeCompare(b));
+  section.querySelector('summary').textContent += ' (' + entries.length + ')';
+  const table = document.createElement('dl');
+  for (const [key, value] of entries) {
+    const term = document.createElement('dt');
+    term.textContent = key;
+    const desc = document.createElement('dd');
+    desc.textContent = value === '' ? 'Empty slot' : value;
+    table.append(term, desc);
+  }
+  section.append(table);
+}
+
+function link(parent, text, url) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.textContent = text;
+  parent.append(' · ', a);
+}
+
+function dependencies(data) {
+  if (!data) {
+    el('#mods').textContent = 'This recording has no mod inventory. Check the parts list with the driver.';
+    return;
+  }
+  const mods = Object.entries(data.mods);
+  el('#mods').textContent = mods.length ? 'Install the matching versions before loading this setup.' :
+    'No third-party vehicle archives detected for the selected parts.';
+  for (const [name, mod] of mods) {
+    const line = document.createElement('p');
+    line.textContent = [mod.title, mod.version, name].filter(Boolean).join(' · ');
+    if (mod.resource_id) link(line, 'BeamNG repository', 'https://www.beamng.com/resources/' + mod.resource_id + '/');
+    if (mod.download) {
+      link(line, 'Download mod', mod.download);
+      link(line, 'License', mod.download.replace(/\.zip$/, '.txt'));
+    } else {
+      line.append(' · Not hosted here');
+    }
+    const parts = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Parts from this mod';
+    parts.append(summary, mod.parts.join(', '));
+    el('#dependencies').append(line, parts);
+  }
+  if (data.unresolved.length) {
+    const warning = document.createElement('p');
+    warning.textContent = 'Unknown source for these parts — ' + data.unresolved.join(', ');
+    el('#dependencies').append(warning);
+  }
+}
+
+async function loadLap() {
+  const response = await fetch(base);
+  if (!response.ok) throw Error();
+  const lap = await response.json();
+  const setup = lap.setup;
+  document.title = lap.author + ' · Rubinho lap #' + lap.id;
+  el('#identity').textContent = 'LAP #' + lap.id + (lap.clock === 'simulation' ? ' / SIMULATION' : ' / WALL TIME');
+  const ms = Math.round(lap.time_s * 1000);
+  el('#time').textContent = Math.floor(ms / 60000) + ':' + ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
+  el('#driver').textContent = lap.author;
+  el('#stats').textContent = lap.distance_m.toLocaleString('en-US') + ' m · ' + lap.top_speed_kmh.toFixed(1) + ' km/h';
+  el('#date').textContent = 'UPLOADED ' + new Date(lap.uploaded_at).toLocaleDateString('en-GB');
+  el('#model').textContent = [lap.vehicle || 'Unknown vehicle', setup.game && 'BeamNG ' + setup.game].filter(Boolean).join(' · ');
+  el('#config').textContent = setup.name || setup.path || setup.configuration || 'Configuration unavailable';
+  el('#json').href = base + '/download';
+  if (lap.has_setup) {
+    el('#pc').hidden = el('#zip').hidden = false;
+    el('#pc').href = base + '/setup';
+    el('#zip').href = base + '/package';
+    el('#instructions').textContent = 'Extract the vehicles folder from the package into your active BeamNG user folder. Keep existing files. Select ' + setup.path + ' in the vehicle configuration menu.';
+  } else {
+    el('#instructions').textContent = 'This lap was shared without a vehicle file.';
+  }
+  list('#parts', setup.parts);
+  list('#tuning', setup.tuning);
+  list('#overrides', setup.overrides);
+  if (setup.sha256) {
+    el('#hash').hidden = false;
+    el('#hash code').textContent = setup.sha256;
+  }
+  dependencies(setup.dependencies);
+  el('#status').hidden = true;
+  el('article').hidden = false;
+}
+loadLap().catch(() => { el('#status').textContent = 'Recording unavailable. Return to the library or try again.'; });

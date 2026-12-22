@@ -1,0 +1,10 @@
+rubinho.dibre.fun {
+    encode zstd gzip
+    header Strict-Transport-Security "max-age=31536000"
+    request_body {
+        max_size 25165824
+    }
+    reverse_proxy rubinho:8080 {
+        header_up X-Real-IP {remote_host}
+    }
+}

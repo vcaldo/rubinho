@@ -22,6 +22,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 import ai_lap
+import lap_upload
 import telemetry
 from dashboard.live import Session
 from vehicle_config import save_vehicle_config
@@ -175,12 +176,15 @@ def main():
                         help="where to save the laps")
     parser.add_argument("--min-lap", type=float, default=500.0,
                         help="shortest lap accepted, in meters")
+    lap_upload.options(parser)
     args = parser.parse_args()
 
     try:
+        if lap_upload.configure(args):
+            return
         with telemetry.vehicle_session():
             record(args)
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         sys.exit(f"error: {error}")
 
 
@@ -204,10 +208,13 @@ def record(args):
     print(f"Waiting for the game on port {args.port}. Ctrl+C stops.", flush=True)
     session = nullcontext() if args.no_live else Session("motionsim", check=vehicle)
     with sock, session as preview:
-        capture(sock, recorder, args.dir, preview, vehicle)
+        outbox = lap_upload.Outbox(args) if args.auto_upload else None
+        if outbox:
+            outbox.start()
+        capture(sock, recorder, args.dir, preview, vehicle, outbox)
 
 
-def capture(sock, recorder, directory, preview, vehicle=None):
+def capture(sock, recorder, directory, preview, vehicle=None, outbox=None):
     connected, best = False, None
     try:
         while True:
@@ -230,7 +237,14 @@ def capture(sock, recorder, directory, preview, vehicle=None):
                     lap.update(vehicle)
                 info = lap["info"]
                 file = directory / time.strftime("lap_%Y%m%d_%H%M%S.json")
+                base = file
+                suffix = 1
+                while outbox and file.exists():
+                    file = base.with_name(f"{base.stem}_{suffix}.json")
+                    suffix += 1
                 file.write_text(json.dumps(lap), encoding="utf-8")
+                if outbox:
+                    outbox.enqueue(file)
                 mark = ""
                 if best is None or info["time_s"] < best:
                     best, mark = info["time_s"], "  << best"

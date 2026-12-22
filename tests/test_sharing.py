@@ -1,0 +1,192 @@
+"""Exercise the public archive and the standard-library recorder client offline."""
+import argparse
+import hashlib
+import io
+import json
+import tempfile
+import threading
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import lap_upload
+import rubinho_recorder
+from web import server
+
+
+class SharingTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(server, "DB", self.root / "archive.db"))
+        self.enterContext(patch.object(server, "RESERVE", 0))
+        self.enterContext(patch.object(lap_upload, "CONFIG", self.root / "settings.json"))
+        server.initialize()
+        http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        self.addCleanup(http.server_close)
+        threading.Thread(target=http.serve_forever, args=(.02,), daemon=True).start()
+        self.addCleanup(http.shutdown)
+        self.url = f"http://127.0.0.1:{http.server_port}"
+        self.parser = argparse.ArgumentParser()
+        lap_upload.options(self.parser)
+        self.parser.set_defaults(dir=self.root)
+        self.args = self.parser.parse_args(["--server", self.url, "--author", "Jos\u00e9", "--auto-upload"])
+        self.file = self.root / "lap_test.json"
+        self.data = dict(info=dict(time_s=1, distance_m=5, top_speed_kmh=18, points=2),
+                         path=[dict(x=0, y=0, z=0, v=5, t=0, dir=dict(x=1, y=0, z=0),
+                                    up=dict(x=0, y=0, z=1)), dict(x=3, y=4, z=0, v=5, t=1)])
+        self.file.write_bytes(json.dumps(self.data, indent=2).encode())
+
+    def get(self, path=""):
+        with urlopen(self.url + "/api/laps" + path) as response:
+            return response.read()
+
+    def test_round_trip_and_duplicate(self):
+        original = self.file.read_bytes()
+        self.assertTrue(lap_upload.send(self.file, self.args))
+        self.args.author = "Someone else"
+        self.file.write_bytes(json.dumps(self.data, sort_keys=True).encode())
+        self.assertTrue(lap_upload.send(self.file, self.args))
+        self.assertEqual(json.loads(self.get())["total"], 1)
+        self.assertEqual(json.loads(self.get("/1"))["author"], "Jos\u00e9")
+        self.assertEqual(self.get("/1/download"), original)
+
+    def test_vehicle_metadata_across_recorder_versions(self):
+        lap = dict(self.data, vehicle="car", vehicle_config_path="vehicles/car/test.pc")
+        original = server.validate(self.file.read_bytes())
+        self.assertEqual(server.validate(json.dumps(lap).encode()), original)
+        lap.update(vehicle_config_sha256="a"*64, vehicle_config_effective_tuning={"fuel": 10})
+        self.assertEqual(server.validate(json.dumps(lap).encode()), original)
+
+    def test_desktop_telemetry_and_clock(self):
+        lap = dict(self.data, schema="rubinho.telemetry/1", source="human", clock="simulation",
+                   level="Gheo_Interlagos", start="rolling", entry={})
+        for sample in lap["path"]:
+            sample.update(wheels={}, rpm=1200)
+        self.file.write_bytes(json.dumps(lap).encode())
+        self.assertTrue(lap_upload.send(self.file, self.args))
+        self.assertEqual(json.loads(self.get("/1"))["clock"], "simulation")
+        self.assertEqual(self.get("/1/download"), self.file.read_bytes())
+        lap["source"] = "ai"
+        with self.assertRaises(ValueError):
+            server.validate(json.dumps(lap).encode())
+
+    def test_only_the_packaged_installer_is_exposed(self):
+        path = self.root / "Rubinho-Setup.exe"
+        path.write_bytes(b"fixture")
+        with patch.object(server, "INSTALLER", path):
+            with urlopen(self.url + "/downloads/Rubinho-Setup.exe") as response:
+                self.assertEqual(response.headers.get_filename(), path.name)
+                self.assertEqual(response.read(), path.read_bytes())
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(self.url + "/downloads/Gheo_Interlagos.zip")
+            self.assertEqual(caught.exception.code, 404)
+            caught.exception.close()
+
+    def test_invalid_uploads(self):
+        for author, raw in [("", self.file.read_bytes()), ("Alice", b"[]"), ("Alice", b"{"),
+                            ("Alice", b'{"info":NaN}'), ("Alice", b'{"path":[],"path":[]}')]:
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(Request(self.url + "/api/laps", data=raw,
+                                headers={"Content-Type":"application/json", "X-Author":author}))
+            self.assertEqual(caught.exception.code, 400)
+            caught.exception.close()
+        for key in self.data["info"]:
+            with self.subTest(key=key):
+                bad = dict(self.data, info=dict(self.data["info"], **{key: 999}))
+                with self.assertRaises(ValueError):
+                    server.validate(json.dumps(bad).encode())
+        self.assertEqual(json.loads(self.get())["total"], 0)
+
+    def test_outage_restart_and_author_isolation(self):
+        queue = lap_upload.Outbox(self.args)
+        queue.enqueue(self.file)
+        with patch.object(lap_upload, "urlopen", side_effect=TimeoutError):
+            queue.drain()
+        self.assertTrue(self.file.exists())
+        self.args.author = "Other"
+        lap_upload.Outbox(self.args).drain()
+        self.assertEqual(json.loads(self.get())["total"], 0)
+        self.args.author = "Jos\u00e9"
+        lap_upload.Outbox(self.args).drain()
+        self.assertEqual(self.get("/1/download"), self.file.read_bytes())
+        self.assertFalse(list(queue.pending.iterdir()))
+
+    def test_config_and_manual_retry(self):
+        with self.assertRaises(ValueError):
+            lap_upload.configure(self.parser.parse_args(["--auto-upload"]))
+        lap_upload.configure(self.parser.parse_args(["--configure", "--author", "Alice", "--server", self.url]))
+        args = self.parser.parse_args(["--upload", str(self.file)])
+        with patch.object(lap_upload, "RETRY", (0,)), patch.object(
+                lap_upload, "urlopen", side_effect=[TimeoutError(), unittest.mock.DEFAULT], wraps=urlopen):
+            self.assertTrue(lap_upload.configure(args))
+        self.assertEqual(json.loads(self.get("/1"))["author"], "Alice")
+
+    def package(self):
+        lap = dict(self.data, schema="rubinho.telemetry/1", source="human", clock="simulation",
+                   level="Gheo_Interlagos", start="rolling", vehicle="car",
+                   vehicle_config_path="vehicles/car/test.pc", vehicle_config_effective_tuning={"fuel": 20})
+        for sample in lap["path"]:
+            sample.update(wheels={})
+        pc = json.dumps(dict(Configuration="Test", model="car", format=2, parts={"engine":"stock"},
+                             vars={"fuel":20})).encode()
+        lap["vehicle_config_sha256"] = hashlib.sha256(pc).hexdigest()
+        return lap, pc
+
+    def test_completed_lap_retries_after_restart_with_original_setup(self):
+        lap, pc = self.package()
+        outbox = lap_upload.Outbox(self.args, prefix="human_")
+        recorder = rubinho_recorder.Attempt(print, self.root, outbox=outbox, driver=self.args.author)
+        recorder.files = {lap["vehicle_config_path"]:pc}
+        recorder.dependencies = dict(mods={}, unresolved=[])
+        file = self.root / "human_test.json"
+        recorder.publish(file, lap)
+        with patch.object(lap_upload, "urlopen", side_effect=TimeoutError):
+            outbox.drain()
+        self.assertEqual(list(lap_upload.pending_drivers(self.root, self.url)), [self.args.author])
+        self.assertEqual(list(lap_upload.pending_drivers(self.root, "https://other.invalid")), [])
+        lap_upload.Outbox(self.args, prefix="human_").drain()
+        self.assertEqual(self.get("/1/setup"), pc)
+        self.assertEqual(self.get("/1/download"), file.read_bytes())
+        meta = json.loads(self.get("/1"))
+        self.assertEqual(meta["author"], self.args.author)
+        self.assertEqual(meta["setup"]["parts"], {"engine":"stock"})
+        self.assertEqual(meta["setup"]["tuning"], {"fuel":20})
+        with zipfile.ZipFile(io.BytesIO(self.get("/1/package"))) as archive:
+            self.assertEqual(archive.read(lap["vehicle_config_path"]), pc)
+            self.assertEqual(json.loads(archive.read(file.name))["driver"], self.args.author)
+        self.assertTrue(lap_upload.send(self.root / "human_test_share.zip", self.args))
+        self.assertEqual(json.loads(self.get())["total"], 1)
+
+    def test_mismatched_hash_model_driver_and_unsafe_members(self):
+        lap, pc = self.package()
+        file = self.root / "bad_share.zip"
+        for extra, change, content in [
+                (None, {}, pc + b" "),
+                (None, {"driver": "Another driver"}, pc),
+                ("../extra.txt", {}, pc),
+                ("vehicles/car/test.lua", {}, pc),
+                (None, {"vehicle": "other", "vehicle_config_path":"vehicles/other/test.pc"}, pc)]:
+            data = dict(lap, **change)
+            with zipfile.ZipFile(file, "w") as archive:
+                archive.writestr("human.json", json.dumps(data))
+                archive.writestr(data["vehicle_config_path"], content)
+                if extra:
+                    archive.writestr(extra, b"extra")
+            self.assertFalse(lap_upload.send(file, self.args))
+        self.assertEqual(json.loads(self.get())["total"], 0)
+
+    def test_license_and_archive_digest_required_for_mod_download(self):
+        archive = b"reviewed archive"
+        digest = hashlib.sha256(archive).hexdigest()
+        with patch.object(server.packages, "MODS", self.root):
+            path = self.root / (digest + ".zip")
+            path.write_bytes(archive)
+            self.assertIsNone(server.packages.mod_file(digest))
+            path.with_suffix(".txt").write_text("Distribution permitted for this fixture.")
+            with urlopen(self.url + "/downloads/mods/" + path.name) as response:
+                self.assertEqual(response.read(), archive)
+            path.write_bytes(b"other")
+            self.assertIsNone(server.packages.mod_file(digest))

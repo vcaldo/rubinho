@@ -2,6 +2,102 @@
 
 A framework for trying improvements to lap data and seeing whether the BeamNG.drive AI drives them better. The idea is a loop: take a recorded lap, change it, have the AI drive the modified lap, and compare the result with the baseline. The chosen track is **Gheo Interlagos**.
 
+## Public lap library
+
+Visit [rubinho.dibre.fun](https://rubinho.dibre.fun) to search by driver or vehicle. Open a row to see the lap, car, selected parts, tuning and available downloads. The website is read-only. Publish from Rubinho Lap Recorder or `record_lap.py` with a public driver name. No account is needed. Names are self-reported. Desktop packages include the original vehicle save. Older JSON-only recordings remain available with their original data.
+
+### Windows installer
+
+Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.exe) and run it as your Windows user. It includes the recorder and the original `Gheo_Interlagos.zip` by [GheoLei](https://gheolei.com/). The track is for personal single-player use. See `levels/Gheo_Interlagos/License.md` in the ZIP. Redistribution requires explicit permission from the author.
+
+1. Open Rubinho Lap Recorder. Check the detected BeamNG.drive user folder. For a custom location, use **Browse** to select the directory shown under **Manage User Folder → Open in Explorer** in the launcher.
+2. Click **Install Track**. Rubinho checks the exact ZIP and the road and calibration data. A different file with the same name is left intact. Move it outside the mods folder before retrying. Other mods are left alone.
+3. Restart BeamNG.drive, load Gheo Interlagos in single player, and follow [START HERE.txt](recorder/START%20HERE.txt). Publishing is enabled by default. Turn it off before recording a private lap. Click **Record Lap** and confirm or edit the driver name. The app remembers your settings in `~/.rubinho/desktop.json`.
+4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
+
+### Reproduce a setup
+
+Open the lap page, check the game version and install the listed dependencies. Download **Full package**. Copy its `vehicles` directory into the active BeamNG user folder, keeping the relative paths and preserving existing files. Select the corresponding configuration for the vehicle. The standalone `.pc` download has the original filename. Use the SHA-256 on the lap page to check it. For automated checks, `vehicle_config.prepare_vehicle` verifies the original configuration hash, selected parts and effective tuning, including defaults. It backs up the current vehicle before replacement.
+
+Mod detection follows the selected JBeam parts and main part to their source archives. Unresolved parts are listed separately. External assets, scripts and transitive dependencies may require additional mods. Check the original mod descriptions. A repository link points to the author's resource and may offer a different version.
+
+### Publish from the Python recorder
+
+Use Python 3.12 from the repository root. Sharing uses only the standard library. The following commands work without BeamNG running.
+
+```powershell
+python -B record_lap.py --author "Alex" --upload laps/lap_20261219_143104.json
+python -B record_lap.py --author "Alex" --upload "C:\path\human_example_share.zip"
+python -B record_lap.py --author "Alex" --upload-dir laps
+python -B record_lap.py --configure --author "Alex" --server https://rubinho.dibre.fun
+```
+
+Replace the example filename with your own. Folder mode tries every JSON file directly in the folder, reports each result and exits with a nonzero status if any failed. Network failures, timeouts, HTTP 429 and server errors get two retries. Rerunning the command is safe.
+
+Only `--configure` writes defaults to `~/.rubinho/sharing.json`. Options on other commands override them for one invocation. The default server is https://rubinho.dibre.fun. Use HTTPS for public servers. Recording stays local by default and requires no name.
+
+```powershell
+# Use the saved author for one recording session.
+python -B record_lap.py --auto-upload
+# Or persist automatic publishing for future sessions.
+python -B record_lap.py --configure --author "Alex" --auto-upload
+python -B record_lap.py
+# Turn it off again.
+python -B record_lap.py --configure --no-auto-upload
+```
+
+The usual recording and MCP requirements still apply during capture. Each completed lap is saved before the background worker sends it. The worker retries transient failures every minute and on new laps. After Ctrl+C, resume with auto-upload enabled and the same output directory, author and server. Keep the original files and the hidden `.rubinho-pending` directory together. Unqueued recordings stay private. A permanent rejection or queue write error leaves the original available for manual submission. No timing, finish-line or JSON format changes are required.
+
+### Public HTTP API
+
+All paths are relative to https://rubinho.dibre.fun. Responses are JSON except for attachments. The public API has no client authentication. Any HTTP client can submit a valid recording with a driver name. Use `/laps/ID` for a shareable web page.
+
+| Method and path | Request and result |
+| --- | --- |
+| `GET /api/laps` | Returns `{total, laps, next_before}` with up to 50 metadata rows, newest first. Pass `?before=ID` using the previous `next_before` until it is null. |
+| `GET /api/laps/ID` | Returns `id`, `author`, `uploaded_at` (UTC), `time_s`, `distance_m`, `top_speed_kmh`, `points`, `vehicle`, `has_setup`, `clock` (`wall` or `simulation`) and `setup` with available configuration details, dependencies, selected parts, saved overrides and effective tuning. |
+| `GET /api/laps/ID/download` | Returns the exact original bytes as a JSON attachment named `lap_ID.json`. |
+| `GET /api/laps/ID/setup` | Original BeamNG format 2 `.pc` attachment, or 404 for JSON-only laps. |
+| `GET /api/laps/ID/package` | ZIP with original member bytes and validated paths, or 404 for JSON-only laps. |
+| `POST /api/laps` | Send a single raw JSON file (`application/json`) or recorder package (`application/zip`) with Content-Length and `X-Author` containing a percent-encoded UTF-8 name (1–80 printable characters). An embedded driver must match. Returns `{lap, duplicate}` with metadata and a boolean. HTTP 201 creates a lap. HTTP 200 reports a duplicate. |
+
+ZIP upload accepts one top-level lap JSON, its exact `vehicles/MODEL/NAME.pc` and optional sibling `info_NAME.json`. Limits are 24 MiB per request, 48 MiB for expanded lap JSON and 1 MiB per setup file. The API checks the recorded SHA-256 and model and rebuilds the ZIP with approved entries only. An identical JSON recording under the same name can gain its missing setup. A conflicting package for an existing trajectory returns HTTP 409. No upload replaces the first driver's files.
+
+The server accepts MotionSim and human Interlagos telemetry (`rubinho.telemetry/1`) files up to 24 MiB with `info` and `path`, including legacy and current vehicle metadata. It checks finite numbers, first-point orientation, point count, chronological times and summary values against the samples with rounding tolerances. The ordered x, y, z, t and v samples identify duplicates regardless of filename, whitespace or author. These checks do not prove a lap was driven in the game. Compare times only for compatible routes and starts.
+
+Errors include 400 for invalid input, 404 for missing laps, 413 for oversized files, 415 for the wrong content type, 429 for busy uploads or over 60 requests per IP per minute, and 503 for unavailable storage. The proxy may return its own error body.
+
+### Docker deployment
+
+Vehicle downloads require an operator license review. For a release that explicitly permits redistribution, place the verified original archive and its redistribution terms under `downloads/mods/SHA256.zip` and `downloads/mods/SHA256.txt`, replacing SHA256 with the lowercase digest. The server verifies the digest and requires both files. The lap page links the matching version and its terms. Drivers cannot publish mods through lap uploads.
+
+The Linode stack lives in `/opt/stacks/rubinho`. The app listens on container port 8080 with no published host port. Compose joins the existing Caddy network `beammp-manager_default` (override with `PROXY_NETWORK`). SQLite stores metadata and original files in `/data/laps.sqlite3` on the named volume `rubinho_archive`. Keep at least 5 GiB free on the host. Never use `docker compose down -v` when updating.
+
+The installer lives in the persistent host directory `/opt/stacks/rubinho/downloads` mounted read-only at `/downloads`. Only `GET` and `HEAD /downloads/Rubinho-Setup.exe` expose the package. Keep it outside the image and repository. For a release, upload the installer under a temporary name there, compare its SHA-256 to the local build, then rename it to `Rubinho-Setup.exe` and update the displayed size and digest in `web/index.html`. Verify the HTTPS download against the same digest. The mod is included only in the installer.
+
+Run these commands from WSL in the checkout to deploy or update just Rubinho.
+
+```sh
+ssh admin@172.233.123.150 'mkdir -p /opt/stacks/rubinho'
+scp -r web Dockerfile .dockerignore compose.yaml Caddyfile.rubinho admin@172.233.123.150:/opt/stacks/rubinho/
+ssh admin@172.233.123.150 'cd /opt/stacks/rubinho && docker compose up -d --build && docker compose ps'
+```
+
+For initial setup, point the domain to the host and append the block from `Caddyfile.rubinho` once to `/opt/stacks/beammp-manager/caddy/Caddyfile`. Keep the existing sites and the bind-mounted file in place. Back it up before editing. The running Caddy instance handles certificates, renewal and HTTP redirects. Validate and reload on the host only when changing the proxy.
+
+```sh
+docker exec beammp-caddy caddy validate --config /etc/caddy/Caddyfile &&
+docker exec beammp-caddy caddy reload --config /etc/caddy/Caddyfile
+curl -fsS https://rubinho.dibre.fun/api/laps
+```
+
+For an online backup, run the following in the server stack directory and copy the resulting database off the host.
+
+```sh
+docker compose exec -T rubinho python -c "import sqlite3; sqlite3.connect('/data/laps.sqlite3').backup(sqlite3.connect('/data/backup.sqlite3'))"
+docker compose cp rubinho:/data/backup.sqlite3 ./backup.sqlite3
+```
+
 ## Local telemetry dashboard
 
 From the repository root, run the following command and open [127.0.0.1:8765](http://127.0.0.1:8765/). Ctrl+C stops the server.
@@ -60,18 +156,18 @@ This recorder uses the repository copy of `lapLab.lua` through MCP, leaves vehic
 
 ## Experimental short start
 
-For the double-click human recorder, extract the Windows package and follow [START HERE.txt](recorder/START%20HERE.txt). The app uses the 1,080 m short start and the same GP timing and export as the command below. It saves one lap JSON and its share ZIP in `rubinho-laps` on the Windows Desktop. The ZIP includes the saved car setup at its original relative path. For [vehicle replay](#save-the-car-with-a-human-recording), extract the `vehicles` entries into the recipient's active BeamNG user folder and open the lap JSON with the dashboard or `ai_lap.py --lap`. Car and parts mods must be installed separately.
+For the double-click human recorder, run the Windows installer and follow [START HERE.txt](recorder/START%20HERE.txt). The app uses the 1,080 m short start and the same GP timing and export as the command below. It saves one lap JSON and its share ZIP in `rubinho-laps` on the Windows Desktop. The ZIP includes the saved car setup at its original relative path. For [vehicle replay](#save-the-car-with-a-human-recording), extract the `vehicles` entries into the recipient's active BeamNG user folder and open the lap JSON with the dashboard or `ai_lap.py --lap`. Car and parts mods must be installed separately.
 
-To build the package, use 64-bit Python 3.12 with Tk on Windows. From the repository root, run the following in PowerShell.
+To build the integrated installer, use 64-bit Python 3.12 with Tk on Windows and NSIS 3 with makensis.exe on PATH. From the repository root, run the following in PowerShell.
 
 ```powershell
 python -m venv "$env:TEMP\rubinho-package-env"
 $python = "$env:TEMP\rubinho-package-env\Scripts\python.exe"
-& $python -m pip install PyInstaller==6.19.0
-& .\recorder\build.ps1 -Python $python
+& $python -m pip install PyInstaller==6.22.3
+& .\recorder\setup.ps1 -Python $python
 ```
 
-The script writes `Rubinho-Lap-Recorder-Windows-x64.zip` to `Rubinho-packages` next to the repository. Use `-Output` to choose another folder. Give the driver the ZIP and the matching track mod. The ZIP includes Python, Tk, the recorder, `lapLab.lua`, the track calibration and the quick-start guide.
+The script checks the track against its pinned SHA-256 and dashboard calibration, then builds `Rubinho-Setup.exe` in `Rubinho-packages` next to the repository. Use `-Track`, `-Compiler` and `-Output` to override paths. For a test without shortcuts or uninstall registration, run the installer with `/S /PORTABLE /D=C:\path\to\empty-folder` (destination last). Run the installed recorder with `--verify-install` to check the packaged track without connecting to BeamNG. The separate `recorder/build.ps1` still builds a recorder-only ZIP.
 
 For **human telemetry**, stop your car in single player on Gheo Interlagos with MCP enabled and the game unpaused. Hold the brake. Use one of these commands to reset and place the current car facing forward. The first stops after placement. The second also arms the recorder for one lap after checking position, speed and heading.
 

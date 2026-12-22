@@ -44,7 +44,8 @@ def spawn_start(client, check, point, desktop=None):
     dx, dy = point["dir"]["x"], point["dir"]["y"]
     z = point.get("z")
     if z is None:
-        course = track.load_track()
+        mod = getattr(desktop, "mod", None)
+        course = track.load_track(mod) if mod else track.load_track()
         if not course.sections or not course.road:
             raise ValueError("Install the calibrated Gheo Interlagos mod for automatic placement")
         # Road links run backwards. Use only a nearby elevation for the ground search.

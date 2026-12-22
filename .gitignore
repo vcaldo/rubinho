@@ -9,3 +9,6 @@
 # The separate experiments/.gitignore lists the versioned study plans.
 __pycache__/
 *.py[cod]
+.rubinho-pending/
+/laps.sqlite3*
+/downloads/

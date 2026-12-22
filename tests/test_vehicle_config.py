@@ -26,6 +26,7 @@ ORIGINAL = f"vehicles/{MODEL}/sport_RS_DCT.pc"
 class VehicleConfigTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("lap_upload.CONFIG", self.root / "sharing.json"))
         self.output = self.enterContext(redirect_stdout(io.StringIO()))
         self.udp = self.enterContext(patch("record_lap.socket.socket"))
         self.http = self.enterContext(patch("urllib.request.urlopen", side_effect=self.respond))

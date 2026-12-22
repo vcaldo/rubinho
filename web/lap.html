@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rubinho · Lap details</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/lap.js" defer></script>
+</head>
+<body>
+<header><nav><a class="logo" href="/"><i></i>Rubinho</a><a href="/">← All recordings</a></nav></header>
+<main id="detail">
+<p id="status" role="status">Loading recording…</p>
+<article hidden>
+<section class="hero">
+<div><small id="identity"></small><h1 id="time"></h1><h2 id="driver"></h2><p id="stats"></p></div>
+<figure><img src="/track.svg" alt="Interlagos circuit outline"><figcaption id="date"></figcaption></figure>
+</section>
+<section class="panel setup">
+<small>VEHICLE SETUP</small>
+<h2 id="model"></h2>
+<p id="config"></p>
+<div id="files"><a id="json" download>Lap JSON</a><a id="pc" download hidden>Vehicle .pc</a><a id="zip" class="download" download hidden>Full package ↓</a></div>
+<p id="instructions"></p>
+<details id="parts" hidden><summary>Selected parts</summary></details>
+<details id="tuning" hidden><summary>Effective tuning</summary></details>
+<details id="overrides" hidden><summary>Saved tuning overrides</summary></details>
+<details id="hash" hidden><summary>Vehicle configuration SHA-256</summary><code></code></details>
+</section>
+<section class="panel setup"><small>REPRODUCING THE SETUP</small><h2>Vehicle mods</h2>
+<p id="mods"></p><div id="dependencies"></div></section>
+</article>
+</main>
+</body></html>
