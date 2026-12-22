@@ -5,11 +5,11 @@ a,summary,#paintKey{color:var(--mint);text-decoration:none}
 .brand i,.brand i:after{display:block;width:8px;height:20px;background:var(--mint)}
 .brand i{transform:skew(-26deg);margin-right:14px}
 .brand i:after{content:"";margin-left:11px}
-#lab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto auto 460px auto auto;gap:12px;height:auto;max-width:1540px;padding:16px 3%}
-#lab .full{grid-column:1/-1}
-#lab .track,#lab .detail{grid-column:1;height:auto}
-#lab .speed{grid-column:2;grid-row:3/5;height:auto;align-self:start}
-#lab .detail{min-height:440px;align-self:start;width:100%}
+#lab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);grid-template-rows:auto;gap:12px;height:auto;max-width:1540px;padding:16px 3%}
+#lab .full,#lab .track{grid-column:1/-1}
+#lab .track{height:clamp(540px,76dvh,880px)}
+#lab .speed{grid-column:2;grid-row:auto;height:auto;align-self:start}
+#lab .detail{grid-column:1;height:auto;min-height:440px;align-self:start;width:100%}
 #events{max-height:210px}
 #lab .graph{height:143px;flex:none}
 #lab .graph:has(#chart){height:180px}
@@ -51,7 +51,7 @@ a,summary,#paintKey{color:var(--mint);text-decoration:none}
 @media(max-width:900px){
 #lab{display:flex;flex-direction:column}
 #lab .speed,#lab .detail,#lab .track{order:0;width:100%}
-#lab .track{height:395px}
+#lab .track{height:clamp(395px,calc(64vw + 100px),640px)}
 #lab .detail{min-height:0}
 #lab .graph{height:155px}
 #lab .series{width:100%;gap:8px;margin:0}
