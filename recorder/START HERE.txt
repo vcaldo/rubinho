@@ -45,3 +45,5 @@ Click Upload All Laps to publish missing recordings from rubinho-laps.
 Confirm only if you want to share private laps too. Keep Rubinho open until
 the summary appears. Repeat as needed. Online laps are skipped.
 Open Logs shows upload errors in %USERPROFILE%\.rubinho\recorder.log.
+If Python cannot validate the site's certificate, Rubinho retries using
+Windows curl with HTTPS certificate verification enabled.

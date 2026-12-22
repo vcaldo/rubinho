@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
+from recorder_https import open_verified
 from web import packages, recording
 
 DEFAULT_SERVER = "https://rubinho.dibre.fun"
@@ -116,7 +117,7 @@ def send(file, args, published=None, *, raw=None, raise_busy=False):
         content = "application/zip" if package else "application/json"
         request = Request(args.server + "/api/laps", data=raw,
                           headers={"Content-Type": content, "X-Author": quote(args.author, safe="")})
-        with urlopen(request, timeout=TIMEOUT) as response:
+        with open_verified(urlopen, request, TIMEOUT, 8192) as response:
             result = json.loads(response.read(8192))
             if type(result["duplicate"]) is not bool or not isinstance(result["lap"]["id"], int):
                 raise ValueError("Invalid archive reply")
@@ -243,7 +244,8 @@ def publish_one(file, server, fallback):
     marker = Outbox(args).pending / file.name
     with TRANSFER:
         LOG.info("Checking %s on %s", file.name, server)
-        with urlopen(server + "/api/laps/check/" + fingerprint, timeout=TIMEOUT) as response:
+        url = server + "/api/laps/check/" + fingerprint
+        with open_verified(urlopen, url, TIMEOUT, 4096) as response:
             existing = json.loads(response.read(4096))["lap"]
         if existing is not None and (not package or existing["has_setup"]):
             LOG.info("%s already published as lap #%s", file.name, existing["id"])

@@ -9,7 +9,9 @@ import tempfile
 from pathlib import Path
 from urllib.request import urlopen
 
-VERSION = "1.2.1"
+from recorder_https import open_verified
+
+VERSION = "1.2.2"
 BASE = "https://rubinho.dibre.fun/downloads/"
 APP = "Rubinho Lap Recorder.exe"
 FLAG = "auto-update.enabled"
@@ -88,7 +90,7 @@ def authenticate(release):
 
 
 def latest(current=VERSION):
-    with urlopen(BASE + "latest.json", timeout=TIMEOUT) as response:
+    with open_verified(urlopen, BASE + "latest.json", TIMEOUT, 4096) as response:
         release = json.loads(response.read(4096))
     authenticate(release)
     return release if version(release["version"]) > version(current) else None
@@ -103,7 +105,8 @@ def download(release, folder):
     with tempfile.NamedTemporaryFile(dir=folder, prefix="Rubinho-", suffix=".part", delete=False) as out:
         temp = Path(out.name)
     try:
-        with urlopen(BASE + "Rubinho-Recorder.exe", timeout=TIMEOUT) as response, temp.open("wb") as out:
+        url = BASE + "Rubinho-Recorder.exe"
+        with open_verified(urlopen, url, TIMEOUT, size) as response, temp.open("wb") as out:
             while chunk := response.read(256 * 1024):
                 if out.tell() + len(chunk) > size:
                     raise ValueError("Oversized download")

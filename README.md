@@ -43,6 +43,8 @@ Mod detection follows the selected JBeam parts and main part to their source arc
 
 Use **Upload All Laps** to check the recordings folder against the public archive. Confirmation includes previously private laps even when automatic publishing is off. Rubinho checks share ZIPs first, using their embedded drivers and setups. It also checks unpaired `human_*.json` and `lap_*.json` recordings. Files without a driver use the selected name. The archive matches the trajectory, time and speed samples regardless of filename. A matching package can add a missing setup to an existing lap. Repeat the operation after an interruption to skip completed uploads.
 
+On Windows, a Python certificate verification failure when contacting rubinho.dibre.fun triggers one retry through the system curl.exe. HTTPS verification remains enabled for lap checks, uploads and signed updates. If both clients fail, check the system date and certificate chain.
+
 **Open Logs** opens `~/.rubinho/recorder.log`. The log includes filenames, timestamps, HTTP status codes, connection errors and published IDs. Three previous 2 MiB logs are kept. Check for personal paths before sharing logs.
 
 ### Publish from the Python recorder
