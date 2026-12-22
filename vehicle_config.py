@@ -51,6 +51,59 @@ local before = configs()
 
 -- BeamNG changes the active display name even when saving a new file.
 local config = assert(parts.getConfig(), "no active vehicle configuration")
+local active = core_vehicle_manager.getVehicleData(expectedId)
+local tuning = {}
+for key, var in pairs(assert(active and active.vdata and active.vdata.variables, "no active tuning data")) do
+  tuning[key] = var.val
+end
+local selected = parts.partsTreeToPartsMap(config.partsTree)
+local function matches(a, b)
+  for k, v in pairs(a) do if b[k] ~= v then return false end end
+  for k in pairs(b) do if a[k] == nil then return false end end
+  return true
+end
+
+local function sameSetup(pc)
+  if type(pc) ~= "table" or pc.format ~= 2 or pc.model ~= expectedModel or
+     pc.mainPartName ~= config.partsTree.chosenPartName or
+     type(pc.parts) ~= "table" or not matches(selected, pc.parts) then return false end
+  local vars = pc.vars or {}
+  if type(vars) ~= "table" then return false end
+  if backup then return matches(config.vars or {}, vars) end
+  -- Saves contain overrides only. Resolve omitted values against this parts tree.
+  for key, var in pairs(active.vdata.variables) do
+    local value = vars[key]
+    if value == nil then value = var.default end
+    if type(value) ~= "number" or type(var.val) ~= "number" or
+       not (math.abs(value - var.val) <= tolerance * math.max(1, math.abs(var.val))) then
+      return false
+    end
+  end
+  for key, value in pairs(vars) do
+    if type(value) ~= "number" or (not tuning[key] and value ~= (config.vars or {})[key]) then
+      return false
+    end
+  end
+  return true
+end
+
+local prefix = backup and "Rubinho_backup_" or "Rubinho_"
+local pattern = "^" .. prefix .. "%d%d%d%d%d%d%d%d_%d%d%d%d%d%d_%d%d%d%d%d%d$"
+for file in pairs(before) do
+  local base = file:sub(#dir + 1, -4)
+  if file:sub(1, #dir) == dir and base:lower():match(pattern:lower()) then
+    local ok, hash, pc = pcall(readPC, file)
+    local label = prefix .. base:sub(#prefix + 1)
+    if ok and sameSetup(pc) and pc.Configuration == label then
+      local infoPath = dir .. "info_" .. base .. ".json"
+      local valid, _, info = pcall(readPC, infoPath)
+      if not FS:fileExists(infoPath) or (valid and type(info) == "table" and info.Configuration == label) then
+        return jsonEncode({model = expectedModel, path = file, sha256 = hash, tuning = tuning, reused = true})
+      end
+    end
+  end
+end
+
 local previousName = config.Configuration
 local ok, result = pcall(parts.saveNewLocalConfig, name, {
   generateThumbnail = false, saveLicenseplate = backup,
@@ -85,20 +138,10 @@ if type(pc) ~= "table" or type(pc.parts) ~= "table" then
 end
 if pc.Configuration ~= name then error("wrong configuration name in " .. path) end
 if backup then
-  local function matches(a, b)
-    for k, v in pairs(a) do if b[k] ~= v then return false end end
-    for k in pairs(b) do if a[k] == nil then return false end end
-    return true
-  end
-  if not matches(parts.partsTreeToPartsMap(config.partsTree), pc.parts) or
+  if not matches(selected, pc.parts) or
      not matches(config.vars or {}, pc.vars or {}) then
     error("backup does not match the active parts or tuning: " .. path)
   end
-end
-local active = core_vehicle_manager.getVehicleData(expectedId)
-local tuning = {}
-for key, var in pairs(assert(active and active.vdata and active.vdata.variables, "no active tuning data")) do
-  tuning[key] = var.val
 end
 return jsonEncode({model = pc.model, path = path, sha256 = sha256, tuning = tuning})
 """
@@ -257,6 +300,7 @@ def save_vehicle_config(client, check, prefix="Rubinho"):
     name = datetime.now().strftime(prefix + "_%Y%m%d_%H%M%S_%f")
     args = (f"local expectedId, expectedModel, name = {check['vehicle_id']:d}, "
             f"{ai_lap.lua_string(model)}, '{name}'\n"
+            f"local tolerance = {TUNING_TOLERANCE}\n"
             f"local backup = {str(prefix == 'Rubinho_backup').lower()}\n")
     # A timeout can follow a successful write. Never retry this request.
     result = client.lua_json(args + SAVE_CONFIG)
@@ -271,7 +315,8 @@ def save_vehicle_config(client, check, prefix="Rubinho"):
     tuning = result.get("tuning")
     if not isinstance(tuning, dict) or not all(telemetry.finite(value) for value in tuning.values()):
         raise ai_lap.McpError(f"could not read effective vehicle tuning: {path}")
-    print(f"Saved vehicle configuration: {path}", flush=True)
+    action = "Reused" if result.get("reused") else "Saved"
+    print(f"{action} vehicle configuration: {path}", flush=True)
     return {"vehicle": model, "vehicle_config_path": path, "vehicle_config_sha256": sha256,
             "vehicle_config_effective_tuning": tuning}
 

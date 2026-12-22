@@ -24,7 +24,7 @@ Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.e
 
 1. Open Rubinho Lap Recorder. Check the detected BeamNG.drive user folder. For a custom location, use **Browse** to select the directory shown under **Manage User Folder → Open in Explorer** in the launcher.
 2. Click **Install Track**. Rubinho checks the exact ZIP and the road and calibration data. A different file with the same name is left intact. Move it outside the mods folder before retrying. Other mods are left alone.
-3. Restart BeamNG.drive, load Gheo Interlagos in single player, and follow [START HERE.txt](recorder/START%20HERE.txt). Publishing is enabled by default. Turn it off before recording a private lap. Click **Record Lap** and confirm or edit the driver name. The app remembers your settings in `~/.rubinho/desktop.json`.
+3. Restart BeamNG.drive, load Gheo Interlagos in single player, and follow [START HERE.txt](recorder/START%20HERE.txt). Publishing is enabled by default. Turn it off before recording a private lap. Enter or select a driver name and click **Record Lap**. The recorder only prompts when the field is empty. The app remembers your settings in `~/.rubinho/desktop.json`.
 4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
 
 ### Recorder updates
@@ -38,6 +38,12 @@ Rubinho checks at launch and every six hours while idle. **Check for updates** w
 Open the lap page, check the game version and install the listed dependencies. Download **Full package**. Copy its `vehicles` directory into the active BeamNG user folder, keeping the relative paths and preserving existing files. Select the corresponding configuration for the vehicle. The standalone `.pc` download has the original filename. Use the SHA-256 on the lap page to check it. For automated checks, `vehicle_config.prepare_vehicle` verifies the original configuration hash, selected parts and effective tuning, including defaults. It backs up the current vehicle before replacement.
 
 Mod detection follows the selected JBeam parts and main part to their source archives. Unresolved parts are listed separately. External assets, scripts and transitive dependencies may require additional mods. Check the original mod descriptions. A repository link points to the author's resource and may offer a different version.
+
+### Recover desktop uploads
+
+Use **Upload All Laps** to check the recordings folder against the public archive. Confirmation includes previously private laps even when automatic publishing is off. Rubinho checks share ZIPs first, using their embedded drivers and setups. It also checks unpaired `human_*.json` and `lap_*.json` recordings. Files without a driver use the selected name. The archive matches the trajectory, time and speed samples regardless of filename. A matching package can add a missing setup to an existing lap. Repeat the operation after an interruption to skip completed uploads.
+
+**Open Logs** opens `~/.rubinho/recorder.log`. The log includes filenames, timestamps, HTTP status codes, connection errors and published IDs. Three previous 2 MiB logs are kept. Check for personal paths before sharing logs.
 
 ### Publish from the Python recorder
 
@@ -166,9 +172,11 @@ For a demo without the game, run `python -B -m dashboard --demo` and select **Li
 
 ## Save the car with a human recording
 
-In BeamNG.drive 0.41, load the track in **single player**, enable **Options → Advanced → Enable MCP server**, select your car and apply your parts and tuning changes. No manual save is needed. Start either human recorder and wait for `Saved vehicle configuration` and the file path before driving.
+In BeamNG.drive 0.41, load the track in **single player**, enable **Options → Advanced → Enable MCP server**, select your car and apply your parts and tuning changes. No manual save is needed. Start either human recorder and wait for `Saved vehicle configuration` or `Reused vehicle configuration` and the file path before driving.
 
-Each recorder asks the game to create one new local `.pc` from the player's active setup. It checks the file and model before recording, without moving the car, opening a menu or taking a thumbnail. All laps from that session link to the same file. **Restart the recorder after changing cars, parts or tuning.** MotionSim cannot detect those changes.
+Each recorder reuses a Rubinho `.pc` when the model, selected parts and effective tuning match. Missing overrides use the defaults for the selected parts. Otherwise BeamNG creates a new file. It checks the file and model before recording, without moving the car, opening a menu or taking a thumbnail. All laps from that session link to the same file. **Restart the recorder after changing cars, parts or tuning.** MotionSim cannot detect those changes.
+
+**Clean Up Saved Setups** in the desktop app counts files before asking for confirmation. It checks generated names and matching labels in both the `.pc` and companion JSON under the selected user folder, including Rubinho backups. Incomplete pairs are skipped. Lap JSONs and share ZIPs remain available for upload. For local replay after cleanup, restore the `vehicles` entries from the corresponding ZIP. Keep separate copies of any setups needed for recordings without ZIPs.
 
 To find the save, open the active BeamNG user folder and follow the printed `vehicle_config_path`, for example `vehicles/sunburst2/rubinho_20261219_143312_123456.pc`. The usual Windows user folder is `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current`. Keep the save with its companion `info_*.json` there. Each new lap JSON records the path, the SHA-256 of the file contents and the tuning values applied at recording time, including defaults.
 

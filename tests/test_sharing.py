@@ -166,6 +166,43 @@ class SharingTests(unittest.TestCase):
         lap["vehicle_config_sha256"] = hashlib.sha256(pc).hexdigest()
         return lap, pc
 
+    def test_upload_folder_checks_before_post_and_clears_pending(self):
+        lap, pc = self.package()
+        queue = lap_upload.Outbox(self.args, prefix="human_")
+        recorder = rubinho_recorder.Attempt(print, self.root, outbox=queue, driver=self.args.author)
+        recorder.files = {lap["vehicle_config_path"]: pc}
+        recorder.dependencies = dict(mods={}, unresolved=[])
+        recorder.publish(self.root / "human_test.json", lap)
+        package = self.root / "human_test_share.zip"
+        files = lap_upload.folder_files(self.root)
+        self.assertEqual(files, [package, self.file])
+        result = lap_upload.publish_folder(files, "Other", print, self.url)
+        self.assertEqual(result, "1 uploaded, 1 already online, 0 failed.")
+        self.assertEqual(self.get("/1/setup"), pc)
+        self.assertEqual(json.loads(self.get("/1"))["author"], self.args.author)
+        self.assertFalse(list(queue.pending.iterdir()))
+        with patch.object(lap_upload, "send") as send:
+            result = lap_upload.publish_folder(files, "Other", print, self.url)
+            send.assert_not_called()
+        self.assertEqual(result, "0 uploaded, 2 already online, 0 failed.")
+        self.assertEqual(json.loads(self.get())["total"], 1)
+
+    def test_folder_logs_failed_check_and_keeps_going(self):
+        log = self.root / "recorder.log"
+        handler = lap_upload.start_log(log)
+        self.addCleanup(handler.close)
+        self.addCleanup(lap_upload.LOG.removeHandler, handler)
+        bad = self.root / "human_bad_share.zip"
+        bad.write_bytes(b"bad")
+        with patch.object(lap_upload, "urlopen", side_effect=TimeoutError("timed out")), \
+                patch.object(lap_upload, "send") as send:
+            result = lap_upload.publish_folder([bad, self.file], "Alex", print, self.url)
+            send.assert_not_called()
+        self.assertIn("2 failed", result)
+        self.assertIn("TimeoutError: timed out", log.read_text())
+        self.assertIn(bad.name, log.read_text())
+        self.assertTrue(self.file.exists())
+
     def test_completed_lap_retries_after_restart_with_original_setup(self):
         lap, pc = self.package()
         outbox = lap_upload.Outbox(self.args, prefix="human_")

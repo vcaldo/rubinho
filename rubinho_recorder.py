@@ -4,6 +4,8 @@ import json
 import ctypes
 import os
 import queue
+import re
+import stat
 import sys
 import tempfile
 import threading
@@ -66,6 +68,75 @@ STAGES = {
 
 class Cancelled(Exception):
     pass
+
+
+SETUP_NAME = re.compile(r"Rubinho_(?:backup_)?[0-9]{8}_[0-9]{6}_[0-9]{6}")
+
+
+def linked(path):
+    return path.is_symlink() or bool(getattr(path.lstat(), "st_file_attributes", 0)
+                                     & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def setup_pair(pc):
+    """Recognize legacy saves by both BeamNG labels and the generated filename."""
+    model = pc.parent
+    info = pc.with_name(f"info_{pc.stem}.json")
+    try:
+        for path in (model.parent, model, pc, info):
+            if linked(path):
+                return None
+        raw, companion = pc.read_bytes(), info.read_bytes()
+        data, meta = json.loads(raw), json.loads(companion)
+        if not isinstance(data, dict) or not isinstance(meta, dict):
+            return None
+        label = data.get("Configuration")
+        if (isinstance(label, str) and SETUP_NAME.fullmatch(label)
+                and pc.stem.lower() == label.lower() and meta.get("Configuration") == label
+                and data.get("model") == model.name and data.get("format") == 2
+                and isinstance(data.get("parts"), dict) and data["parts"]):
+            return (pc, hashlib.sha256(raw).digest()), (info, hashlib.sha256(companion).digest())
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def saved_setups(folder):
+    vehicles = folder / "vehicles"
+    if not vehicles.is_dir() or linked(vehicles):
+        return []
+    pairs = []
+    for model in vehicles.iterdir():
+        if linked(model) or not model.is_dir():
+            continue
+        for pc in model.glob("*.pc"):
+            if pc.stem.lower().startswith("rubinho_"):
+                pair = setup_pair(pc)
+                if pair:
+                    pairs.append(pair)
+    return pairs
+
+
+def remove_setups(pairs):
+    removed = 0
+    for pair in pairs:
+        # Never expand a confirmed selection or delete a later edit.
+        if setup_pair(pair[0][0]) != pair:
+            continue
+        for path, _ in pair:
+            try:
+                path.unlink()
+                removed += 1
+            except OSError:
+                break
+    return removed
+
+
+def driver_names(author, history):
+    if not isinstance(history, list):
+        history = []
+    return list(dict.fromkeys(value.strip() for value in [author, *history]
+                              if isinstance(value, str) and 0 < len(value.strip()) <= 80
+                              and value.strip().isprintable()))
 
 
 def recordings_folder():
@@ -251,7 +322,8 @@ class RecorderWindow:
         sharing = ttk.Frame(panel)
         sharing.pack(fill="x", pady=(18, 5))
         ttk.Label(sharing, text="Driver").pack(side="left")
-        self.name = ttk.Entry(sharing, textvariable=self.author, width=24)
+        self.authors = driver_names(self.author.get(), settings.get("authors"))
+        self.name = ttk.Combobox(sharing, textvariable=self.author, values=self.authors, width=24)
         self.name.pack(side="left", padx=8)
         self.share = ttk.Checkbutton(sharing, text="Publish laps to rubinho.dibre.fun", variable=self.upload)
         self.share.pack(side="left")
@@ -263,6 +335,16 @@ class RecorderWindow:
         self.cancel_button = ttk.Button(buttons, text="Cancel", command=self.cancel, state="disabled")
         self.cancel_button.pack(side="left", padx=8)
         ttk.Button(buttons, text="Open recordings folder", command=self.open_folder).pack(side="left")
+
+        self.cleanup_button = ttk.Button(buttons, text="Clean Up Saved Setups", command=self.cleanup)
+        self.cleanup_button.pack(side="left", padx=8)
+
+        tools = ttk.Frame(panel)
+        tools.pack(anchor="w", pady=(8, 0))
+        self.uploading_folder = False
+        self.batch = ttk.Button(tools, text="Upload All Laps", command=self.upload_folder)
+        self.batch.pack(side="left")
+        ttk.Button(tools, text="Open Logs", command=self.open_logs).pack(side="left", padx=8)
 
         self.message = tk.StringVar(value="Ready when your car is stopped.")
         ttk.Label(panel, textvariable=self.message, wraplength=565).pack(anchor="w", pady=(16, 0))
@@ -362,7 +444,9 @@ class RecorderWindow:
 
     def save_settings(self):
         SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-        data = dict(author=self.author.get().strip(), upload=self.upload.get(),
+        self.authors = driver_names(self.author.get(), self.authors)
+        self.name.configure(values=self.authors)
+        data = dict(author=self.author.get().strip(), authors=self.authors, upload=self.upload.get(),
                     folder=self.user.get() if self.manual else "")
         tmp = SETTINGS.with_suffix(".tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
@@ -405,14 +489,41 @@ class RecorderWindow:
         return self.workers[author]
 
     def busy(self, active):
-        for control in (self.record_button, self.install_button, self.browse, self.name, self.share):
+        for control in (self.record_button, self.install_button, self.browse, self.name, self.share,
+                        self.cleanup_button, self.batch):
             control.state(["disabled" if active else "!disabled"])
+
+    def cleanup(self):
+        if self.attempt is not None or self.installing:
+            return
+        if not self.user.get():
+            self.choose()
+        if not self.user.get():
+            return
+        folder = Path(self.user.get())
+        try:
+            pairs = saved_setups(folder)
+        except OSError as error:
+            self.message.set(f"Could not list setups. {error}")
+            return
+        count = 2 * len(pairs)
+        if not count:
+            self.message.set("No verified Rubinho setups found.")
+            return
+        if messagebox.askyesno("Clean Up Saved Setups",
+                f"Delete {count} files for {len(pairs)} Rubinho setups (including backups) "
+                f"from {folder / 'vehicles'}?\n\n"
+                "Lap recordings and share ZIPs will stay intact. To replay a lap, "
+                "you may need to restore its setup from the ZIP.",
+                parent=self.root, default=messagebox.NO):
+            removed = remove_setups(pairs)
+            self.message.set(f"Deleted {removed} of {count} files. Skipped {count - removed}.")
 
     def start(self):
         if self.attempt is not None or self.installing:
             return
-        answer = simpledialog.askstring("Record Lap", "Driver name", parent=self.root,
-                                        initialvalue=self.author.get().strip())
+        answer = self.author.get().strip() or simpledialog.askstring(
+            "Record Lap", "Driver name", parent=self.root)
         if answer is None:
             return
         author = answer.strip()
@@ -447,7 +558,16 @@ class RecorderWindow:
             self.message.set("Stopping the recording…")
 
     def close(self):
+        if self.uploading_folder and not messagebox.askyesno(
+                "Upload All Laps", "Stop the folder upload and close Rubinho? "
+                "Run Upload All Laps again to resume.", parent=self.root, default=messagebox.NO):
+            return
         if self.attempt is None:
+            if self.author.get().strip() and driver_names(self.author.get(), []):
+                try:
+                    self.save_settings()
+                except OSError as error:
+                    messagebox.showwarning("Could not save settings", str(error), parent=self.root)
             if self.pending_update:
                 try:
                     updater.apply_on_exit(*self.pending_update)
@@ -458,6 +578,45 @@ class RecorderWindow:
         else:
             self.closing = True
             self.cancel()
+
+    def open_logs(self):
+        try:
+            os.startfile(lap_upload.LOG_FILE)
+        except OSError as error:
+            self.message.set(f"Could not open {lap_upload.LOG_FILE}. {error}")
+
+    def upload_folder(self):
+        try:
+            files = lap_upload.folder_files(self.folder) if self.folder.exists() else []
+        except OSError as error:
+            self.message.set(f"Cannot read recordings. {error}")
+            return
+        if not files:
+            self.message.set("No recordings found.")
+            return
+        fallback = self.author.get().strip()
+        if not messagebox.askyesno("Upload All Laps",
+                f"Check {len(files)} recordings in {self.folder} and publish missing laps "
+                "to rubinho.dibre.fun?\n\nThis includes private laps, driver names, telemetry "
+                "and saved setups. Recorded names are preserved. "
+                + (f"Laps without a name will use {fallback}." if fallback else
+                   "Laps without a name will be reported as failed."),
+                default=messagebox.NO, parent=self.root):
+            return
+        self.busy(True)
+        self.uploading_folder = True
+        self.message.set("Checking recordings against the server...")
+
+        def upload():
+            try:
+                result = lap_upload.publish_folder(files, fallback,
+                    lambda text: self.inbox.put(("upload", text)))
+            except Exception:
+                lap_upload.LOG.exception("Folder upload stopped")
+                result = "Folder upload interrupted."
+            self.inbox.put(("batch", result))
+
+        threading.Thread(target=upload, daemon=True).start()
 
     def open_folder(self):
         try:
@@ -471,7 +630,13 @@ class RecorderWindow:
             event, message = self.inbox.get()
             if event in ("release", "downloaded", "update_error"):
                 self.update_result(event, *message)
+            elif event == "batch":
+                self.uploading_folder = False
+                self.busy(False)
+                self.upload_status.set("")
+                self.message.set(message + " See Open Logs for details.")
             elif event == "upload":
+                lap_upload.LOG.info("%s", message)
                 self.upload_status.set(message)
             elif event == "installed":
                 self.installing = False
@@ -482,6 +647,7 @@ class RecorderWindow:
                     message += f"\nCould not save settings. {error}"
                 self.message.set(message)
             elif event == "done":
+                lap_upload.LOG.info("Recording: %s", message)
                 self.attempt = None
                 if self.closing:
                     self.close()
@@ -499,6 +665,11 @@ def main():
         track_install.verify(track_install.PACKAGE)
         return
     root = tk.Tk()
+    try:
+        lap_upload.start_log()
+        lap_upload.LOG.info("Rubinho %s started", updater.VERSION)
+    except OSError as error:
+        messagebox.showwarning("Logging unavailable", str(error), parent=root)
     RecorderWindow(root)
     root.mainloop()
 

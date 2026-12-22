@@ -15,7 +15,8 @@ Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
 3. Open BeamNG and load Gheo Interlagos in single player (Freeroam). Pick your
    car and apply your setup. Turn on Options > Advanced > Enable MCP server.
    Leave the game unpaused. Stop the car and hold the brake.
-4. Click Record Lap and confirm or change your saved driver name.
+4. Enter or select your driver name and click Record Lap.
+   The recorder remembers the last driver and offers past names in Driver.
    Publishing sends the _share.zip to https://rubinho.dibre.fun with your
    telemetry, name, original .pc, parts, tuning and vehicle mod inventory.
    Disable publishing before recording to keep a new lap private.
@@ -35,3 +36,12 @@ Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
 
 To try again after an error, follow the message in the recorder and stop the
 car before clicking Record lap. Cancel stops the current attempt.
+
+Clean Up Saved Setups lists the file count before deleting Rubinho setups
+and backups from the selected user folder. Recordings and share ZIPs stay
+intact. Restore the vehicles folder from a lap's ZIP for local replay.
+
+Click Upload All Laps to publish missing recordings from rubinho-laps.
+Confirm only if you want to share private laps too. Keep Rubinho open until
+the summary appears. Repeat as needed. Online laps are skipped.
+Open Logs shows upload errors in %USERPROFILE%\.rubinho\recorder.log.
