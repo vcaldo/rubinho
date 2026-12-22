@@ -81,5 +81,5 @@ If you change the format of a file that `record_lap.py` writes, update the "File
 
 ## Git
 
-- Do not commit unless asked.
+- Commit completed changes for the current task by default, without asking for confirmation. Leave unrelated changes out of the commit.
 - `laps/*.json` are about 270 KB each. Do not add more laps or edit existing ones as a side effect of another change.
