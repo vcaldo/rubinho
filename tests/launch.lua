@@ -66,11 +66,22 @@ ai = {
 
 local lab = dofile('lapLab.lua')
 local clock, writes = nil, 0
+local warning = false
 be = {}
 function be:executeJS(js)
   writes = writes + 1
+  local color = js:match("style.color='([^']+)'")
+  if color then
+    warning = color == '#ffda25'
+    assert(js:find('.hidden=' .. tostring(not warning), 1, true))
+    return
+  end
   clock = js:match("textContent='([%d:.]+)'")
   assert(clock or js:find('remove()', 1, true))
+  if not clock then
+    assert(js:find('rubinho-track-limits', 1, true))
+    warning = false
+  end
 end
 extensions = {lapLab=lab}
 lab.setShowRoute(false)
@@ -296,6 +307,8 @@ lab.stop()
 assert(lab.arm(0) == 'ok')
 tick(1, 1, -1)
 tick(1, 1, 1)
+assert(not lab.warnTrackLimits('other', 1) and not warning)
+assert(lab.warnTrackLimits(nil, 1) == 'ok' and warning)
 for i = 1, 2 do
   tick(1, 1, -1)
   tick(1, 1, 1)
@@ -306,6 +319,17 @@ for i = 1, 2 do
   assert(lab.discardBefore(cut) == 'ok')
   assert(lab.readTrace(cut, 1)[1].t == s.t)
 end
+lab.stop()
+assert(not warning and not clock)
+
+assert(lab.arm(0) == 'ok')
+tick(1, 1, -1)
+tick(1, 1, 1)
+tick(1, 1, -1)
+tick(1, 1, 1)
+assert(lab.warnTrackLimits(nil, 1) == 'ok' and warning)
+tick(5.1, 0, 1)
+assert(not warning and clock == '0:00.00')
 lab.stop()
 
 -- Exercise the GP gate without route points. Use actual XY geometry here.

@@ -176,6 +176,8 @@ If MCP is unavailable, the player has no car or the save cannot be verified, rec
 
 ## Record a human lap with wheel contacts
 
+The desktop recorder and `record_telemetry.py` show **TRACK LIMITS EXCEEDED** in the upper left and turn the in-game timer yellow for the rest of the lap and its result. The warning uses the dashboard's four-wheel estimate, including the 0.35 m allowance. It needs a matching calibrated track and wheel samples. No warning does not prove a clean lap. Timing, recording and publishing continue unchanged.
+
 1. Load **Gheo Interlagos in single player** on BeamNG.drive 0.41. Enable **Options → Advanced → Enable MCP server**. Use Grid Start or the [manual short start](#experimental-short-start) and face the normal racing direction. Keep the game unpaused. Run only one recorder or AI experiment at a time.
 2. Apply your setup and run `python -B record_telemetry.py` from the repository root. The recorder [saves the car](#save-the-car-with-a-human-recording) before arming the gate. The default yellow line is the GP time trial start/finish gate. No previous lap or data folder is required. To match a previous recording, use `python -B record_telemetry.py --reference laps/FILE_NAME.json` with an existing lap.
 3. Drive through the yellow line. The first forward crossing starts the recording. Each subsequent valid crossing saves a JSON file under `human_runs/` and starts the next lap. Stop with Ctrl+C or use `--laps 1` for a single lap. A reset, teleport, vehicle change or timeout (default 900 seconds per crossing) ends the session. Completed files are kept.

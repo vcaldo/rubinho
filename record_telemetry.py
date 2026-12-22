@@ -3,6 +3,7 @@ import argparse
 import math
 import sys
 import time
+from bisect import bisect_right
 from contextlib import ExitStack, nullcontext, suppress
 from datetime import datetime
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 import ai_lap
 import outlap
 import telemetry
-from dashboard import track
+from dashboard import catalog, track
 from dashboard.live import Session
 from dashboard.track import GP_GATE, GP_LENGTH, GP_REFERENCE
 from vehicle_config import save_vehicle_config
@@ -19,6 +20,47 @@ SPAWN_TOLERANCE = 4.0  # m, reject a safe teleport displaced by obstacles
 SPAWN_SPEED = 0.5  # m/s, allow suspension settling
 SPAWN_SETTLE = 0.6  # wall seconds before checking the placement reset
 SPAWN_DOT = 0.95  # minimum forward alignment, dimensionless
+
+
+class TrackWarnings:
+    """Inspect the same immutable batches as Live, even with dashboard publishing off."""
+
+    def __init__(self, client, course, token, preview):
+        self.client, self.course, self.token = client, course, token
+        self.preview = preview
+        self.first = 1
+        self.warned = 0
+
+    def ingest(self, state, first, batch):
+        cuts = state.get("cuts") or []
+        for i in range(max(first, self.first), first + len(batch)):
+            lap = bisect_right(cuts, i)
+            if not lap:
+                continue
+            # A crossing is the last sample of one lap and the first of the next.
+            start = lap - 1 if lap > 1 and cuts[lap - 1] == i else lap
+            end = min(lap, len(cuts) - 1) if state["status"] == "finished" else lap
+            if end <= self.warned:
+                continue
+            try:
+                point = telemetry.sample(batch[i - first], 0, False)
+                if not catalog.has_track_exit(dict(level="gheo_interlagos", path=[point]), self.course):
+                    continue
+            except (KeyError, TypeError, AttributeError, ValueError):
+                continue
+            for number in range(max(start, self.warned + 1), end + 1):
+                # A failed HUD update must not interrupt timing or saving.
+                with suppress(ai_lap.McpError, OSError):
+                    self.client.lua(f"return extensions.lapLab.warnTrackLimits({self.token}, {number})")
+                    self.warned = number
+        self.first = max(self.first, first + len(batch))
+        if self.preview:
+            self.preview.ingest(state, first, batch)
+            self.first = self.preview.first
+
+    def saved(self, file, number):
+        if self.preview:
+            self.preview.saved(file, number)
 
 
 def start_point(distance, points=None):
@@ -142,6 +184,9 @@ def record_session(args, spawn_distance, client, check, points, name, desktop):
 
 
 def capture(args, name, client, check, gate, preview, vehicle, *, desktop=None, verify=""):
+    course = track.load_track(getattr(desktop, "mod", None) or track.DEFAULT_MOD)
+    if course.sections:
+        preview = TrackWarnings(client, course, desktop.token if desktop else "nil", preview)
     token = f", {desktop.token}" if desktop else ""
     checkpoint = desktop.checkpoint if desktop else None
     if checkpoint:
@@ -188,8 +233,7 @@ return result
         if desktop:
             desktop.checkpoint()
             desktop.status("ready")
-            options.update(on_state=desktop.observe, state_query=(
-                f"return jsonEncode(extensions.lapLab.humanState({desktop.token}) or {{}})"))
+            options.update(on_state=desktop.observe, state_call=f"humanState({desktop.token})")
         ai_lap.wait_for_laps(client, args.laps, args.timeout, human=True, preview=preview,
                              on_laps=save_completed, **options)
     finally:

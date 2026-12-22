@@ -26,6 +26,9 @@ Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
 5. Drive in the normal GP direction. The first forward crossing of the yellow
    timing line starts the clock. Drive one GP lap and cross the line again
    to save it. If you reset or change cars, start a new attempt.
+   TRACK LIMITS EXCEEDED appears at the top left and the timer turns
+   yellow when all four tyres are detected outside the calibrated lines.
+   The lap is still timed and saved. No warning does not guarantee validity.
 6. Click Open recordings folder. The JSON and matching _share.zip are in
    rubinho-laps on your Desktop. Check the upload status in the recorder.
    Open the lap on the website to download the vehicle setup or package.

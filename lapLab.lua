@@ -38,7 +38,7 @@ local green  = ColorF(0.1, 1, 0.2, 1)
 local yellow = ColorF(1, 0.85, 0, 1)
 
 ---------------------------------------------------------------- lap clock
--- One transient element, independent of the saved Freeroam app layout.
+-- Transient HUD, independent of the saved Freeroam app layout.
 local CREATE_CLOCK = [[
   (() => {
     if (document.getElementById('rubinho-clock')) return;
@@ -48,23 +48,58 @@ local CREATE_CLOCK = [[
       'z-index:10000;pointer-events:none;background:rgba(12,15,20,.84);color:white;' +
       'font:bold 32px/1.2 Consolas,monospace;padding:5px 16px;border-radius:6px;white-space:nowrap';
     document.body.appendChild(clock);
+    const warning = document.createElement('div');
+    warning.id = 'rubinho-track-limits';
+    warning.hidden = true;
+    warning.textContent = 'TRACK LIMITS EXCEEDED';
+    warning.style.cssText = 'position:fixed;top:2%;left:2%;z-index:10000;pointer-events:none;' +
+      'background:#ffda25;color:#151515;font:bold min(2.2vw,24px)/1.4 Arial,sans-serif;' +
+      'padding:7px 14px;border-radius:6px;letter-spacing:1px';
+    document.body.appendChild(warning);
   })();
 ]]
 local displayed, hold = nil, 0
+local displayedLap, highlighted = nil, false
 
-local function displayTime(seconds)
+local function highlightClock(warning)
+  if highlighted == warning then return end
+  be:executeJS("document.getElementById('rubinho-track-limits').hidden=" .. tostring(not warning) ..
+    ";document.getElementById('rubinho-clock').style.color='" .. (warning and '#ffda25' or 'white') .. "'")
+  highlighted = warning
+end
+
+local function displayTime(seconds, lap)
   if not seconds then
-    if displayed then be:executeJS("document.getElementById('rubinho-clock')?.remove()") end
-    displayed, hold = nil, 0
+    if displayed then
+      be:executeJS("document.getElementById('rubinho-clock')?.remove();" ..
+        "document.getElementById('rubinho-track-limits')?.remove()")
+    end
+    displayed, displayedLap, highlighted, hold = nil, nil, false, 0
     return
   end
   -- Allow for subtraction noise at half-centiseconds. Replies have ns precision.
   local cs = math.floor(seconds * 100 + 0.5 + 1e-8)
-  if cs == displayed then return end
+  if cs == displayed and lap == displayedLap then return end
   local value = string.format('%d:%02d.%02d', math.floor(cs / 6000), math.floor(cs / 100) % 60, cs % 100)
   local update = "document.getElementById('rubinho-clock').textContent='" .. value .. "'"
   be:executeJS((displayed and '' or CREATE_CLOCK) .. update)
-  displayed = cs
+  displayed, displayedLap = cs, lap
+  highlightClock(run.human and run.warnings[lap] or false)
+end
+
+local function warnTrackLimits(token, lap)
+  if not run or not run.human or run.opts.startToken ~= token then return end
+  if run.status ~= 'running' and run.status ~= 'finished' then return end
+  if lap < 1 or lap > #run.cuts then return end
+  run.warnings[lap] = true
+  if displayedLap == lap then
+    highlightClock(true)
+  elseif hold > 0 and lap == #run.laps + 1 and run.status == 'running' then
+    -- A new exit takes priority over the previous lap's result.
+    hold = 0
+    displayTime(run.t - run.lapStart, lap)
+  end
+  return 'ok'
 end
 
 local function updateClock(dtReal)
@@ -78,7 +113,7 @@ local function updateClock(dtReal)
     if hold > 0 then return end
   end
   if run and run.status == 'running' and run.lapStart then
-    displayTime(run.t - run.lapStart)
+    displayTime(run.t - run.lapStart, #run.laps + 1)
   else
     displayTime(nil)
   end
@@ -249,7 +284,7 @@ local function begin(veh, opts, human)
   run = {
     label = opts.label or '', opts = opts, vehId = veh:getID(), human = human,
     t = 0, lapDist = 0, laps = {}, maxDamage = 0, maxSpeed = 0,
-    trace = {}, offset = 0, cuts = {}, status = 'running', placing = not human and scriptPoints ~= nil,
+    trace = {}, offset = 0, cuts = {}, warnings = {}, status = 'running', placing = not human and scriptPoints ~= nil,
   }
   if run.placing then
     run.placement = route[opts.startIndex or 1]
@@ -635,7 +670,7 @@ local function accept(id, t, frame)
     run.cuts[#run.cuts + 1] = run.offset + #run.trace
     if run.lapStart then
       run.laps[#run.laps + 1] = t - run.lapStart
-      displayTime(run.laps[#run.laps])
+      displayTime(run.laps[#run.laps], #run.laps)
       hold = RESULT_HOLD
       if run.opts.laps ~= 0 and #run.laps >= (run.opts.laps or 2) then
         -- the last timed lap is done; the AI is still on its extra lap
@@ -643,7 +678,7 @@ local function accept(id, t, frame)
         results[#results + 1] = run
       end
     else
-      displayTime(0)
+      displayTime(0, 1)
     end
     run.lapStart, run.lapDist = t, 0
   end
@@ -732,6 +767,7 @@ M.onVehicleResetted = onVehicleResetted
 M.onVehicleSwitched = onVehicleSwitched
 M.setHumanGate = setHumanGate
 M.arm = arm
+M.warnTrackLimits = warnTrackLimits
 M.confirmHumanPlacement = function(token, id)
   humanPlacement = {token = token, id = id}
   return 'ok'

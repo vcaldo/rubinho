@@ -64,6 +64,38 @@ def circuit():
 
 
 class CaptureTests(unittest.TestCase):
+    def test_track_warning_matches_four_wheel_rule_and_shared_crossing(self):
+        client = Mock()
+        monitor = record_telemetry.TrackWarnings(client, circuit(), "'session'", None)
+        partial = frame(1.02, 7)
+        partial["wheels"]["FL"]["load"] = 0
+        state = dict(cuts=[1], status="running")
+        monitor.ingest(state, 1, [frame(1, 0, "RUMBLE_STRIP"), partial, frame(1.04, 5.4)])
+        client.lua.assert_not_called()
+        monitor.ingest(state, 4, [frame(1.06, 7), frame(1.08, 7)])
+        client.lua.assert_called_once_with("return extensions.lapLab.warnTrackLimits('session', 1)")
+        state["cuts"].append(6)
+        monitor.ingest(state, 6, [frame(1.1, 7), frame(1.12)])
+        client.lua.assert_called_with("return extensions.lapLab.warnTrackLimits('session', 2)")
+        state.update(status="finished", cuts=[1, 6, 8])
+        monitor.ingest(state, 8, [frame(1.14, 7)])
+        self.assertEqual(client.lua.call_count, 2)
+
+    def test_warning_poll_keeps_desktop_token_on_retry(self):
+        client = Mock()
+        state = dict(status="running", t=1, speed=0, samples=0, cuts=[], laps=[])
+        client.lua_json.side_effect = [
+            ai_lap.McpError("lost batch"), state,
+            dict(state, status="finished", cuts=[1, 2], laps=[.02], samples=2,
+                 batch=[frame(1), frame(1.02, 7)])]
+        preview = record_telemetry.TrackWarnings(client, circuit(), "'session'", None)
+        with patch("ai_lap.LIVE_POLL_SECONDS", 0):
+            ai_lap.wait_for_laps(client, 1, 10, human=True, preview=preview,
+                                 state_call="humanState('session')")
+        for call in client.lua_json.call_args_list:
+            self.assertIn("humanState('session')", call.args[0])
+        client.lua.assert_called_once_with("return extensions.lapLab.warnTrackLimits('session', 1)")
+
     def test_ai_cuts_share_sample_and_reset_clock(self):
         frames = [frame(t) for t in (.03, 1, 2, 3, 4)]
         state = dict(cuts=[3, 5], laps=[2, 2])
@@ -85,6 +117,7 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             telemetry.read_trace(client, dict(samples=3))
 
+    @patch("record_telemetry.track.load_track", new=lambda _: circuit())
     def test_human_mcp_to_file(self):
         client = Mock()
         frames = driver_frames()

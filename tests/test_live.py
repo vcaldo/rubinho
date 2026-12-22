@@ -366,7 +366,8 @@ class LiveTests(unittest.TestCase):
             laps = [.3, .2][:len(cuts)] if ai else [.2] if done else []
             state = dict(cuts=cuts, laps=laps, samples=n, status="finished" if done else "running",
                          speed=10, t=.5, topSpeed=12, damage=1.5, gearbox="realistic")
-            if live:
+            # The human HUD consumes batches even when Live publishing is off.
+            if live or not ai:
                 first, count = map(int, re.search(r"lab.readTrace\((\d+), (\d+)\)", code).groups())
                 starts.append(first)
                 self.assertLessEqual(count, telemetry.CHUNK)
@@ -385,6 +386,7 @@ class LiveTests(unittest.TestCase):
         with patch.object(sys, "argv", argv), patch.object(module, "datetime") as clock, \
                 patch.object(ai_lap, "time", Mock(monotonic=Mock(return_value=100))), \
                 patch.object(module, "Session", partial(Session, root=self.root)), \
+                patch("dashboard.track.load_track", return_value=self.track), \
                 patch("ai_lap.load_lap", return_value=("example.json", lap)), \
                 patch("ai_lap.connect", return_value=(client, check)), \
                 patch("vehicle_config.prepare_vehicle", return_value=check), \
@@ -393,7 +395,7 @@ class LiveTests(unittest.TestCase):
             clock.now.return_value = datetime(2026, 12, 19, 14)
             module.main()
             client.lua.assert_called_with(ai_lap.STOP)
-            if live:
+            if live or not ai:
                 self.assertEqual(starts, [1, 3, 3, 5] if ai else [1, 1, 2, 3])
                 if ai:
                     sent = install.call_args.args[1]

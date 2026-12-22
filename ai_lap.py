@@ -319,7 +319,7 @@ return extensions.lapLab.start({{laps = {laps}, aggression = {aggression}, racin
 STATE = "return jsonEncode(extensions.lapLab.state() or {})"
 LIVE_STATE = """
 local lab = extensions.lapLab
-local s = lab.state()
+local s = lab.{state_call}
 if s and s.samples >= {first} then
   s.batch = lab.readTrace({first}, {count})
 end
@@ -341,12 +341,13 @@ def car_state(state):
 
 
 def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None,
-                  on_state=None, state_query=STATE):
+                  on_state=None, state_call="state()"):
     """Poll the game until the run is finished and return its final state."""
     deadline = time.monotonic() + timeout
     shown = 0
     armed = human
     live = sys.stdout is not None and sys.stdout.isatty()
+    state_query = f"return jsonEncode(extensions.lapLab.{state_call} or {{}})"
     while True:
         if preview is None:
             state = client.lua_json(state_query)
@@ -354,9 +355,10 @@ def wait_for_laps(client, laps, timeout, human=False, preview=None, on_laps=None
             # Take the cut indices and their samples in the same GE call.
             first = preview.first
             try:
-                state = client.lua_json(LIVE_STATE.format(first=first, count=telemetry.CHUNK))
+                state = client.lua_json(LIVE_STATE.format(first=first, count=telemetry.CHUNK,
+                                                         state_call=state_call))
             except McpError:
-                state = client.lua_json(STATE)
+                state = client.lua_json(state_query)
         if not isinstance(state, dict) or not state:
             raise McpError("lapLab has no run in progress (was the game's Lua reloaded?)")
         if on_state:

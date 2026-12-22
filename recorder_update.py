@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from urllib.request import urlopen
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 BASE = "https://rubinho.dibre.fun/downloads/"
 APP = "Rubinho Lap Recorder.exe"
 FLAG = "auto-update.enabled"

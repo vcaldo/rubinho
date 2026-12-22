@@ -75,7 +75,7 @@ class VehicleConfigTests(unittest.TestCase):
         if "lapLab.arm(0)" in code:
             self.events.append("arm")
             return "ok"
-        if code == ai_lap.STATE:
+        if code == ai_lap.STATE or "local s = lab.state()" in code:
             return dict(status="finished", cuts=[1, 3], samples=3, laps=[2], speed=10, t=2)
         if code == ai_lap.STOP:
             return "ok"
