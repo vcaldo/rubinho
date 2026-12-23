@@ -12,10 +12,16 @@ import telemetry
 
 class LaunchTests(unittest.TestCase):
     def test_vehicle_queue(self):
+        self.run_lua("tests/launch.lua")
+
+    def test_mod_controls(self):
+        self.run_lua("tests/recorder_mod.lua")
+
+    def run_lua(self, path):
         # A standalone Lua 5.1 VM is optional. No game files or Python bindings are needed.
         executable = shutil.which("luajit") or shutil.which("lua5.1") or shutil.which("lua")
         if executable:
-            subprocess.run([executable, "tests/launch.lua"], cwd=ai_lap.HERE, check=True)
+            subprocess.run([executable, path], cwd=ai_lap.HERE, check=True)
             return
         library = os.getenv("LUA51_DLL")
         if not library:
@@ -27,7 +33,7 @@ class LaunchTests(unittest.TestCase):
         self.assertTrue(vm)
         try:
             lua.luaL_openlibs(vm)
-            if lua.luaL_loadfile(vm, b"tests/launch.lua") or lua.lua_pcall(vm, 0, 0, 0):
+            if lua.luaL_loadfile(vm, path.encode()) or lua.lua_pcall(vm, 0, 0, 0):
                 self.fail(lua.lua_tolstring(vm, -1, None).decode())
         finally:
             lua.lua_close(vm)

@@ -1,0 +1,46 @@
+local hud, message, paused, multiplayer, name
+guihooks = {trigger = function(event, state)
+  assert(event == "RubinhoStatus")
+  hud = state
+end}
+ui_message = function(text) message = text end
+OnlineServiceProvider = {playerName = "Online"}
+extensions = {core_playerPersonas = {
+  getNumberForPlayer = function(player) assert(player == 0); return 1 end,
+  getDefaultDisplayName = function() return "Player 1" end,
+  get = function() return {displayName = name} end
+}}
+simTimeAuthority = {getPause = function() return paused end}
+MPCoreNetwork = {isMPSession = function() return multiplayer end}
+be = {getPlayerVehicleID = function() return 7 end}
+function getPlayerVehicle() return {} end
+function getCurrentLevelIdentifier() return "Gheo_Interlagos" end
+
+local mod = dofile("recorder/mod/lua/ge/extensions/rubinhoRecorder.lua")
+local function poll() return mod.poll("one", "idle", false) end
+mod.command("record")
+assert(message:find("MCP") and not poll().action)
+name = "Player 1"
+assert(poll().driver == "Online")
+name = "Local"
+mod.command("record")
+assert(not mod.poll("two", "ready", true).action)
+local press = poll()
+assert(press.driver == "Local" and press.vehicle == 7 and press.action == "record")
+assert(not poll().action and not hud.publish)
+mod.command("restart")
+assert(mod.poll("one", "timing", true).action == "restart")
+assert(hud.status == "timing" and hud.publish)
+mod.command("restart")
+mod.command("cancel")
+assert(poll().action == "cancel")
+paused = true
+mod.command("record")
+assert(not poll().action)
+paused, multiplayer = false, true
+mod.command("restart")
+assert(not poll().action)
+multiplayer = false
+mod.command("record")
+mod.onUpdate(4)
+assert(hud.status == "offline" and not mod.poll("two", "idle", false).action)

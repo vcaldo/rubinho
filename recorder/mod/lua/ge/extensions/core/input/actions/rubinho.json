@@ -1,0 +1,26 @@
+{
+  "rubinho_record": {
+    "cat": "gameplay",
+    "order": 90,
+    "ctx": "tlua",
+    "onDown": "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder.command('record')",
+    "title": "Rubinho: Record lap",
+    "desc": "Place the stopped car at the short start and record one GP lap."
+  },
+  "rubinho_cancel": {
+    "cat": "gameplay",
+    "order": 91,
+    "ctx": "tlua",
+    "onDown": "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder.command('cancel')",
+    "title": "Rubinho: Cancel lap",
+    "desc": "Discard the current Rubinho attempt."
+  },
+  "rubinho_restart": {
+    "cat": "gameplay",
+    "order": 92,
+    "ctx": "tlua",
+    "onDown": "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder.command('restart')",
+    "title": "Rubinho: Restart lap",
+    "desc": "Discard this attempt and reset to the short start, even while driving."
+  }
+}

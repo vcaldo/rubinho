@@ -18,6 +18,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import ai_lap
 import lap_upload
+import recorder_mod
 import recorder_update as updater
 import track_install
 import record_telemetry
@@ -149,7 +150,9 @@ def recordings_folder():
 
 
 class Attempt:
-    def __init__(self, notify, folder, mod=None, outbox=None, driver=None):
+    def __init__(self, notify, folder, mod=None, outbox=None, driver=None, *, vehicle_id=None, restart=False):
+        self.vehicle_id = vehicle_id
+        self.restart = restart
         self.driver = driver
         self.dependencies = {}
         self.mod = mod
@@ -160,6 +163,7 @@ class Attempt:
         self.token = ai_lap.lua_string(uuid.uuid4().hex)
         self.files = {}
         self.stage = None
+        self.result = None
 
     def checkpoint(self):
         if self.cancel.is_set():
@@ -297,6 +301,13 @@ class RecorderWindow:
         self.upload_status = tk.StringVar()
         self.attempt = None
         self.closing = False
+        self.restart_request = None
+        self.game_driver = ""
+        self.controls = recorder_mod.Controls(self.inbox.put)
+        self.mod_status = "idle"
+        self.game_status = tk.StringVar()
+        self.user.trace_add("write", self.check_mod)
+        self.check_mod()
         root.title(f"Rubinho Lap Recorder {updater.VERSION}")
         root.minsize(660, 480)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -318,15 +329,18 @@ class RecorderWindow:
         self.browse.pack(side="left", padx=5)
         self.install_button = ttk.Button(location, text="Install Track", command=self.install)
         self.install_button.pack(side="left")
+        self.mod_button = ttk.Button(location, text="Install Mod", command=self.install_mod)
+        self.mod_button.pack(side="left", padx=5)
         ttk.Label(panel, text="Interlagos by GheoLei (runorunoruno)  ·  Single player only").pack(anchor="w")
         sharing = ttk.Frame(panel)
         sharing.pack(fill="x", pady=(18, 5))
-        ttk.Label(sharing, text="Driver").pack(side="left")
+        ttk.Label(sharing, text="Fallback driver").pack(side="left")
         self.authors = driver_names(self.author.get(), settings.get("authors"))
         self.name = ttk.Combobox(sharing, textvariable=self.author, values=self.authors, width=24)
         self.name.pack(side="left", padx=8)
         self.share = ttk.Checkbutton(sharing, text="Publish laps to rubinho.dibre.fun", variable=self.upload)
         self.share.pack(side="left")
+        ttk.Label(panel, textvariable=self.game_status, wraplength=565).pack(anchor="w")
         ttk.Label(panel, text="Publishing shares your name, telemetry, original .pc, parts and tuning.").pack(anchor="w", pady=(0, 18))
         buttons = ttk.Frame(panel)
         buttons.pack(anchor="w")
@@ -359,6 +373,7 @@ class RecorderWindow:
                 self.worker(author)
             if self.author.get().strip():
                 self.worker()
+        threading.Thread(target=self.controls.run, daemon=True).start()
         root.after(UI_POLL, self.update)
 
     def update_controls(self, panel):
@@ -479,6 +494,28 @@ class RecorderWindow:
 
         threading.Thread(target=copy).start()
 
+    def check_mod(self, *_):
+        if self.user.get() and (Path(self.user.get()) / "mods" / recorder_mod.NAME).is_file():
+            # The poller reports a name only when it changes. Keep it on reinstall.
+            if not self.controls.enabled.is_set():
+                self.game_status.set("Waiting for BeamNG. Enable MCP and the Rubinho mod.")
+                self.controls.enabled.set()
+        else:
+            self.game_driver = ""
+            self.game_status.set("Install the mod to use BeamNG controls and player name.")
+            self.controls.enabled.clear()
+
+    def install_mod(self):
+        if not self.user.get():
+            self.choose()
+        if self.user.get():
+            try:
+                self.message.set(recorder_mod.install(Path(self.user.get())))
+                self.check_mod()
+                self.save_settings()
+            except (OSError, ValueError) as error:
+                self.message.set(f"Mod installation failed. {error}")
+
     def worker(self, author=None):
         author = author or self.author.get().strip()
         if author not in self.workers:
@@ -489,7 +526,7 @@ class RecorderWindow:
         return self.workers[author]
 
     def busy(self, active):
-        for control in (self.record_button, self.install_button, self.browse, self.name, self.share,
+        for control in (self.record_button, self.install_button, self.mod_button, self.browse, self.name, self.share,
                         self.cleanup_button, self.batch):
             control.state(["disabled" if active else "!disabled"])
 
@@ -519,39 +556,69 @@ class RecorderWindow:
             removed = remove_setups(pairs)
             self.message.set(f"Deleted {removed} of {count} files. Skipped {count - removed}.")
 
-    def start(self):
+    def control(self, request):
+        if not self.controls.enabled.is_set():
+            return
+        names = driver_names(request.get("driver") if request else None, [])
+        self.game_driver = names[0] if names else ""
+        if not request:
+            self.restart_request = None
+            self.game_status.set("Mod offline. Open BeamNG and enable MCP to connect.")
+            return
+        self.game_status.set("BeamNG connected • Driver: " + (self.game_driver or "using fallback"))
+        action = request.get("action")
+        if not action or self.closing:
+            return
+        if action == "cancel":
+            self.cancel()
+        elif (action in ("record", "restart") and type(request.get("vehicle")) is int
+              and not self.installing and not self.uploading_folder):
+            if self.attempt is None:
+                self.start(request)
+            elif action == "restart" and self.attempt.vehicle_id in (None, request["vehicle"]):
+                self.cancel()
+                self.restart_request = request
+
+    def start(self, request=None, *, restart=False):
         if self.attempt is not None or self.installing:
             return
-        answer = self.author.get().strip() or simpledialog.askstring(
-            "Record Lap", "Driver name", parent=self.root)
+        answer = self.game_driver or self.author.get().strip()
+        if not answer and not request:
+            answer = simpledialog.askstring("Record Lap", "Driver name", parent=self.root)
         if answer is None:
             return
         author = answer.strip()
         if not author or len(author) > 80 or not author.isprintable():
+            self.mod_status = "name"
             self.message.set("Enter a driver name (1–80 printable characters).")
             return
-        self.author.set(author)
+        if not self.game_driver:
+            self.author.set(author)
         if not self.user.get():
             self.choose()
         if not self.user.get():
             return
         mod = Path(self.user.get()) / "mods" / track_install.NAME
         if not mod.is_file():
+            self.mod_status = "error"
             self.message.set("Click Install Track before recording.")
             return
         try:
             self.save_settings()
         except OSError as error:
+            self.mod_status = "error"
             self.message.set(f"Could not save settings. {error}")
             return
         self.message.set("Connecting to BeamNG…")
         self.busy(True)
         self.cancel_button.state(["!disabled"])
         self.attempt = Attempt(self.inbox.put, self.folder, mod,
-                               self.worker() if self.upload.get() else None, author)
+                               self.worker(author) if self.upload.get() else None, author,
+                               vehicle_id=request["vehicle"] if request else None, restart=restart)
         threading.Thread(target=self.attempt.run).start()
 
     def cancel(self):
+        self.restart_request = None
         if self.attempt is not None:
             self.attempt.cancel.set()
             self.cancel_button.state(["disabled"])
@@ -563,7 +630,7 @@ class RecorderWindow:
                 "Run Upload All Laps again to resume.", parent=self.root, default=messagebox.NO):
             return
         if self.attempt is None:
-            if self.author.get().strip() and driver_names(self.author.get(), []):
+            if not self.author.get().strip() or driver_names(self.author.get(), []):
                 try:
                     self.save_settings()
                 except OSError as error:
@@ -574,6 +641,7 @@ class RecorderWindow:
                 except (OSError, ValueError):
                     messagebox.showwarning("Update failed", "Current version kept. Try again later.",
                                            parent=self.root)
+            self.controls.stop.set()
             self.root.destroy()
         else:
             self.closing = True
@@ -630,6 +698,8 @@ class RecorderWindow:
             event, message = self.inbox.get()
             if event in ("release", "downloaded", "update_error"):
                 self.update_result(event, *message)
+            elif event == "controls":
+                self.control(message)
             elif event == "batch":
                 self.uploading_folder = False
                 self.busy(False)
@@ -648,6 +718,9 @@ class RecorderWindow:
                 self.message.set(message)
             elif event == "done":
                 lap_upload.LOG.info("Recording: %s", message)
+                self.mod_status = ("saved" if self.attempt.result else
+                                   "cancelled" if self.attempt.cancel.is_set() else "error")
+                armed = self.attempt.stage in ("ready", "timing")
                 self.attempt = None
                 if self.closing:
                     self.close()
@@ -655,14 +728,27 @@ class RecorderWindow:
                 self.busy(False)
                 self.cancel_button.state(["disabled"])
                 self.message.set(message)
+                if self.restart_request:
+                    request, self.restart_request = self.restart_request, None
+                    self.start(request, restart=armed)
             elif not self.attempt.cancel.is_set():
                 self.message.set(message)
+        status = self.mod_status
+        if self.attempt:
+            status = self.attempt.stage or "connecting"
+            if self.attempt.cancel.is_set():
+                status = "restarting" if self.restart_request else "stopping"
+        elif self.uploading_folder or self.installing:
+            status = "busy"
+        self.controls.state = (status, self.upload.get())
         self.root.after(UI_POLL, self.update)
 
 
 def main():
     if sys.argv[1:] == ["--verify-install"]:
         track_install.verify(track_install.PACKAGE)
+        with tempfile.TemporaryDirectory() as folder:
+            recorder_mod.install(Path(folder))
         return
     root = tk.Tk()
     try:

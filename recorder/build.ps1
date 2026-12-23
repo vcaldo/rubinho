@@ -20,6 +20,7 @@ try {
     try {
         & $Python -B -m PyInstaller --onedir --windowed --name $name --distpath $stage `
             --add-data "$(Join-Path $root 'lapLab.lua'):." `
+            --add-data "$(Join-Path $PSScriptRoot 'mod'):recorder/mod" `
             --add-data "$(Join-Path $root 'dashboard\interlagos.json'):dashboard" `
             (Join-Path $root "rubinho_recorder.py")
         if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed." }

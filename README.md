@@ -24,8 +24,24 @@ Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.e
 
 1. Open Rubinho Lap Recorder. Check the detected BeamNG.drive user folder. For a custom location, use **Browse** to select the directory shown under **Manage User Folder → Open in Explorer** in the launcher.
 2. Click **Install Track**. Rubinho checks the exact ZIP and the road and calibration data. A different file with the same name is left intact. Move it outside the mods folder before retrying. Other mods are left alone.
-3. Restart BeamNG.drive, load Gheo Interlagos in single player, and follow [START HERE.txt](recorder/START%20HERE.txt). Publishing is enabled by default. Turn it off before recording a private lap. Enter or select a driver name and click **Record Lap**. The recorder only prompts when the field is empty. The app remembers your settings in `~/.rubinho/desktop.json`.
+3. In Rubinho 1.3.0 or later, click **Install Mod** for the [in-game controls](#beamng-controls-and-hud). Restart BeamNG.drive, load Gheo Interlagos in single player, and follow [START HERE.txt](recorder/START%20HERE.txt). Publishing is enabled by default. Turn it off before recording a private lap. The app remembers your settings in `~/.rubinho/desktop.json`.
 4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
+
+### BeamNG controls and HUD
+
+**Keep Rubinho Lap Recorder open**, minimized if you like. The mod supplies the controls, player name and optional HUD. The Windows app uses the game's local MCP server to run the existing recorder, check track limits, package the setup and retry uploads. To run from source, launch `python -B rubinho_recorder.py` and click **Install Mod**. This creates `mods/RubinhoRecorder.zip` in the selected user folder. Use the same button to refresh the mod after an update. Remove that ZIP with the game closed to uninstall the controls.
+
+1. In single-player Freeroam, enable **Options → Advanced → Enable MCP server**. Check that the recorder shows **BeamNG connected** and the expected public name. It uses player one's custom display name, then the online player name BeamNG provides. If neither is usable, enter a **Fallback driver**. The desktop **Record Lap** button also works without the mod using that field.
+2. Under **Options → Controls → Gameplay**, search for **Rubinho**. Bind each action to a wheel, joystick or keyboard button. The mod assigns no default keys.
+3. Optionally add **Rubinho Lap Recorder** in the UI Apps editor. It shows the recording stage and publishing setting. In-game notifications also work without the app.
+
+| Action | Effect |
+|---|---|
+| Record lap | Stop and hold the brake. Rubinho places the current car 1,080 m before the GP line. Wait for the prompt to drive. |
+| Cancel lap | Discard the current attempt and any pending restart. Saved laps stay intact. |
+| Restart lap | Discard the attempt and return to the short start in one press, even while driving an armed or timed lap. Hold the brake through placement. From idle, the car must be stopped. |
+
+The first forward crossing starts the simulation clock. The next valid crossing saves one lap. Restart repeats the position, speed, heading and setup checks. An ordinary vehicle reset, switch or teleport still invalidates the run. The same driver is used in the JSON, share ZIP and upload queue even if the profile later changes.
 
 ### Recorder updates
 

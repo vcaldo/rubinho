@@ -9,7 +9,7 @@ InstallDir "$LOCALAPPDATA\Programs\Rubinho"
 SetCompressor /FINAL zlib
 BrandingText "Rubinho | BeamNG.drive"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "Install Rubinho Lap Recorder for Windows x64 and the original Gheo Interlagos ZIP by GheoLei (runorunoruno).$\r$\n$\r$\nOpen Rubinho and use Install Track to verify the track and add it to BeamNG.drive. Single player only."
+!define MUI_WELCOMEPAGE_TEXT "Install Rubinho Lap Recorder for Windows x64 and the original Gheo Interlagos ZIP by GheoLei (runorunoruno).$\r$\n$\r$\nOpen Rubinho and click Install Track and Install Mod. Restart BeamNG.drive and search Controls for Rubinho. Keep the recorder open while driving. Single player only."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_CUSTOMFUNCTION_PRE LoadPreferences

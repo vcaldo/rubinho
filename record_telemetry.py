@@ -96,16 +96,19 @@ def spawn_start(client, check, point, desktop=None):
 local veh = getPlayerVehicle(0)
 if not veh or veh:getID() ~= {check['vehicle_id']:d} then return 'player vehicle changed' end
 if simTimeAuthority.getPause() then return 'unpause the game' end
-if veh:getVelocity():length() > {SPAWN_SPEED} then return 'stop the car first' end
 local pos, dir = vec3({x:.6f}, {y:.6f}, {z:.6f}), vec3({dx:.8f}, {dy:.8f}, 0)
 dir:normalize()
 """
-    verify = pose + f"""
+    stopped = f"if veh:getVelocity():length() > {SPAWN_SPEED} then return 'stop the car first' end\n"
+    verify = pose + stopped + f"""
 if veh:getPosition():distance(pos) > {SPAWN_TOLERANCE} then return 'outside start area' end
 if veh:getDirectionVector():dot(dir) < {SPAWN_DOT} then return 'unexpected heading' end
 """
     if desktop:
         desktop.checkpoint()
+    # Only an explicit restart of an active lap can reset a moving car.
+    if not desktop or not desktop.restart:
+        pose += stopped
     answer = client.lua(pose + """
 spawn.safeTeleport(veh, pos, quatFromDir(dir), false, nil, false)
 return 'ok'
@@ -135,6 +138,9 @@ def record(args, spawn_distance=None, desktop=None):
     with ExitStack() as cleanup:
         if desktop:
             desktop.checkpoint()
+            if desktop.vehicle_id is not None and check["vehicle_id"] != desktop.vehicle_id:
+                raise ai_lap.McpError("player vehicle changed")
+            desktop.vehicle_id = check["vehicle_id"]
             cleanup.callback(stop_desktop, client, desktop.token)
             ai_lap.install_extension(client)
         record_session(args, spawn_distance, client, check, points,

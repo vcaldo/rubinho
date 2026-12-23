@@ -1,0 +1,13 @@
+{
+  "name": "Rubinho Lap Recorder",
+  "description": "Control the Rubinho recorder on Gheo Interlagos.",
+  "author": "Rubinho",
+  "version": "1.0",
+  "directive": "rubinhoRecorder",
+  "domElement": "<rubinho-recorder></rubinho-recorder>",
+  "types": ["ui.apps.categories.vehicle_control"],
+  "category": "Dashboard",
+  "isAuxiliary": false,
+  "interactive": "yes",
+  "css": {"width": "300px", "height": "112px", "left": "24px", "top": "140px"}
+}

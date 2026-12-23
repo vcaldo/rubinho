@@ -21,7 +21,8 @@ try {
     Push-Location $stage
     try {
         & $Python -B -m PyInstaller --clean --log-level WARN --onefile --windowed --name "Rubinho Lap Recorder" --distpath $stage `
-            --add-data "$root\lapLab.lua:." --add-data "$root\dashboard\interlagos.json:dashboard" "$root\rubinho_recorder.py"
+            --add-data "$PSScriptRoot\mod:recorder/mod" --add-data "$root\lapLab.lua:." `
+            --add-data "$root\dashboard\interlagos.json:dashboard" "$root\rubinho_recorder.py"
         if ($LASTEXITCODE) { throw "PyInstaller build failed." }
         & $Compiler /V2 setup.nsi
         if ($LASTEXITCODE) { throw "NSIS build failed." }

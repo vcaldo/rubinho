@@ -17,7 +17,7 @@ class SavedSetups(unittest.TestCase):
         self.root = Path(temp.name)
         self.model = self.root / "vehicles" / "car"
         self.model.mkdir(parents=True)
-        self.window = Mock(attempt=None, installing=False)
+        self.window = Mock(attempt=None, installing=False, game_driver="")
         self.window.user.get.return_value = str(self.root)
 
     def pair(self, prefix="Rubinho"):
