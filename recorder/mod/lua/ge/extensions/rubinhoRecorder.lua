@@ -1,8 +1,11 @@
 -- The desktop recorder owns placement, lapLab and the upload queue.
 local M = {}
 local TIMEOUT = 3 -- real seconds without the recorder
+local SETTINGS = '/settings/rubinhoRecorder.json'
+local MAX_NAME = 80 -- characters, same limit as the archive
 local owner, pending, age
 local status, publish = 'offline', false
+local editable = {offline = true, idle = true, saved = true, cancelled = true, name = true, error = true}
 local labels = {
   offline = 'Open Rubinho and enable MCP',
   idle = 'Ready • Stop and hold the brake',
@@ -18,10 +21,23 @@ local labels = {
   saved = 'Lap saved',
   error = 'Check the Rubinho window',
   busy = 'Recorder busy',
-  name = 'Set a driver name in Rubinho'
+  name = 'Choose a driver name'
 }
 
+local function cleanName(value)
+  if type(value) ~= 'string' then return end
+  local name = value:match('^%s*(.-)%s*$')
+  -- Count UTF-8 leading bytes, so accents do not reduce the name limit.
+  local _, length = name:gsub('[^\128-\191]', '')
+  if length <= MAX_NAME and not name:find('%c') then return name end
+end
+
+local saved = jsonReadFile(SETTINGS)
+local custom = type(saved) == 'table' and cleanName(saved.driver) or ''
+local shownDriver
+
 local function driver()
+  if custom ~= '' then return custom end
   local profiles = extensions.core_playerPersonas
   if profiles then
     local number = profiles.getNumberForPlayer(0)
@@ -35,7 +51,23 @@ local function driver()
 end
 
 local function refresh()
-  guihooks.trigger('RubinhoStatus', {status = status, label = labels[status], publish = publish})
+  shownDriver = driver()
+  guihooks.trigger('RubinhoStatus', {
+    status = status, label = labels[status], publish = publish,
+    driver = shownDriver, custom = custom ~= '', editable = editable[status] == true
+  })
+end
+
+local function setDriver(value)
+  if not editable[status] or pending then return 'Finish the attempt first' end
+  local name = cleanName(value)
+  if not name then return 'Use up to 80 printable characters' end
+  if not jsonWriteFile(SETTINGS, {driver = name}, false, nil, true) then
+    return 'Could not save driver name'
+  end
+  custom = name
+  refresh()
+  return 'ok'
 end
 
 local function message(label)
@@ -60,7 +92,8 @@ end
 local function poll(id, nextStatus, sharing)
   if owner and owner ~= id then return {} end
   owner, age = id, 0
-  if nextStatus ~= status or sharing ~= publish then
+  local currentDriver = driver()
+  if nextStatus ~= status or sharing ~= publish or shownDriver ~= currentDriver then
     local previous = status
     status, publish = nextStatus, sharing
     refresh()
@@ -68,7 +101,7 @@ local function poll(id, nextStatus, sharing)
   end
   local result = pending or {}
   pending = nil
-  result.driver = driver()
+  result.driver = currentDriver
   return result
 end
 
@@ -85,6 +118,7 @@ local function onUpdate(dtReal)
 end
 
 M.command = command
+M.setDriver = setDriver
 M.refresh = refresh
 M.poll = poll
 M.onUpdate = onUpdate

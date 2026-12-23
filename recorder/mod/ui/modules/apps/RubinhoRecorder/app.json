@@ -2,7 +2,7 @@
   "name": "Rubinho Lap Recorder",
   "description": "Control the Rubinho recorder on Gheo Interlagos.",
   "author": "Rubinho",
-  "version": "1.0",
+  "version": "1.1",
   "directive": "rubinhoRecorder",
   "domElement": "<rubinho-recorder></rubinho-recorder>",
   "types": ["ui.apps.categories.vehicle_control"],

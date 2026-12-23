@@ -1,4 +1,14 @@
-local hud, message, paused, multiplayer, name
+local hud, message, paused, multiplayer, name, saved, failWrite
+function jsonReadFile(path)
+  assert(path == "/settings/rubinhoRecorder.json")
+  return saved
+end
+function jsonWriteFile(path, value, _, _, atomic)
+  assert(path == "/settings/rubinhoRecorder.json" and atomic)
+  if failWrite then return false end
+  saved = value
+  return true
+end
 guihooks = {trigger = function(event, state)
   assert(event == "RubinhoStatus")
   hud = state
@@ -16,7 +26,8 @@ be = {getPlayerVehicleID = function() return 7 end}
 function getPlayerVehicle() return {} end
 function getCurrentLevelIdentifier() return "Gheo_Interlagos" end
 
-local mod = dofile("recorder/mod/lua/ge/extensions/rubinhoRecorder.lua")
+local source = "recorder/mod/lua/ge/extensions/rubinhoRecorder.lua"
+local mod = dofile(source)
 local function poll() return mod.poll("one", "idle", false) end
 mod.command("record")
 assert(message:find("MCP") and not poll().action)
@@ -44,3 +55,24 @@ multiplayer = false
 mod.command("record")
 mod.onUpdate(4)
 assert(hud.status == "offline" and not mod.poll("two", "idle", false).action)
+
+assert(mod.setDriver("  José O'Neil  ") == "ok" and hud.custom)
+assert(saved.driver == "José O'Neil" and hud.driver == saved.driver)
+mod = dofile(source)
+assert(poll().driver == saved.driver and hud.editable)
+mod.command("record")
+assert(mod.setDriver("Too late") ~= "ok")
+assert(poll().driver == saved.driver)
+mod.poll("one", "timing", true)
+assert(not hud.editable and mod.setDriver("") ~= "ok")
+assert(poll().driver == "José O'Neil")
+assert(mod.setDriver(string.rep("á", 80)) == "ok")
+assert(mod.setDriver(string.rep("á", 81)) ~= "ok")
+assert(mod.setDriver("Bad\nname") ~= "ok")
+failWrite = true
+assert(mod.setDriver("New") ~= "ok" and poll().driver == string.rep("á", 80))
+failWrite = false
+assert(mod.setDriver("") == "ok" and not hud.custom and poll().driver == "Local")
+mod = dofile(source)
+name = "Updated"
+assert(poll().driver == "Updated" and hud.driver == "Updated")

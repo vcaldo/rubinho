@@ -3,26 +3,105 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
     restrict: 'E',
     scope: {},
     template: `
-      <div style="background:rgba(13,18,24,.92);color:white;padding:10px 12px;border-radius:6px;font:14px Roboto,sans-serif">
-        <div style="display:flex;justify-content:space-between;font-size:12px;letter-spacing:1px">
-          <b style="color:#ffb443">RUBINHO <span ng-if="lap.status === 'timing'" style="color:#ff6559">●</span></b>
-          <span>{{lap.status === 'offline' ? 'OFFLINE' : lap.publish ? 'AUTO UPLOAD' : 'PRIVATE'}}</span>
+      <style>
+        .rubinho-hud {
+          background:rgba(10,16,24,.45); color:white; padding:8px 10px; border-radius:6px;
+          font:14px/1.3 Roboto,sans-serif; text-shadow:0 1px 3px #000,0 0 5px #000;
+          transition:background .2s;
+        }
+        .rubinho-hud.driving { background:rgba(10,16,24,.16) }
+        .rubinho-hud:hover, .rubinho-hud.editing { background:rgba(10,16,24,.89) }
+        .rubinho-hud .rh-row { display:flex; gap:6px; align-items:center }
+        .rubinho-hud .rh-title { justify-content:space-between; font-size:11px; letter-spacing:.8px }
+        .rubinho-hud .rh-title b { color:#ffc15c; font-size:12px }
+        .rubinho-hud .rh-status { margin:5px 0 7px; font-weight:600 }
+        .rubinho-hud .rh-status span { color:#ff6559; margin-right:5px }
+        .rubinho-hud button {
+          color:white; font:600 13px Roboto,sans-serif; text-shadow:inherit; cursor:pointer;
+          background:rgba(20,25,32,.32); border:1px solid #ffffff50; border-radius:4px;
+          flex:1; padding:6px 0; text-transform:capitalize;
+        }
+        .rubinho-hud.driving:not(:hover) button { background:transparent; border-color:#ffffff30 }
+        .rubinho-hud button:disabled { cursor:default; opacity:.65 }
+        .rubinho-hud button.rh-record { color:#ffca76; border-color:#ffbf5780 }
+        .rubinho-hud button:not(:disabled):hover { background:#ffffff30 }
+        .rubinho-hud button.rh-driver {
+          text-transform:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+          padding:2px 3px; border:0; background:none; opacity:1; text-align:left; min-width:0;
+        }
+        .rubinho-hud input {
+          box-sizing:border-box; width:100%; height:27px; padding:3px 6px; margin:4px 0 6px;
+          color:white; background:#141a22; border:1px solid #ffc15c; border-radius:4px;
+        }
+      </style>
+      <div class="rubinho-hud" ng-class="{driving: lap.status === 'ready' || lap.status === 'timing', editing: editing}">
+        <div ng-show="!editing">
+          <div class="rh-row rh-title">
+            <b>RUBINHO</b>
+            <span>{{lap.status === 'offline' ? 'OFFLINE' : lap.publish ? 'AUTO UPLOAD' : 'PRIVATE'}}</span>
+          </div>
+          <div class="rh-row">
+            <button class="rh-driver" ng-click="edit()" ng-disabled="!lap.editable" title="Edit driver name">
+              <span ng-if="lap.editable">✎</span> {{lap.driver || 'Set driver name'}}
+            </button>
+          </div>
+          <div class="rh-status"><span ng-if="lap.status === 'timing'">●</span>{{lap.label}}</div>
+          <div class="rh-row">
+            <button ng-repeat="action in actions" ng-click="run(action)" ng-disabled="lap.status === 'offline'"
+              ng-class="{'rh-record': action === 'record'}">{{action}}</button>
+          </div>
         </div>
-        <div style="margin:10px 0">{{lap.label}}</div>
-        <div style="display:flex;gap:6px">
-          <button ng-repeat="action in actions" ng-click="run(action)" ng-disabled="lap.status === 'offline'"
-            style="flex:1;padding:7px 0;border:none;border-radius:3px;font-weight:bold;cursor:pointer;text-transform:capitalize"
-            ng-style="{background: action === 'record' ? '#ffb443' : '#e1e6ea'}">{{action}}</button>
+        <div ng-show="editing">
+          <div>{{error || (lap.custom ? 'Custom driver for new laps' : 'Driver name for new laps')}}</div>
+          <input type="text" aria-label="Driver name" ng-model="draft" ng-keydown="key($event)" autocomplete="off">
+          <div class="rh-row">
+            <button class="rh-record" ng-click="save(draft)">Save</button>
+            <button ng-click="save('')" title="Use BeamNG name">Auto</button>
+            <button ng-click="close()">Cancel</button>
+          </div>
         </div>
       </div>`,
-    link: function (scope) {
+    link: function (scope, element) {
       const load = "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder."
+      const input = element[0].querySelector('input')
       scope.lap = { status: 'offline', label: 'Open Rubinho and enable MCP' }
       scope.actions = ['record', 'cancel', 'restart']
       scope.run = action => {
         if (scope.actions.includes(action)) bngApi.engineLua(load + "command('" + action + "')")
       }
-      scope.$on('RubinhoStatus', (_, data) => scope.$evalAsync(() => { scope.lap = data }))
+      scope.edit = () => {
+        scope.draft = scope.lap.driver || ''
+        scope.error = ''
+        scope.editing = true
+        requestAnimationFrame(() => { if (scope.editing) { input.focus(); input.select() } })
+      }
+      scope.close = () => {
+        input.blur()
+        scope.editing = false
+      }
+      scope.key = event => {
+        event.stopPropagation()
+        if (event.key === 'Enter' && !event.isComposing) scope.save(scope.draft)
+        if (event.key === 'Escape') scope.close()
+      }
+      scope.save = value => {
+        const name = value.trim()
+        if (Array.from(name).length > 80 || /[\p{C}\p{Z}]/u.test(name.replace(/ /g, ''))) {
+          scope.error = 'Use up to 80 printable characters'
+          return
+        }
+        bngApi.engineLua('extensions.rubinhoRecorder.setDriver(' + bngApi.serializeToLua(name) + ')', result => {
+          scope.$evalAsync(() => {
+            if (result === 'ok') scope.close()
+            else scope.error = result || 'Could not save driver name'
+          })
+        })
+      }
+      scope.$on('$destroy', scope.close)
+      scope.$on('RubinhoStatus', (_, data) => scope.$evalAsync(() => {
+        scope.lap = data
+        if (scope.editing && !data.editable) scope.close()
+      }))
       bngApi.engineLua(load + 'refresh()')
     }
   }

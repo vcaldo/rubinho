@@ -33,7 +33,9 @@ Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.e
 
 1. In single-player Freeroam, enable **Options → Advanced → Enable MCP server**. Check that the recorder shows **BeamNG connected** and the expected public name. It uses player one's custom display name, then the online player name BeamNG provides. If neither is usable, enter a **Fallback driver**. The desktop **Record Lap** button also works without the mod using that field.
 2. Under **Options → Controls → Gameplay**, search for **Rubinho**. Bind each action to a wheel, joystick or keyboard button. The mod assigns no default keys.
-3. Optionally add **Rubinho Lap Recorder** in the UI Apps editor. It shows the recording stage and publishing setting. In-game notifications also work without the app.
+3. Optionally add **Rubinho Lap Recorder** in the UI Apps editor. It shows the driver, recording stage and publishing setting. The panel fades during the approach and timed lap. Hover to bring back the contrast. In-game notifications also work without the app.
+
+With mod 1.1 or later, click the pencil next to the driver before recording, enter a name and choose **Save**. **Auto** restores the BeamNG name. The override stays in `settings/rubinhoRecorder.json` in the BeamNG user folder and only applies to new Rubinho laps. It leaves the Steam profile and previous uploads unchanged.
 
 | Action | Effect |
 |---|---|

@@ -18,7 +18,10 @@ Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
    Keep Rubinho open or minimized. In Options > Controls > Gameplay search
    for Rubinho. Bind Record lap, Cancel lap and Restart lap to wheel, joystick
    or keyboard buttons. Optionally add Rubinho Lap Recorder in UI Apps.
-4. Check the name shown next to BeamNG connected. Rubinho uses the first
+4. To choose a public name, click the pencil next to the driver in the
+   Rubinho HUD before recording. Enter a name and click Save. Click Auto
+   in the same editor to go back to the BeamNG name.
+   Check the name shown next to BeamNG connected. By default Rubinho uses the first
    player's custom display name or the online name provided by BeamNG.
    Enter or select a Fallback driver if no name is available.
    Publishing sends the _share.zip to https://rubinho.dibre.fun with your
