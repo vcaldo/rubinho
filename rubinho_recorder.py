@@ -360,7 +360,10 @@ class RecorderWindow:
         self.batch.pack(side="left")
         ttk.Button(tools, text="Open Logs", command=self.open_logs).pack(side="left", padx=8)
 
-        self.message = tk.StringVar(value="Ready when your car is stopped.")
+        self.message = tk.StringVar(value=(
+            "For the new HUD and driver editor, close BeamNG and click Install Mod once after updating. "
+            "Keep Rubinho open while driving."
+        ))
         ttk.Label(panel, textvariable=self.message, wraplength=565).pack(anchor="w", pady=(16, 0))
         ttk.Label(panel, textvariable=self.upload_status, wraplength=565).pack(anchor="w", pady=6)
         self.pending_update = None

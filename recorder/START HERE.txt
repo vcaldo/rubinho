@@ -7,8 +7,9 @@ Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
    check for updates manually in the recorder. Track files stay unchanged.
 2. Check the detected BeamNG user folder. For custom locations, use Browse
    to choose the folder shown by the launcher under Manage User Folder.
-   Click Install Track. Wait for calibration verification. Click Install Mod
-   to add mods/RubinhoRecorder.zip, then restart BeamNG.
+   Click Install Track. Wait for calibration verification. With BeamNG closed,
+   click Install Mod to add or update mods/RubinhoRecorder.zip. Do this even
+   if you used the automatic recorder update.
    Gheo_Interlagos.zip is by GheoLei (runorunoruno), https://gheolei.com/.
    Personal single-player use only. Keep the ZIP intact. See License.md inside.
    If using the standalone recorder without the bundle, get the track from

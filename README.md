@@ -35,7 +35,7 @@ Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.e
 2. Under **Options → Controls → Gameplay**, search for **Rubinho**. Bind each action to a wheel, joystick or keyboard button. The mod assigns no default keys.
 3. Optionally add **Rubinho Lap Recorder** in the UI Apps editor. It shows the driver, recording stage and publishing setting. The panel fades during the approach and timed lap. Hover to bring back the contrast. In-game notifications also work without the app.
 
-With mod 1.1 or later, click the pencil next to the driver before recording, enter a name and choose **Save**. **Auto** restores the BeamNG name. The override stays in `settings/rubinhoRecorder.json` in the BeamNG user folder and only applies to new Rubinho laps. It leaves the Steam profile and previous uploads unchanged.
+Recorder 1.3.1 includes mod 1.1. After updating the recorder, close BeamNG and click **Install Mod** to update the ZIP. Click the pencil next to the driver in the HUD before recording, enter a name and choose **Save**. **Auto** restores the BeamNG name. The override stays in `settings/rubinhoRecorder.json` in the BeamNG user folder and only applies to new Rubinho laps. It leaves the Steam profile and previous uploads unchanged.
 
 | Action | Effect |
 |---|---|
