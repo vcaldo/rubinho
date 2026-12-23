@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import lap_upload
+import recorder_update
 import rubinho_recorder
 from web import server
 
@@ -51,6 +52,8 @@ class SharingTests(unittest.TestCase):
                     self.assertEqual(page.count(f'id="{name}"'), 1)
                 self.assertIn('src="/site.js"', page)
                 self.assertIn('href="/downloads/Rubinho-Setup.exe"', page)
+                self.assertIn(f'id="download-title">Rubinho Lap Recorder {recorder_update.VERSION}</h2>', page)
+                self.assertIn("<strong>Install Mod</strong>", page)
                 self.assertEqual('id="map"' in page, path.startswith("/analyze"))
                 self.assertNotIn('id="target"', page)
         for path, mime in (("/site.js", "text/javascript"), ("/mark.svg", "image/svg+xml"),
