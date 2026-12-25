@@ -1,7 +1,9 @@
 """Exercise the same human files through both analyzers without publishing anything."""
 import gzip
 import json
+import shutil
 import sqlite3
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -16,6 +18,10 @@ from web import analysis, server
 
 
 class AnalysisTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the map checks")
+    def test_section_map(self):
+        subprocess.run(["node", "tests/sections.js"], cwd=catalog.ROOT, check=True)
+
     def setUp(self):
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "laps.db"
         self.enterContext(patch.object(server, "DB", path))
@@ -69,6 +75,9 @@ class AnalysisTests(unittest.TestCase):
         http = self.enterContext(server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler))
         threading.Thread(target=http.serve_forever, args=(.02,), daemon=True).start()
         self.addCleanup(http.shutdown)
+
+        with urlopen(f"http://127.0.0.1:{http.server_port}/sections.js") as response:
+            self.assertEqual(response.headers.get_content_type(), "text/javascript")
 
         def get(route):
             with urlopen(f"http://127.0.0.1:{http.server_port}/api/" + route) as response:

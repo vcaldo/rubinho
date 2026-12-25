@@ -4,7 +4,7 @@ const ids = new URLSearchParams(location.search).get("ids")?.split(",") || [];
 const format = (v, digits=1) => Number.isFinite(v) ? v.toFixed(digits) : "—";
 const signed = v => (v>0 ? "+" : "") + format(v,3);
 const extra = [];
-let pinned=false, comparison;
+let pinned=false, comparison, sections;
 viewer.overlay=true;
 
 function hold(on) {
@@ -111,7 +111,7 @@ function mapColor(mode,v) {
 }
 viewer.color=(p,i)=>{
   const mode=$("paint").value;
-  if (mode==="lap") return colors[i];
+  if (mode==="lap" || mode==="sections") return colors[i];
   if (mode==="speed") return speedColor(p.v);
   return mapColor(mode,p[mode]);
 };
@@ -120,6 +120,22 @@ function paint() {
   document.querySelector(".scale").hidden=mode!=="speed";
   const key=$("paintKey");
   key.replaceChildren();
+  const bySection=mode==="sections";
+  viewer.drawRoute=bySection ? c=>drawSections(c,sections) : null;
+  viewer.trackMeta=bySection ? p=>sectionReading(sections,p.s) : null;
+  $("map").setAttribute("aria-label",$("paint").selectedOptions[0].textContent+". Drag to pan and scroll to zoom.");
+  if (bySection) {
+    key.append("Groups won");
+    laps.forEach((lap,i)=>{
+      const count=sections.filter(s=>s.winner===i).length;
+      const label=element("strong","",letters[i]+" · "+count);
+      label.style.color=colors[i];
+      label.title=lap.author;
+      key.append(label);
+    });
+    if (sections.some(s=>s.tie)) key.append("White · Tie");
+    if (sections.some(s=>!s.complete)) key.append("Gray · Unavailable");
+  }
   if (scales[mode]) {
     const ramp=element("i","ramp");
     ramp.style.background="linear-gradient(90deg,"+scales[mode].join(",")+")";
@@ -441,7 +457,8 @@ async function start() {
     lap.setup=(await request("/api/laps/"+id)).setup;
     return lap;
   }));
-  $("warning").hidden=recordings.every(l=>l.clock===recordings[0].clock);
+  const sameClock=recordings.every(l=>l.clock===recordings[0].clock);
+  $("warning").hidden=sameClock;
   $("referenceLabel").hidden=$("inspectLap").hidden=ids.length===1;
   $("inspectLap").onchange=()=>{
     const i=Number($("inspectLap").value);
@@ -472,6 +489,10 @@ async function start() {
   viewer.readout=setupReadout(recordings);
   for (const option of [...$("paint").options].slice(2)) {
     if (!recordings.some(l=>l.points.some(p=>Number.isFinite(p[option.value])))) option.remove();
+  }
+  if (comparison && sameClock) {
+    sections=fastestSections(recordings,track.sections);
+    $("paint").add(new Option("Fastest by section","sections"),1);
   }
   $("paint").value=ids.length===1?"speed":"lap";
   recordingView={laps:recordings,focus:0,index:0,camera:null};

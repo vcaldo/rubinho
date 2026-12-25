@@ -39,7 +39,8 @@
 #settings { margin-top:16px; gap:10px 20px; color:var(--soft) }
 #settings label { min-width:0 }
 #paintKey,.tip { font-size:13px; color:var(--muted) }
-#paintKey { display:flex; gap:7px; align-items:center; color:var(--soft) }
+#paintKey { display:flex; flex-wrap:wrap; gap:7px; align-items:center; color:var(--soft) }
+#paintKey strong { border:1px solid currentColor; padding:2px 8px; border-radius:12px; font:600 12px var(--mono) }
 #paintKey .ramp { width:105px; height:7px; border-radius:4px }
 #paintKey .missing { width:10px; height:10px; border-radius:2px; margin-left:6px }
 #paintKey:empty { display:none }

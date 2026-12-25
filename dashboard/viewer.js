@@ -143,7 +143,7 @@ function sample(p) {
     "Limits estimated from tyre width and painted lines. Uncertainty allowance ±" + track.margin.toFixed(2) + " m.";
   const car = (lap.configuration || "").split("/").pop().replace(/\.pc$/,"") || lap.vehicle;
   $("trackName").textContent = lap.level.toLowerCase() === "gheo_interlagos" ? "Gheo Interlagos" : lap.level;
-  $("trackMeta").textContent = (!track.road.length && !track.length ? "Reference map missing" : !track.length ?
+  $("trackMeta").textContent = viewer.trackMeta?.(p) ?? (!track.road.length && !track.length ? "Reference map missing" : !track.length ?
       "Road guide only · uncalibrated" : lap.clock === "wall" ? "MotionSim · wall time" :
       lap.vehicle + " · " + car + (p.gearbox ? " · "+p.gearbox : ""));
   for (const l of laps) for (const e of l.events) {
@@ -308,7 +308,8 @@ function drawMap() {
   const {c,w,h} = mapBase;
   camera.scale = Math.min((w-32)/camera.width,(h-40)/camera.height)*camera.zoom;
   terrain(c);
-  laps.forEach((lap,i) => {
+  if (viewer.drawRoute) viewer.drawRoute(c);
+  else laps.forEach((lap,i) => {
     if (!i && $("target")?.checked && lap.target) {
       c.beginPath();
       for (const p of lap.target) c.lineTo(...project(...p));
