@@ -193,6 +193,70 @@ function setupReadout(recordings) {
   return {position,values};
 }
 
+const signalHints={
+  throttle:"A rising line means more throttle. Compare how soon each driver returns to full throttle on exit.",
+  brake:"The first rise marks brake application. Follow the taper to see how gradually the driver releases the brake.",
+  parkingbrake:"Handbrake application in percent. Zero means released.",
+  steeringInput:"The steering command before filtering or assistance. Negative values turn left, positive values turn right.",
+  steeringApplied:"Steering after filtering and assistance. Compare with Driver input to see how the command changed.",
+  steeringDeg:"Steering wheel rotation in degrees from center. Negative is left and positive is right.",
+  gLong:"Positive means accelerating forward. Negative means slowing down, which can happen even with the brake released.",
+  gLat:"Sideways acceleration in g. Right turns are positive and left turns are negative.",
+  gVert:"Vertical load includes gravity. A level car at rest reads about +1 g. Look for spikes over bumps."
+};
+
+let activeTip;
+function hideTip() {
+  if (!activeTip) return;
+  activeTip.hidden=true;
+  activeTip=null;
+}
+document.addEventListener("keydown",e=>{if (e.key==="Escape") hideTip();});
+document.addEventListener("pointerdown",e=>{
+  if (activeTip && !activeTip.parentElement.contains(e.target)) hideTip();
+});
+window.addEventListener("scroll",hideTip,{passive:true});
+window.addEventListener("resize",hideTip);
+
+function chartHelp(key,name) {
+  const wrap=element("span","chartHelp"), button=element("button","","?");
+  const tip=element("span","chartTip",signalHints[key] ?? $("hint-"+key).textContent);
+  tip.id="tip-"+key;
+  tip.hidden=true;
+  tip.setAttribute("role","tooltip");
+  button.type="button";
+  button.setAttribute("aria-label","About "+name);
+  button.setAttribute("aria-describedby",tip.id);
+  wrap.append(button,tip);
+  const show=()=>{
+    hideTip();
+    activeTip=tip;
+    tip.hidden=false;
+    // The chart card clips overflow. Position the tip in the viewport instead.
+    const r=button.getBoundingClientRect();
+    const left=Math.min(r.left-12,document.documentElement.clientWidth-tip.offsetWidth-10);
+    tip.style.left=Math.max(10,left)+"px";
+    tip.style.top=(r.bottom+tip.offsetHeight+10<=innerHeight ? r.bottom : r.top-tip.offsetHeight)+"px";
+  };
+  wrap.onpointerenter=e=>{if (e.pointerType==="mouse") show();};
+  wrap.onpointerleave=e=>{
+    if (activeTip===tip && e.pointerType==="mouse" && !button.matches(":focus-visible")) hideTip();
+  };
+  button.onfocus=()=>{if (button.matches(":focus-visible")) show();};
+  button.onblur=()=>{if (activeTip===tip) hideTip();};
+  button.onclick=e=>{
+    if (activeTip===tip && e.pointerType!=="mouse") hideTip();
+    else show();
+  };
+  return wrap;
+}
+
+function helpByTitle(title,key,name) {
+  const group=element("div","chartTitle");
+  title.before(group);
+  group.append(title,chartHelp(key,name));
+}
+
 // A color always identifies the same lap, even when several channels are enabled.
 function signalRows(plot,visible) {
   if (!plot.rows) {
@@ -212,10 +276,14 @@ function signalRows(plot,visible) {
     });
   }
   plot.rows.forEach((row,i)=>{
+    const changed=row.signal!==visible[i];
     row.signal=visible[i];
     row.container.hidden=i>0 && !row.signal;
     row.title.hidden=!row.signal;
-    row.name.textContent=row.signal?.name || "";
+    if (changed) {
+      row.name.textContent=row.signal?.name || "";
+      if (row.signal) row.name.append(chartHelp(row.signal.key,row.signal.name));
+    }
     row.canvas.setAttribute("aria-label",(row.signal?.name || plot.id)+" by distance");
   });
   return plot.rows.slice(0,Math.max(1,visible.length));
@@ -270,16 +338,21 @@ function card(lap,i) {
 }
 
 function chartPanel(name,id) {
-  const heading=element("label","signalHeading");
+  const heading=element("div","signalHeading");
   const toggle=element("input");
   toggle.type="checkbox";
+  toggle.id="show-"+id;
   toggle.checked=true;
   toggle.setAttribute("aria-label","Show "+name);
   toggle.setAttribute("aria-controls",id);
   const output=element("output");
   const readings=laps.map((_,i)=>lapValue(i));
   output.append(...readings);
-  heading.append(toggle,element("h2","",name),output);
+  const title=element("h2"), label=element("label","",name);
+  label.htmlFor=toggle.id;
+  title.append(label);
+  heading.append(toggle,title,output);
+  helpByTitle(title,id,name);
   const graph=element("div","graph"), canvas=element("canvas");
   canvas.id=id;
   canvas.setAttribute("aria-label",name);
@@ -511,6 +584,8 @@ async function start() {
     $("paint").add(new Option("Fastest by section","sections"),1);
   }
   $("paint").value=sections ? "sections" : comparison ? "lap" : "speed";
+  helpByTitle($("trackName"),"map","Track map");
+  helpByTitle(document.querySelector(".speed h2"),"chart","Speed");
   recordingView={laps:recordings,focus:0,index:0,camera:null};
   showRecording();
   if (comparison?.delta_s.some((d,i)=>i && d.length>1)) {
@@ -541,6 +616,8 @@ async function start() {
     show.setAttribute("aria-controls",plot.id);
     show.onchange=()=>{graph.hidden=!show.checked; redraw();};
     heading.prepend(show);
+    const title=heading.querySelector("h2");
+    helpByTitle(title,id,title.textContent);
   }
   for (const canvas of document.querySelectorAll(".card:not(article) canvas")) navigate(canvas);
   if (comparison) {

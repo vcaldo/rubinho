@@ -111,7 +111,7 @@
 #lab .graph canvas { touch-action:pan-y }
 #lab canvas:focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
 .signalHeading { flex-wrap:wrap; padding:10px 16px 3px; gap:6px 10px }
-label.signalHeading { cursor:pointer }
+.signalHeading h2 label { cursor:pointer }
 .signalHeading output { font:13px/1.45 var(--mono); color:var(--soft) }
 .series { flex-wrap:wrap; gap:4px 14px }
 .series label:has(:disabled) { display:none }
@@ -133,6 +133,29 @@ label.signalHeading { cursor:pointer }
 #lab .hint,#alignment,#split,.assists { font-size:12px }
 #message { width:max-content; max-width:90vw; z-index:5; color:var(--text) }
 body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:none; text-align:center; background:var(--panel); padding:22px; border:1px solid var(--line) }
+
+/* Keep help beside its title, outside the label that toggles the graph. */
+.chartTitle,.rowTitle strong { display:flex; align-items:center; gap:4px; min-width:0 }
+#lab .chartHelp { display:inline-flex; margin:0; flex:none }
+#lab .chartHelp button:not(.event) {
+  min-height:28px; width:28px; padding:0; background:none; border:0;
+  color:var(--muted); font:600 12px/1 var(--mono); border-radius:50%;
+}
+.chartHelp button::before { content:""; position:absolute; width:16px; height:16px; border:1px solid; border-radius:50% }
+#lab .chartHelp:has(.chartTip:not([hidden])) button { color:var(--mint); background:var(--tint) }
+#lab .chartTip {
+  position:fixed; z-index:5; margin:0; width:min(300px,100vw - 20px);
+  padding:11px 14px; border:1px solid #41576b; border-radius:9px;
+  background:#1b2837; box-shadow:0 6px 22px #0006; color:var(--text);
+  font:400 14px/1.45 "Segoe UI",system-ui,sans-serif; text-align:left; white-space:normal;
+}
+#chartGuide { padding-top:12px; scroll-margin-top:var(--cursor-height) }
+#chartGuide h2 { font-size:22px }
+#chartGuide p { margin:8px 0 16px; max-width:90ch; font-size:14px }
+#chartGuide dl { margin:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1px; background:var(--line) }
+#chartGuide dl>div { padding:18px 20px; background:var(--panel) }
+#chartGuide dt { color:var(--mint); font-weight:650 }
+#chartGuide dd { margin:6px 0 0; color:var(--soft); font-size:14px; line-height:1.55 }
 
 /* Scroll wide tables independently, retaining the field and column labels. */
 #tables { min-width:0; color:var(--soft); padding-top:10px }
@@ -178,6 +201,8 @@ body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:n
   .tip { display:none }
 }
 @media (max-width:799px) {
+  #chartGuide dl { grid-template-columns:1fr }
+  #chartGuide dl>div { padding:14px }
   #lab { padding-top:16px; gap:12px }
   #summary,#summary:has(article:nth-child(3):last-child) { grid-template-columns:minmax(0,1fr); gap:8px }
   #summary article { gap:3px; grid-template-columns:1fr auto; align-items:center; border-top:1px solid var(--line); border-left:3px solid var(--lap) }

@@ -31,6 +31,7 @@
 <label>Map <select id="paint"><option value="lap">Lap color</option><option value="speed">Speed</option>
 <option value="gLong">Longitudinal G</option><option value="brake">Braking</option><option value="throttle">Throttle</option></select></label>
 <span id="paintKey"></span>
+<a href="#chartGuide">Chart guide ↓</a>
 <span class="tip">Tap a point to pin it. Use the arrows to step through samples.</span>
 </div>
 </section>
@@ -48,6 +49,52 @@
 <section class="full" id="tables">
 <h2>Lap breakdown</h2>
 <p>Select a corner or distance to inspect it on the map.</p>
+</section>
+<section class="full" id="chartGuide" aria-labelledby="guideTitle">
+  <h2 id="guideTitle">How to read the charts</h2>
+  <p>Start with a corner on the map. Click or tap to pin the cursor, then follow the vertical line through the charts. Use ← and → to step through samples. A dash means the reading is unavailable.</p>
+  <dl class="card">
+    <div>
+      <dt>Distance and lap colors</dt>
+      <dd>Read from left to right in meters. A single lap uses distance driven. Comparisons align laps along the same reference line. A is the reference lap. Select a speed in the toolbar to highlight that lap across the charts.</dd>
+    </div>
+    <div>
+      <dt>Track map</dt>
+      <dd><span id="hint-map">Use Map to change what the colors show. Tap the track to inspect the same point on every chart.</span> For laps with the same clock, Fastest by section colors each corner group by the quickest lap through it. White marks a tie to the millisecond. Gray means a time is missing.</dd>
+    </div>
+    <div>
+      <dt>Speed</dt>
+      <dd><span id="hint-chart">The higher line is faster at that point, in km/h. Look for where speed starts to drop and how quickly it recovers.</span> Compare the lowest speed in a corner with the speed at the start of the next straight.</dd>
+    </div>
+    <div>
+      <dt>Cumulative Δ vs A</dt>
+      <dd><span id="hint-delta">Below zero means ahead of A. A falling line means the lap is gaining time, even if it is still behind.</span> A drop from <strong>+0.50 s</strong> to <strong>+0.20 s</strong> means a gain of 0.30 s. The cursor shows the gap at the start of each 100 m section. Timing stops at the first missing split.</dd>
+    </div>
+    <div>
+      <dt>Driver actions</dt>
+      <dd><span id="hint-actions">Each strip shows one lap. Follow the colors to see where the driver brakes, coasts or gets back on the throttle.</span> Only one action appears at a time. Braking takes priority over throttle. Use Pedals to check for overlap.</dd>
+    </div>
+    <div>
+      <dt>Engine RPM</dt>
+      <dd><span id="hint-rpmPlot">Engine speed in revolutions per minute. A sudden drop often marks an upshift.</span> Check Gear to confirm the shift. Compare RPM just before each driver changes gear.</dd>
+    </div>
+    <div>
+      <dt>Gear</dt>
+      <dd><span id="hint-gears">Each step marks a gear change. Zero means neutral and can appear briefly during a shift.</span> Compare which gear each driver holds through a corner, then check RPM and speed on exit.</dd>
+    </div>
+    <div>
+      <dt>Steering</dt>
+      <dd><span id="hint-steering">Above zero is right, below zero is left. Input and applied steering use percent. Steering wheel travel uses degrees.</span> Look for where the driver starts turning and where the wheel returns to center as throttle increases.</dd>
+    </div>
+    <div>
+      <dt>Pedals</dt>
+      <dd><span id="hint-pedals">Pedal travel runs from 0% released to 100% fully pressed. Driver input shows the command before processing. Applied shows the result.</span> This selector also changes Driver actions. Compare where braking ends and throttle resumes.</dd>
+    </div>
+    <div>
+      <dt>G-forces</dt>
+      <dd><span id="hint-forces">Longitudinal measures acceleration and slowing, lateral shows cornering and vertical shows load over bumps and dips.</span> Positive values point forward, right and up respectively. Vertical includes gravity, so a car at rest on level ground reads about +1 g.</dd>
+    </div>
+  </dl>
 </section>
 </main>
 <div id="message" role="status">Loading telemetry…</div>
