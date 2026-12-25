@@ -510,7 +510,7 @@ async function start() {
     sections=fastestSections(recordings,track.sections);
     $("paint").add(new Option("Fastest by section","sections"),1);
   }
-  $("paint").value=ids.length===1?"speed":"lap";
+  $("paint").value=sections ? "sections" : comparison ? "lap" : "speed";
   recordingView={laps:recordings,focus:0,index:0,camera:null};
   showRecording();
   if (comparison?.delta_s.some((d,i)=>i && d.length>1)) {
