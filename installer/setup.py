@@ -2,12 +2,12 @@
 import json
 from pathlib import Path
 
-from recorder import inbox, native
+from recorder import game, inbox, native
 from tracks.interlagos import DISTRIBUTION
 from . import folders, track
 
 SETTINGS = Path.home() / ".rubinho" / "desktop.json"
-FAILED, MISSING, INCOMPATIBLE = 1, 2, 3  # exit codes shared with setup.nsi
+FAILED, MISSING, INCOMPATIBLE, GAME_OPEN = 1, 2, 3, 4  # exit codes shared with setup.nsi
 
 
 def preferences():
@@ -38,7 +38,7 @@ def run(install, *, folder=None, report=None):
     except (ValueError, OSError) as exc:
         if report:
             report(f"Recorder check failed. {exc}")
-        return FAILED
+        return GAME_OPEN if isinstance(exc, game.GameOpenError) else FAILED
     try:
         path = track.check(folder)
     except (ValueError, OSError) as exc:

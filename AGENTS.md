@@ -51,6 +51,8 @@ Target BeamNG.drive 0.41 (Steam), Windows and the Steam Deck running the Windows
 - The offline launch queue test uses LuaJIT, lua5.1 or a Lua 5.1 shared library selected via `LUA51_DLL`. It stubs the game and skips if no VM is provided. Never claim a Lua change works without having run it in BeamNG.
 - Run the optional study suite separately with `python -B -m unittest discover -s experiments/tests -v`. See [experiments/README.md](experiments/README.md). Keep its code, results and build tools out of the product dependency graph.
 
+- Never replace a mounted `RubinhoRecorder.zip`. BeamNG 0.41 can read a missing `appData` in `ui/apps.lua` during a live ZIP replacement. Preserve the final process check before writing on Windows and Proton. Verification is read-only and works with the game open.
+
 ## Steam Deck
 
 - Keep the native mod working on the Deck as well as on Windows. Use the Deck as a separate single-player bench while the PC is in use. Leave the PC game and its MCP endpoint alone until the maintainer releases it. Use the trusted SSH destination and identity in [BENCHES.md](experiments/BENCHES.md#setup). Run the bench on the Deck itself against loopback. Keep jobs and test output in a dedicated subdirectory of `~/rubinho-bench/`.

@@ -43,8 +43,12 @@ Section "Rubinho Lap Recorder and native mod"
   StrCmp $0 0 shortcuts
   StrCmp $0 2 missing
   StrCmp $0 3 incompatible
+  StrCmp $0 4 game_open
   failed:
   MessageBox MB_OK|MB_ICONEXCLAMATION "Could not install the mod. Open Rubinho, browse to the active BeamNG user folder and click Install Mod." /SD IDOK
+  Goto shortcuts
+  game_open:
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Rubinho is installed. The mod was left unchanged. Close BeamNG and its launcher, then open Rubinho and click Install Mod." /SD IDOK
   Goto shortcuts
   missing:
   MessageBox MB_YESNO|MB_ICONINFORMATION "Recorder installed. Gheo Interlagos is missing. Put the ZIP in the active BeamNG user folder under mods, then open Rubinho to verify it. Open GheoLei's release page now?" /SD IDNO IDYES release

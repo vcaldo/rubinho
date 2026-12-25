@@ -25,6 +25,28 @@ class SetupTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root)))
         self.enterContext(patch.object(setup, "SETTINGS", self.root / "desktop.json"))
         self.mods = self.default / "mods"
+        self.images = self.enterContext(patch.object(native.game, "process_images", return_value=["explorer.exe"]))
+
+    def test_nsis_identifies_a_running_game_and_leaves_the_mod_alone(self):
+        self.images.return_value = ["beamng.drive.x64.exe"]
+        lines = []
+        self.assertEqual(setup.run(True, report=lines.append), 4)
+        self.assertIn("Close BeamNG", lines[-1])
+        self.assertFalse(self.mods.exists())
+        self.assertFalse((self.default / "settings/rubinho/publish.json").exists())
+        self.assertIn("StrCmp $0 4 game_open", Path("installer/setup.nsi").read_text())
+
+    def test_process_names_on_windows_and_proton(self):
+        with patch.object(native.game.subprocess, "check_output",
+                          return_value=b'"BeamNG.drive.x64.exe","42","Console","1","1,222 K"\r\n'), \
+             patch.object(native.game.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+             patch.dict(os.environ, SystemRoot="C:/Windows"):
+            self.assertEqual(native.game.windows_images(), ["beamng.drive.x64.exe"])
+        pid = self.root / "42"
+        pid.mkdir()
+        (pid / "cmdline").write_bytes(b"S:\\steamapps\\common\\BeamNG.drive\\Bin64\\BeamNG.drive.x64.exe\0-arg\0")
+        with patch.object(os, "getuid", return_value=pid.stat().st_uid, create=True):
+            self.assertEqual(list(native.game.proton_images(self.root)), ["beamng.drive.x64.exe"])
 
     def test_steam_deck_proton_and_custom_library(self):
         default = self.root / ".local/share/Steam/steamapps/compatdata/284160"

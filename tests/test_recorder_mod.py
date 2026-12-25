@@ -16,6 +16,8 @@ class RecorderModTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.archive = self.folder / "mods" / recorder_mod.NAME
+        self.images = self.enterContext(patch.object(recorder_mod.game, "process_images",
+                                                     return_value=["explorer.exe"]))
 
     def test_install_and_reinstall(self):
         recorder_mod.install(self.folder)
@@ -31,6 +33,57 @@ class RecorderModTests(unittest.TestCase):
             directive = json.loads(mod.read(ui + "app.json"))["directive"]
             self.assertIn(f"directive('{directive}'", mod.read(ui + "app.js").decode())
         self.assertIn("already installed", recorder_mod.install(self.folder))
+
+    def test_block_changes_while_game_or_launcher_is_open(self):
+        for process in ("beamng.drive.x64.exe", "beamng.drive.exe"):
+            self.images.return_value = [process]
+            with self.assertRaisesRegex(recorder_mod.game.GameOpenError, "Close BeamNG"):
+                recorder_mod.install(self.folder)
+            self.assertFalse(self.archive.exists())
+        self.archive.parent.mkdir()
+        with ZipFile(self.archive, "w") as archive:
+            archive.comment = recorder_mod.MARKER
+            archive.writestr(recorder_mod.FILES[0], b"old version")
+        before = self.archive.read_bytes(), self.archive.stat().st_mtime_ns
+        with self.assertRaises(recorder_mod.game.GameOpenError):
+            recorder_mod.install(self.folder)
+        self.assertEqual((self.archive.read_bytes(), self.archive.stat().st_mtime_ns), before)
+        self.images.return_value = ["explorer.exe"]
+        recorder_mod.install(self.folder)
+        recorder_mod.verify(self.folder)
+
+    def test_matching_windows_and_proton_files_never_replace_a_mounted_mod(self):
+        self.archive.parent.mkdir()
+        with ZipFile(self.archive, "w") as archive:
+            archive.comment = recorder_mod.MARKER
+            for name, data in recorder_mod.payload().items():
+                archive.writestr(name, data.replace(b"\n", b"\r\n"))
+        before = self.archive.read_bytes(), self.archive.stat().st_mtime_ns
+        self.images.return_value = ["beamng.drive.x64.exe"]
+        recorder_mod.verify(self.folder)
+        self.assertIn("already installed", recorder_mod.install(self.folder))
+        self.images.assert_not_called()
+        self.assertEqual((self.archive.read_bytes(), self.archive.stat().st_mtime_ns), before)
+
+    def test_unavailable_process_list_leaves_the_folder_unchanged(self):
+        for failure in ([], OSError("no process list")):
+            if isinstance(failure, list):
+                self.images.return_value = failure
+            else:
+                self.images.side_effect = failure
+            with self.assertRaisesRegex(recorder_mod.game.GameOpenError, "Could not check"):
+                recorder_mod.install(self.folder)
+            self.assertFalse(list(self.folder.iterdir()))
+
+    @patch.object(app.messagebox, "showwarning")
+    def test_button_explains_why_installation_was_blocked(self, warn):
+        w = self.window()
+        self.images.return_value = ["beamng.drive.x64.exe"]
+        w.install_mod()
+        warn.assert_called_once()
+        self.assertIn("Close BeamNG", warn.call_args.args[1])
+        w.save_settings.assert_not_called()
+        self.assertFalse(self.archive.exists())
 
     def test_other_archive_is_preserved(self):
         self.archive.parent.mkdir()

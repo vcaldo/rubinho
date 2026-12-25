@@ -1,10 +1,11 @@
-Rubinho Lap Recorder 1.6.0 for BeamNG.drive 0.41 (Steam, Windows x64)
+Rubinho Lap Recorder 1.6.1 for BeamNG.drive 0.41 (Steam, Windows x64)
 
 1. Close BeamNG and run Rubinho-Setup.exe. Setup installs the native mod
    in your BeamNG user folder. Keep your existing Gheo Interlagos.
    To change the folder, open Rubinho, click Browse and select the folder
    shown in the launcher under Manage User Folder > Open in Explorer.
-   Click Install Mod after changing folders or updating the recorder.
+   Close BeamNG and its launcher before clicking Install Mod. A matching
+   mod is kept. If a change is needed, close the game and retry.
    Setup checks Gheo Interlagos without changing it. The map is separate.
    If missing, click Get Map in Rubinho or visit GheoLei's release page
    https://www.beamng.com/threads/interlagos-circuit-free.111694/

@@ -10,6 +10,7 @@ from beamng import lap_photo
 from shared import telemetry
 from beamng import vehicle_config
 from tracks import interlagos as track
+from . import game
 
 SOURCE = Path(__file__).resolve().parent / "mod"
 NAME = "RubinhoRecorder.zip"
@@ -45,14 +46,14 @@ end
 
 
 def payload():
-    files = {name: (SOURCE / name).read_bytes() for name in FILES}
+    files = {name: (SOURCE / name).read_bytes().replace(b"\r\n", b"\n") for name in FILES}
     files[FILES[0]] = native_source() + files[FILES[0]]
     return files
 
 
 def matches(archive, files):
     return (archive.comment == MARKER and sorted(archive.namelist()) == sorted(files)
-            and all(archive.read(k) == v for k, v in files.items()))
+            and all(archive.read(k).replace(b"\r\n", b"\n") == v for k, v in files.items()))
 
 
 def verify(folder):
@@ -69,7 +70,6 @@ def install(folder):
         raise ValueError("Select the active BeamNG user folder, one level above mods.")
     files = payload()
     mods = folder / "mods"
-    mods.mkdir(exist_ok=True)
     target = mods / NAME
     update = target.exists()
     if update:
@@ -81,6 +81,9 @@ def install(folder):
                     return "Rubinho recorder already installed."
         except (BadZipFile, EOFError, RuntimeError, zlib.error) as error:
             raise ValueError(f"Invalid ZIP at {target}. Move it before installing.") from error
+    # Replacing a mounted ZIP can make ui/apps.lua read a nil appData.
+    game.require_closed()
+    mods.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder, prefix=".rubinho-") as stage:
         archive = Path(stage) / NAME
         with ZipFile(archive, "w", ZIP_DEFLATED) as package:

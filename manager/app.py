@@ -26,7 +26,7 @@ from beamng.vehicle_config import PART_SOURCES, config_path
 from installer import folders, setup, track as track_install
 from manager import lap_upload, native_laps, recorder_update as updater
 from manager.controls import Controls
-from recorder import native as recorder_mod
+from recorder import game, native as recorder_mod
 from shared import telemetry
 from tracks import interlagos as track
 
@@ -528,6 +528,9 @@ class RecorderWindow:
                 self.message.set(recorder_mod.install(Path(self.user.get())))
                 self.check_mod()
                 self.save_settings()
+            except game.GameOpenError as error:
+                self.message.set(str(error))
+                messagebox.showwarning("Install Mod", str(error), parent=self.root)
             except (OSError, ValueError) as error:
                 self.message.set(f"Mod installation failed. {error}")
 
