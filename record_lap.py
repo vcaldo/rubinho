@@ -10,6 +10,7 @@ saved to a file in laps/. Ctrl+C stops.
 
 Each file holds info and path with position in meters, time in seconds since the start
 of the lap and speed in m/s. By default it also links to the session's vehicle save.
+The finish photo is saved alongside the lap and follows the same sharing settings.
 """
 import argparse
 import json
@@ -18,10 +19,13 @@ import socket
 import struct
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 
 import ai_lap
+import lap_photo
 import lap_upload
 import telemetry
 from dashboard.live import Session
@@ -172,6 +176,7 @@ def main():
     parser.add_argument("--port", type=int, default=4444, help="UDP port set in the game")
     parser.add_argument("--mcp-port", type=int, default=ai_lap.DEFAULT_PORT, help="the game's MCP port")
     parser.add_argument("--no-vehicle-save", action="store_true", help="use MotionSim alone without MCP")
+    parser.add_argument("--no-photo", action="store_true", help="skip the finish photo")
     parser.add_argument("--dir", type=Path, default=Path(__file__).resolve().parent / "laps",
                         help="where to save the laps")
     parser.add_argument("--min-lap", type=float, default=500.0,
@@ -207,14 +212,17 @@ def record(args):
     recorder = LapRecorder(args.min_lap)
     print(f"Waiting for the game on port {args.port}. Ctrl+C stops.", flush=True)
     session = nullcontext() if args.no_live else Session("motionsim", check=vehicle)
-    with sock, session as preview:
+    with sock, session as preview, ThreadPoolExecutor(max_workers=1) as worker:
         outbox = lap_upload.Outbox(args) if args.auto_upload else None
         if outbox:
             outbox.start()
-        capture(sock, recorder, args.dir, preview, vehicle, outbox)
+        photo = None
+        if not args.no_vehicle_save and not args.no_photo:
+            photo = partial(worker.submit, lap_photo.finish, args.mcp_port, check["vehicle_id"])
+        capture(sock, recorder, args.dir, preview, vehicle, outbox, photo)
 
 
-def capture(sock, recorder, directory, preview, vehicle=None, outbox=None):
+def capture(sock, recorder, directory, preview, vehicle=None, outbox=None, photo=None):
     connected, best = False, None
     try:
         while True:
@@ -233,17 +241,20 @@ def capture(sock, recorder, directory, preview, vehicle=None, outbox=None):
             if event == "jump":
                 print("Car reset or teleported: lap discarded.", flush=True)
             elif event == "lap":
+                requested = time.monotonic()
                 if vehicle:
                     lap.update(vehicle)
                 info = lap["info"]
                 file = directory / time.strftime("lap_%Y%m%d_%H%M%S.json")
                 base = file
                 suffix = 1
-                while outbox and file.exists():
+                while any(file.with_suffix(ext).exists() for ext in (".json", ".photo", ".photo.png")):
                     file = base.with_name(f"{base.stem}_{suffix}.json")
                     suffix += 1
                 file.write_text(json.dumps(lap), encoding="utf-8")
-                if outbox:
+                if photo:
+                    photo(file, requested, outbox)
+                elif outbox:
                     outbox.enqueue(file)
                 mark = ""
                 if best is None or info["time_s"] < best:

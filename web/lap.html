@@ -15,11 +15,17 @@
 <p id="status" role="status">Loading recording…</p>
 <article hidden>
 <section class="hero">
-<div><small class="eyebrow" id="identity"></small><h1 id="time"></h1><h2 id="driver"></h2><p id="stats"></p><p id="date"></p><div class="actions">
+<div><small class="eyebrow" id="identity"></small><h1 id="time"></h1><h2 id="driver"></h2><p id="stats"></p><p id="date"></p>
+<p id="photo-status" role="status" hidden></p>
+<div class="actions">
   <a id="open" class="btn primary"><svg class="icon"><use href="#i-chart"/></svg>Analyze Lap</a>
   <a id="compare" class="btn"><svg class="icon"><use href="#i-compare"/></svg>Compare Laps</a>
 </div></div>
 <figure><img src="/track.svg" alt="Interlagos circuit outline"></figure>
+<figure id="finish" hidden>
+  <a target="_blank" rel="noopener"><img alt="Finish photo" /></a>
+  <figcaption></figcaption>
+</figure>
 </section>
 <section class="panel setup">
 <small class="eyebrow">VEHICLE SETUP</small>

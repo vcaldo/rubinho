@@ -4,6 +4,7 @@ import json
 import math
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime
@@ -64,6 +65,8 @@ class VehicleConfigTests(unittest.TestCase):
         if "lapLab.setScript" in code:
             self.events.append("route")
             return dict(length=20)
+        if "RenderViewManagerInstance" in code:
+            return "unavailable"
         if "saveNewLocalConfig" in code:
             self.events.append("save")
             self.assertIn(NAME, code)
@@ -104,6 +107,7 @@ class VehicleConfigTests(unittest.TestCase):
         self.udp.return_value.bind.side_effect = lambda addr: self.events.append("bind")
         with patch.object(record_lap, "time") as clock:
             clock.perf_counter.side_effect = (i / 10 for i in range(len(packets)))
+            clock.monotonic.side_effect = time.monotonic
             clock.strftime.side_effect = [f"lap_{i}.json" for i in range(3)]
             return self.record(record_lap, *options)
 
@@ -144,7 +148,11 @@ class VehicleConfigTests(unittest.TestCase):
             originals.append(lap)
             self.assertEqual(read_lap(file)["vehicle"], "Unknown")
             self.assertNotIn("vehicle_config_path", read_lap(file))
-        for file, original in zip(self.drive(), originals, strict=True):
+        # A second recording in the same second must not overwrite the first.
+        recorded = self.drive()
+        self.assertEqual(len(recorded), 6)
+        self.assertEqual([ai_lap.load_lap(file)[1] for file in files], originals)
+        for file, original in zip(sorted(set(recorded) - set(files)), originals, strict=True):
             saved = ai_lap.load_lap(file)[1]
             self.assertEqual(saved, dict(original, vehicle=MODEL, vehicle_config_path=SAVE,
                                          vehicle_config_sha256=SHA256,

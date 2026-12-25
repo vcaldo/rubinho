@@ -33,6 +33,16 @@ Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.e
 3. In Rubinho 1.3.0 or later, click **Install Mod** for the [in-game controls](#beamng-controls-and-hud). Restart BeamNG.drive, load Gheo Interlagos in single player, and follow [START HERE.txt](recorder/START%20HERE.txt). Publishing is enabled by default. Turn it off before recording a private lap. The app remembers your settings in `~/.rubinho/desktop.json`.
 4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
 
+### Finish photos
+
+Starting with Rubinho 1.4.0, the Windows recorder and `record_lap.py` take one picture when a lap finishes. Open **Details** on the website or select the lap under **Recordings → Library** in the local dashboard. Click the thumbnail to see the full PNG. Refresh after a capture or upload finishes. Older laps still open without a picture.
+
+BeamNG.drive 0.41 Steam in single player renders a separate 768 × 432 view of the player car through MCP. The driver keeps the same camera and controls. If the external render is unavailable, Rubinho requests an in-game screenshot instead. **Driver view** can include the HUD and may show only part of the car. Capture happens shortly after detection, so the photo is not an exact timing frame. A queued request older than one second expires instead of photographing a later lap.
+
+Photos follow the lap's sharing settings. **Publishing shares the picture publicly**, including with **Upload All Laps** and manual Python uploads. Turn off publishing for private laps. Python recording stays local by default. Use `--no-photo` to skip capture in a MotionSim session. The UDP-only option `--no-vehicle-save` skips all MCP calls, including photos.
+
+Capture and upload run in the background. The original recording is saved even if the picture fails. A failed capture is reported on the lap. A network interruption can leave **Photo upload pending** on the website while the lap is already available. Keep the [matching files](#file-format) together for retries. The local dashboard reports the latest upload status. An image rejected by the archive stays local. A missing photo cannot be reconstructed by photographing a different lap.
+
 ### BeamNG controls and HUD
 
 **Keep Rubinho Lap Recorder open**, minimized if you like. The mod supplies the controls, player name and optional HUD. The Windows app uses the game's local MCP server to run the existing recorder, check track limits, package the setup and retry uploads. To run from source, launch `python -B rubinho_recorder.py` and click **Install Mod**. This creates `mods/RubinhoRecorder.zip` in the selected user folder. Use the same button to refresh the mod after an update. Remove that ZIP with the game closed to uninstall the controls.
@@ -111,9 +121,13 @@ All paths are relative to https://rubinho.dibre.fun. Responses are JSON except f
 | `GET /api/laps` | Returns `{total, laps, next_before}` with up to 50 metadata rows, newest first. Pass `?before=ID` using the previous `next_before` until it is null. |
 | `GET /api/laps/ID` | Returns `id`, `author`, `uploaded_at` (UTC), `time_s`, `distance_m`, `top_speed_kmh`, `points`, `vehicle`, `has_setup`, `clock` (`wall` or `simulation`) and `setup` with available configuration details, dependencies, selected parts, saved overrides and effective tuning. |
 | `GET /api/laps/ID/download` | Returns the exact original bytes as a JSON attachment named `lap_ID.json`. |
+| `GET /api/laps/ID/photo` | Returns the finish photo as `image/png`, or 404 when unavailable. The lap detail, submission and fingerprint check return `photo` as `external`, `current`, `pending`, `failed` or null. |
+| `POST /api/laps/ID/photo` | Send the raw PNG with `Content-Type: image/png` and the same `X-Author` as the original lap. A matching retry returns HTTP 200. A conflicting submission returns HTTP 409. |
 | `GET /api/laps/ID/setup` | Original BeamNG format 2 `.pc` attachment, or 404 for JSON-only laps. |
 | `GET /api/laps/ID/package` | ZIP with original member bytes and validated paths, or 404 for JSON-only laps. |
 | `POST /api/laps` | Send a single raw JSON file (`application/json`) or recorder package (`application/zip`) with Content-Length and `X-Author` containing a percent-encoded UTF-8 name (1–80 printable characters). An embedded driver must match. Returns `{lap, duplicate}` with metadata and a boolean. HTTP 201 creates a lap. HTTP 200 reports a duplicate. |
+
+The first `POST /api/laps` can include `X-Rubinho-Photo: external/SHA256` or `current/SHA256` with the lowercase digest of the PNG, or `failed` for a capture failure. Only that original submission can reserve a photo. Send the image after the lap is accepted. SQLite stores it separately and never replaces an existing image. Images are limited to 4 MiB and 2048 × 1536 pixels, non-interlaced RGB8 PNG with only IHDR, IDAT and IEND chunks.
 
 ZIP upload accepts one top-level lap JSON, its exact `vehicles/MODEL/NAME.pc` and optional sibling `info_NAME.json`. Limits are 24 MiB per request, 48 MiB for expanded lap JSON and 1 MiB per setup file. The API checks the recorded SHA-256 and model and rebuilds the ZIP with approved entries only. An identical JSON recording under the same name can gain its missing setup. A conflicting package for an existing trajectory returns HTTP 409. No upload replaces the first driver's files.
 
@@ -269,7 +283,7 @@ The input's first point still defines the gate. The AI starts on its own target,
 ## Record position and speed only with MotionSim
 
 1. [Prepare the car and MCP](#save-the-car-with-a-human-recording). Open **Options → Protocols** and turn on **MotionSim UDP protocol**. Leave the address at `127.0.0.1` and the port at `4444`.
-2. Run the recorder from this folder. It only uses MCP at startup, before opening the UDP socket.
+2. Run the recorder from this folder. It uses MCP before opening the UDP socket and for each finish photo.
 
    ```powershell
    python -B record_lap.py
@@ -286,14 +300,17 @@ The script finds the finish line by itself on the first lap, near where you star
 | Option | Default | Purpose |
 |---|---|---|
 | `--port` | `4444` | MotionSim UDP port set in the game |
-| `--mcp-port` | `29292` | MCP port used to save the car before listening for UDP packets |
+| `--mcp-port` | `29292` | MCP port for the vehicle save and finish photos |
+| `--no-photo` | off | Skip finish photos while keeping the vehicle save |
 | `--no-vehicle-save` | off | Skip MCP and save only `info` and `path` |
 | `--dir` | `laps/` next to the script | Where laps are saved |
 | `--min-lap` | `500` | Shortest lap accepted, in meters |
 
 ## File format
 
-MotionSim writes each lap to `lap_YYYYMMDD_HHMMSS.json`. This example shows the structure of a lap with a vehicle save.
+MotionSim writes each lap to `lap_YYYYMMDD_HHMMSS.json`, adding a numeric suffix on a name collision. [Finish photos](#finish-photos) leave the lap JSON and desktop ZIP unchanged. For example, keep `lap_20261225_140000.photo.png` and `lap_20261225_140000.photo` beside `lap_20261225_140000.json`. Desktop photos also use the JSON stem, without `_share`. The small `.photo` file contains JSON with the view, upload state and SHA-256 digests of the matching recording, package (if present) and picture (if captured). An unrelated image with a similar name is never uploaded.
+
+This example shows the structure of a lap with a vehicle save.
 
 ```json
 {

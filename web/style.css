@@ -127,6 +127,10 @@ footer { justify-content:space-between; color:var(--muted); font-size:13px; marg
 
 /* Lap and recorder */
 #detail .hero figure img { height:260px }
+#detail #finish { z-index:0; width:44%; padding-block:22px; position:static; opacity:1 }
+#detail #finish img { height:auto; border-radius:9px; border:1px solid #ffffff30 }
+#finish a:hover img { outline:2px solid var(--mint) }
+#finish figcaption,#detail #photo-status { color:var(--muted); font:12px/1.5 var(--mono); margin-top:7px }
 #detail .hero h2 { margin-bottom:6px }
 #date { color:var(--muted); font-size:14px }
 #detail .actions { margin-top:20px }
@@ -198,6 +202,8 @@ dialog li::before { content:counter(step); position:absolute; left:0; top:-2px; 
   .hero { padding-inline:20px }
   .hero>div { padding-block:22px }
   .hero figure { position:absolute; width:55%; right:0; opacity:.15 }
+  #detail .hero:has(#finish:not([hidden])) { flex-direction:column; align-items:stretch }
+  #detail #finish { width:100%; padding-top:0 }
   .hero h1 { font-size:clamp(32px,8.5vw,42px) }
   .hero p { font-size:14px; max-width:390px }
   .eyebrow { font-size:11px; letter-spacing:1px }

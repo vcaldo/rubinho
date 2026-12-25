@@ -34,7 +34,27 @@ function libraryLap(row,run) {
     actions.append(compare);
   }
   actions.append(link);
-  entry.append(button,actions);
+  entry.append(button);
+  const photo = i >= 0 && recordingView?.laps[i]?.photo;
+  if (photo) {
+    const caption = element("div","muted","Photo capture failed");
+    if (photo.view !== "failed") {
+      const full = element("a","lapPhoto");
+      full.href = "/api/photo?id=" + encodeURIComponent(lap.id);
+      full.target = "_blank";
+      full.rel = "noopener";
+      const img = element("img");
+      img.alt = "Finish photo for " + title(lap);
+      img.onerror = () => { full.remove(); caption.textContent = "Photo unavailable"; };
+      img.src = full.href;
+      full.append(img);
+      entry.append(full);
+      caption.textContent = (photo.view === "current" ? "Driver view" : "Finish photo") + " · " +
+        ({local:"Saved locally", pending:"Upload pending", rejected:"Upload rejected", uploaded:"Uploaded"}[photo.upload] || "Saved");
+    }
+    entry.append(caption);
+  }
+  entry.append(actions);
   return entry;
 }
 function library() {

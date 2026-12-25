@@ -54,6 +54,8 @@ a:hover { color:white; text-decoration:underline }
 .lap { margin-bottom:9px; border:1px solid #2e353e; border-radius:8px; background:#1b2027; padding:11px 12px }
 #list .lap { padding:0; overflow:hidden }
 .lapEntry { padding:10px 12px }
+.lapPhoto img { display:block; width:100%; margin:8px 0 5px; border-radius:6px }
+.lapPhoto:hover img { outline:1px solid var(--blue) }
 .lapEntry.selected { box-shadow:inset 3px 0 var(--orange); background:#292221 }
 .lapEntry.second { box-shadow:inset 3px 0 var(--blue); background:#192832 }
 .lapToggle {

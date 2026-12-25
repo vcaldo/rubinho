@@ -1,6 +1,28 @@
 const el = selector => document.querySelector(selector);
 const base = '/api' + location.pathname;
 
+function showPhoto(lap) {
+  const status = el('#photo-status');
+  if (!lap.photo) return;
+  if (lap.photo === 'failed' || lap.photo === 'pending') {
+    status.textContent = lap.photo === 'failed' ? 'Photo capture failed' : 'Photo upload pending';
+    status.hidden = false;
+    return;
+  }
+  const picture = el('#finish img');
+  picture.alt = 'Finish photo for lap #' + lap.id;
+  picture.onload = () => {
+    el('.hero figure').hidden = true;
+    el('#finish').hidden = false;
+  };
+  picture.onerror = () => {
+    status.textContent = 'Photo unavailable';
+    status.hidden = false;
+  };
+  el('#finish figcaption').textContent = lap.photo === 'current' ? 'Finish · Driver view' : 'Finish · External view';
+  picture.src = el('#finish a').href = base + '/photo';
+}
+
 function list(selector, values) {
   if (!values || !Object.keys(values).length) return;
   const section = el(selector);
@@ -68,6 +90,7 @@ async function loadLap() {
   el('#driver').textContent = lap.author;
   el('#stats').textContent = lap.distance_m.toLocaleString('en-US') + ' m · ' + lap.top_speed_kmh.toFixed(1) + ' km/h';
   el('#date').textContent = 'Uploaded ' + new Date(lap.uploaded_at).toLocaleDateString('en-GB');
+  showPhoto(lap);
   el('#model').textContent = [lap.vehicle || 'Unknown vehicle', setup.game && 'BeamNG ' + setup.game].filter(Boolean).join(' · ');
   el('#config').textContent = setup.name || setup.path || setup.configuration || 'Configuration unavailable';
   el('#open').href = '/analyze?ids=' + lap.id;

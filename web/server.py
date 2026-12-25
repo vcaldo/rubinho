@@ -1,5 +1,6 @@
 """Public Rubinho archive. Run behind the TLS proxy."""
 import gzip
+import hashlib
 import json
 import os
 import re
@@ -19,6 +20,7 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from web import analysis, packages
 
+from web import photos
 from web.recording import parse, validate
 
 ROOT = Path(__file__).parent
@@ -47,6 +49,9 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS setups (
             lap_id INTEGER PRIMARY KEY REFERENCES laps(id), pc BLOB NOT NULL,
             package BLOB NOT NULL, filename TEXT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS photos (
+            lap_id INTEGER PRIMARY KEY REFERENCES laps(id), view TEXT NOT NULL,
+            digest TEXT, png BLOB)""")
         if "vehicle" not in {row[1] for row in db.execute("PRAGMA table_info(laps)")}:
             with db:
                 db.execute("BEGIN")
@@ -63,7 +68,13 @@ def initialize():
                     db.execute("UPDATE laps SET details=? WHERE id=?", (json.dumps(details), key))
 
 
-def save(db, author, raw, package=False):
+def photo_status(db, key):
+    row = db.execute("SELECT view, digest IS NOT NULL AND png IS NULL FROM photos WHERE lap_id=?",
+                     (key,)).fetchone()
+    return ("pending" if row[1] else row[0]) if row else None
+
+
+def save(db, author, raw, package=False, photo=None):
     pc = None
     if package:
         raw, data, pc, bundle = packages.read_package(raw, parse)
@@ -80,6 +91,12 @@ def save(db, author, raw, package=False):
         created = cursor.rowcount == 1
         if created:
             key = cursor.lastrowid
+            # Only the original submission may reserve a photo. A public lap ID
+            # and self-reported author are insufficient to attach arbitrary bytes.
+            if photo:
+                view, _, digest = photo.partition("/")
+                db.execute("INSERT INTO photos (lap_id,view,digest) VALUES (?,?,?)",
+                           (key, view, digest or None))
         if package:
             key, owner, present = db.execute(
                 "SELECT id,author,has_setup FROM laps WHERE fingerprint=?", (fingerprint,)).fetchone()
@@ -95,7 +112,20 @@ def save(db, author, raw, package=False):
             details = json.dumps(packages.describe(data, pc))
             db.execute("UPDATE laps SET details=? WHERE id=?", (details, key))
         row = db.execute(f"SELECT {COLUMNS} FROM laps WHERE fingerprint=?", (fingerprint,)).fetchone()
-    return (201 if created else 200), dict(row)
+    return (201 if created else 200), dict(row, photo=photo_status(db, row["id"]))
+
+
+def attach(db, key, author, raw):
+    photos.validate(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+    with db:
+        row = db.execute("""SELECT view,png IS NULL FROM photos JOIN laps ON id=lap_id
+                            WHERE lap_id=? AND author=? AND digest=?""", (key, author, digest)).fetchone()
+        if not row:
+            return None
+        if row[1]:
+            db.execute("UPDATE photos SET png=? WHERE lap_id=? AND png IS NULL", (raw, key))
+    return row[0]
 
 
 def allowed(ip):
@@ -208,10 +238,13 @@ class Handler(BaseHTTPRequestHandler):
                 if self.command == "POST":
                     if url.path == "/api/laps":
                         return self.upload(db)
+                    if match := re.fullmatch(r"/api/laps/([1-9][0-9]{0,17})/photo", url.path):
+                        return self.upload(db, int(match[1]))
                 elif match := re.fullmatch(r"/api/laps/check/([a-f0-9]{64})", url.path):
                     row = db.execute("SELECT id,has_setup FROM laps WHERE fingerprint=?",
                                      (match[1],)).fetchone()
-                    return self.reply(200, {"lap": dict(row) if row else None})
+                    lap = dict(row, photo=photo_status(db, row["id"])) if row else None
+                    return self.reply(200, {"lap": lap})
                 elif (url.path in ("/api/track", "/api/compare", "/api/leaderboard")
                       or re.fullmatch(r"/api/laps/[1-9][0-9]{0,17}/analysis", url.path)):
                     return self.telemetry(db, url)
@@ -240,8 +273,13 @@ class Handler(BaseHTTPRequestHandler):
                     total = db.execute("SELECT COUNT(*) FROM laps").fetchone()[0]
                     return self.reply(200, dict(total=total, laps=list(map(dict, rows[:PAGE])),
                                                 next_before=rows[PAGE-1]["id"] if len(rows)>PAGE else None))
-                elif match := re.fullmatch(r"/api/laps/([0-9]+)(/download|/setup|/package)?", url.path):
+                elif match := re.fullmatch(r"/api/laps/([0-9]+)(/download|/setup|/package|/photo)?", url.path):
                     key = int(match[1])
+                    if match[2] == "/photo":
+                        row = db.execute("SELECT png FROM photos WHERE lap_id=?", (key,)).fetchone()
+                        if not row or not row[0]:
+                            return self.reply(404, {"error":"No photo for this lap"})
+                        return self.reply(200, row[0], "image/png")
                     if match[2] in ("/setup", "/package"):
                         field = "pc" if match[2] == "/setup" else "package"
                         row = db.execute(f"SELECT {field},filename FROM setups WHERE lap_id=?", (key,)).fetchone()
@@ -257,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                     if row:
                         details = json.loads(db.execute("SELECT details FROM laps WHERE id=?", (key,)).fetchone()[0])
                         packages.dependencies({"vehicle_dependencies": details["dependencies"]})
-                        return self.reply(200, dict(row, setup=details))
+                        return self.reply(200, dict(row, setup=details, photo=photo_status(db, key)))
             self.reply(404, {"error":"Not found"})
         except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
             self.reply(400, {"error":"Invalid request or inconsistent Rubinho data"})
@@ -266,11 +304,19 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_HEAD = do_POST = dispatch
 
-    def upload(self, db):
+    def upload(self, db, photo_id=None):
         content = self.headers.get_content_type()
-        if content not in ("application/json", "application/zip"):
+        photo = self.headers.get("X-Rubinho-Photo")
+        if photo_id:
+            if content != "image/png":
+                return self.reply(415, {"error":"Expected image/png"})
+        elif content not in ("application/json", "application/zip"):
             return self.reply(415, {"error":"Expected application/json or application/zip"})
+        elif photo is not None and not re.fullmatch(r"failed|(?:external|current)/[0-9a-f]{64}", photo):
+            raise ValueError
         size = int(self.headers.get("Content-Length", 0))
+        if photo_id and size > photos.LIMIT:
+            return self.reply(413, {"error":"Photo too large"})
         if size > MAX_SIZE:
             return self.reply(413, {"error":"24 MiB limit exceeded"})
         author = unquote(self.headers.get("X-Author", ""), errors="strict").strip()
@@ -286,7 +332,12 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if len(raw) != size:
                 raise ValueError
-            status, row = save(db, author, raw, content == "application/zip")
+            if photo_id:
+                view = attach(db, photo_id, author, raw)
+                if not view:
+                    return self.reply(409, {"error":"Photo does not match the original submission"})
+                return self.reply(200, {"photo": view})
+            status, row = save(db, author, raw, content == "application/zip", photo)
             if status == 409:
                 return self.reply(409, {"error":"A different submission already owns this lap"})
             self.reply(status, dict(lap=row, duplicate=status == 200))

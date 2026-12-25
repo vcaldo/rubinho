@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
+import lap_photo
 from recorder_https import open_verified
 from web import packages, recording
 
@@ -104,6 +105,9 @@ def configure(args):
 
 def send(file, args, published=None, *, raw=None, raise_busy=False):
     """True for accepted, False for rejected, None for a transient failure."""
+    photo = png = None
+    phase = "upload"
+    state = "pending"
     try:
         LOG.info("Uploading %s to %s", file.name, args.server)
         if raw is None:
@@ -115,29 +119,58 @@ def send(file, args, published=None, *, raw=None, raise_busy=False):
             return False
         package = file.name.endswith("_share.zip")
         content = "application/zip" if package else "application/json"
-        request = Request(args.server + "/api/laps", data=raw,
-                          headers={"Content-Type": content, "X-Author": quote(args.author, safe="")})
+        author = quote(args.author, safe="")
+        headers = {"Content-Type": content, "X-Author": author}
+        photo, png = lap_photo.read(file, raw)
+        if photo:
+            headers["X-Rubinho-Photo"] = f"{photo['view']}/{photo['sha256']}" if png else "failed"
+        request = Request(args.server + "/api/laps", data=raw, headers=headers)
         with open_verified(urlopen, request, TIMEOUT, 8192) as response:
             result = json.loads(response.read(8192))
-            if type(result["duplicate"]) is not bool or not isinstance(result["lap"]["id"], int):
+            if type(result["duplicate"]) is not bool or type(result["lap"]["id"]) is not int:
                 raise ValueError("Invalid archive reply")
         status = "already shared" if result["duplicate"] else "uploaded"
         print(f"{file.name}: {status} (#{result['lap']['id']})", flush=True)
         LOG.info("%s %s, lap #%s", file.name, status, result["lap"]["id"])
         if published:
             published(result["lap"]["id"])
+        if png:
+            phase = "photo upload"
+            key = result["lap"]["id"]
+            if result["lap"].get("photo") not in ("pending", "external", "current"):
+                print(f"{file.name}: archive did not accept a photo. Local copy kept.", flush=True)
+                LOG.warning("%s archive did not accept a photo", file.name)
+                state = "rejected"
+                return False
+            request = Request(f"{args.server}/api/laps/{key}/photo", data=png,
+                              headers={"Content-Type": "image/png", "X-Author": author})
+            with open_verified(urlopen, request, TIMEOUT, 4096) as response:
+                if json.loads(response.read(4096))["photo"] != photo["view"]:
+                    raise ValueError("Invalid photo reply")
+            state = "uploaded"
+            LOG.info("%s photo uploaded, lap #%s", file.name, key)
+            print(f"{file.name}: photo uploaded (#{key})", flush=True)
         return True
     except HTTPError as error:
-        LOG.error("%s HTTP %s %s", file.name, error.code, error.reason)
+        LOG.error("%s %s HTTP %s %s", file.name, phase, error.code, error.reason)
         error.close()
         if raise_busy and error.code == 429:
             raise
-        print(f"{file.name}: HTTP {error.code}", flush=True)
-        return None if error.code >= 500 or error.code in (408, 429) else False
+        print(f"{file.name}: {phase} HTTP {error.code}", flush=True)
+        if error.code >= 500 or error.code in (408, 429):
+            return None
+        state = "rejected"
+        return False
     except (OSError, HTTPException, ValueError, KeyError, TypeError, RecursionError) as error:
-        LOG.error("%s upload failed: %s: %s", file.name, type(error).__name__, error)
-        print(f"{file.name}: upload failed ({error})", flush=True)
+        LOG.error("%s %s failed: %s: %s", file.name, phase, type(error).__name__, error)
+        print(f"{file.name}: {phase} failed ({error})", flush=True)
         return None
+    finally:
+        if png:
+            try:
+                lap_photo.write_status(file, dict(photo, upload=state))
+            except OSError:
+                LOG.exception("Could not save photo upload status for %s", file.name)
 
 
 class Outbox:
@@ -181,15 +214,18 @@ class Outbox:
 
     def deliver(self, marker, file):
         self.notify(f"Uploading {file.name}…")
-        result = send(file, self.args, lambda key: self.notify(
-            f"Published {file.name} at {self.args.server}/laps/{key}"))
+        published = []
+        result = send(file, self.args, published.append)
+        part = "Photo upload" if published else "Upload"
         if result is not None:
             # A permanent rejection needs manual correction. Keep the original.
             marker.unlink(missing_ok=True)
-        if result is None:
-            self.notify(f"Upload pending for {file.name}. Retrying automatically.")
-        elif not result:
-            self.notify(f"Upload rejected for {file.name}. Local recording kept.")
+        if result:
+            self.notify(f"Published {file.name} at {self.args.server}/laps/{published[0]}")
+        elif result is None:
+            self.notify(f"{part} pending for {file.name}. Retrying automatically.")
+        else:
+            self.notify(f"{part} rejected for {file.name}. Local recording kept.")
 
     def run(self):
         while True:
@@ -247,7 +283,8 @@ def publish_one(file, server, fallback):
         url = server + "/api/laps/check/" + fingerprint
         with open_verified(urlopen, url, TIMEOUT, 4096) as response:
             existing = json.loads(response.read(4096))["lap"]
-        if existing is not None and (not package or existing["has_setup"]):
+        if (existing is not None and (not package or existing["has_setup"])
+                and existing.get("photo") != "pending"):
             LOG.info("%s already published as lap #%s", file.name, existing["id"])
             status = "skipped"
         else:

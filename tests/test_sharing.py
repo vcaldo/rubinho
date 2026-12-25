@@ -7,14 +7,17 @@ import tempfile
 import threading
 import unittest
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import lap_photo
 import lap_upload
 import recorder_update
 import rubinho_recorder
+from test_photo import png
 from web import server
 
 
@@ -70,6 +73,72 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(json.loads(self.get())["total"], 1)
         self.assertEqual(json.loads(self.get("/1"))["author"], "Jos\u00e9")
         self.assertEqual(self.get("/1/download"), original)
+        self.assertIsNone(json.loads(self.get("/1"))["photo"])
+
+    def test_photo_retries_independently_of_original_json(self):
+        lap_photo.save(self.file, ("external", png()))
+        queue = lap_upload.Outbox(self.args)
+        queue.enqueue(self.file)
+        with patch.object(lap_upload, "urlopen", side_effect=[unittest.mock.DEFAULT, TimeoutError()],
+                          wraps=urlopen):
+            queue.drain()
+        self.assertEqual(json.loads(self.get("/1"))["photo"], "pending")
+        self.assertEqual(self.get("/1/download"), self.file.read_bytes())
+        self.assertEqual(lap_photo.read(self.file)[0]["upload"], "pending")
+        self.assertTrue((queue.pending / self.file.name).is_file())
+        lap_upload.Outbox(self.args).drain()
+        self.assertEqual(self.get("/1/photo"), png())
+        self.assertEqual(lap_photo.read(self.file)[0]["upload"], "uploaded")
+        self.assertEqual(json.loads(self.get("/1"))["photo"], "external")
+        self.assertEqual(json.loads(self.get())["total"], 1)
+        self.assertFalse(list(queue.pending.iterdir()))
+        self.assertTrue(lap_upload.send(self.file, self.args))
+
+    def test_photo_cannot_be_substituted_and_png_is_bounded(self):
+        self.args.author = "Driver"
+        lap_photo.save(self.file, ("external", png()))
+        self.assertTrue(lap_upload.send(self.file, self.args))
+        for body, author, status in [(png(1), "Driver", 409), (png(), "Other", 409),
+                                     (png()[:-1], "Driver", 400), (png(width=3000), "Driver", 400),
+                                     (png() + b"bad", "Driver", 400), (b"<svg/>", "Driver", 400)]:
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(Request(self.url + "/api/laps/1/photo", data=body,
+                                headers={"Content-Type": "image/png", "X-Author": author}))
+            self.assertEqual(caught.exception.code, status)
+            caught.exception.close()
+        self.assertEqual(self.get("/1/photo"), png())
+
+    def test_corrupt_local_photo_does_not_prevent_publication(self):
+        lap_photo.save(self.file, ("external", png()))
+        self.file.with_suffix(".photo.png").write_bytes(png(3))
+        self.assertTrue(lap_upload.send(self.file, self.args))
+        self.assertEqual(self.get("/1/download"), self.file.read_bytes())
+        self.assertEqual(json.loads(self.get("/1"))["photo"], "failed")
+        with self.assertRaises(HTTPError) as caught:
+            self.get("/1/photo")
+        self.assertEqual(caught.exception.code, 404)
+        caught.exception.close()
+
+    def test_desktop_finish_photo_with_private_package_and_folder_upload(self):
+        lap, pc = self.package()
+        recorder = rubinho_recorder.Attempt(print, self.root, driver=self.args.author, vehicle_id=9)
+        recorder.dependencies = dict(mods={}, unresolved=[])
+        recorder.files = {lap["vehicle_config_path"]: pc}
+        file = self.root / "human_test.json"
+        with ThreadPoolExecutor(1) as recorder.worker, patch.object(
+                lap_photo, "capture", return_value=("current", png())) as capture:
+            recorder.observe(dict(status="running", cuts=[1]))
+            capture.assert_not_called()
+            recorder.observe(dict(status="finished", laps=[1]))
+            recorder.publish(file, lap)
+            capture.assert_called_once_with(rubinho_recorder.ai_lap.DEFAULT_PORT, 9)
+        self.assertEqual(json.loads(self.get())["total"], 0)
+        self.assertEqual(lap_photo.read(file)[1], png())
+        package = self.root / "human_test_share.zip"
+        self.assertEqual(lap_upload.publish_one(package, self.url, "Other"), "uploaded")
+        self.assertEqual(self.get("/1/photo"), png())
+        self.assertEqual(self.get("/1/setup"), pc)
+        self.assertEqual(json.loads(self.get("/1"))["photo"], "current")
 
     def test_vehicle_metadata_across_recorder_versions(self):
         lap = dict(self.data, vehicle="car", vehicle_config_path="vehicles/car/test.pc")

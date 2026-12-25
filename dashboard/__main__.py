@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
+import lap_photo
 from .catalog import (ROOT, analyse, archive_file, candidates, folder_candidates,
                       has_track_exit, read_lap, summary)
 from .demo import demo
@@ -50,7 +51,7 @@ def handler(track, root=ROOT, demo_path=None):
 
         def send(self, body, mime, filename=None, status=200):
             self.send_response(status)
-            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Type", mime if mime == "image/png" else mime + "; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
@@ -164,7 +165,7 @@ def handler(track, root=ROOT, demo_path=None):
             if url.path == "/api/laps":
                 return self.list_laps({})
             key = params.get("id", [""])[0]
-            if url.path not in ("/api/lap", "/download"):
+            if url.path not in ("/api/lap", "/download", "/api/photo"):
                 return self.send_error(404)
             source, boundary = None, root
             if key.startswith("folders/"):
@@ -190,7 +191,14 @@ def handler(track, root=ROOT, demo_path=None):
                 threshold = int(params.get("threshold", [4])[0])
                 if data is None:
                     data = read_lap(path)
+                photo, png = lap_photo.read(path, pixels=url.path == "/api/photo")
+                if url.path == "/api/photo":
+                    if not png:
+                        return self.send_error(404)
+                    return self.send(png, "image/png")
                 view = analyse(data, track, threshold)
+                if photo:
+                    view["photo"] = dict(view=photo["view"], upload=photo.get("upload"))
                 target = path.with_name("target.json")
                 if data["source"] == "ai" and archive_file(target, boundary):
                     view["target"] = json.loads(target.read_text(encoding="utf-8"))

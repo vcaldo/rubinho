@@ -9,14 +9,17 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 import tkinter as tk
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from types import SimpleNamespace
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import ai_lap
+import lap_photo
 import lap_upload
 import recorder_mod
 import recorder_update as updater
@@ -164,6 +167,7 @@ class Attempt:
         self.files = {}
         self.stage = None
         self.result = None
+        self.photo = None
 
     def checkpoint(self):
         if self.cancel.is_set():
@@ -177,6 +181,10 @@ class Attempt:
     def observe(self, state):
         self.checkpoint()
         if state["status"] == "finished":
+            # Start while the recorder fetches the completed trace on its own connection.
+            if state.get("laps") and self.photo is None:
+                self.photo = self.worker.submit(lap_photo.take, ai_lap.DEFAULT_PORT,
+                                                self.vehicle_id, time.monotonic())
             self.status("saving")
         elif state["status"] == "running" and state.get("cuts"):
             self.status("timing")
@@ -240,9 +248,12 @@ return jsonEncode({{pc = readHex({ai_lap.lua_string(name)}),
                 share.unlink()
                 raise
         duration = ai_lap.format_time(data["info"]["time_s"])
+        self.result = f"Saved lap of {duration}\n{file}\nSetup package: {share.name}"
+        if self.photo:
+            view = lap_photo.save(file, self.photo.result(), share)
+            self.result += f"\nPhoto: {view}"
         if self.outbox:
             self.outbox.enqueue(share)
-        self.result = f"Saved lap of {duration}\n{file}\nSetup package: {share.name}"
 
     def run(self):
         try:
@@ -253,7 +264,8 @@ return jsonEncode({{pc = readHex({ai_lap.lua_string(name)}),
                                    request_timeout=REQUEST_TIMEOUT, timeout=ai_lap.RUN_TIMEOUT,
                                    dir=self.folder)
             self.checkpoint()
-            record_telemetry.record(args, SHORT_START, desktop=self)
+            with ThreadPoolExecutor(max_workers=1) as self.worker:
+                record_telemetry.record(args, SHORT_START, desktop=self)
             message = self.result
         except Cancelled:
             message = "Recording cancelled. Stop the car before trying again."
@@ -338,10 +350,13 @@ class RecorderWindow:
         self.authors = driver_names(self.author.get(), settings.get("authors"))
         self.name = ttk.Combobox(sharing, textvariable=self.author, values=self.authors, width=24)
         self.name.pack(side="left", padx=8)
-        self.share = ttk.Checkbutton(sharing, text="Publish laps to rubinho.dibre.fun", variable=self.upload)
+        self.share = ttk.Checkbutton(sharing, text="Publish laps and photos to rubinho.dibre.fun", variable=self.upload)
         self.share.pack(side="left")
         ttk.Label(panel, textvariable=self.game_status, wraplength=565).pack(anchor="w")
-        ttk.Label(panel, text="Publishing shares your name, telemetry, original .pc, parts and tuning.").pack(anchor="w", pady=(0, 18))
+        ttk.Label(panel, wraplength=565, text=(
+            "Publishing shares your name, telemetry, setup, mods list and finish photo. "
+            "If the external view fails, the photo may include the in-game HUD."
+        )).pack(anchor="w", pady=(0, 18))
         buttons = ttk.Frame(panel)
         buttons.pack(anchor="w")
         self.record_button = ttk.Button(buttons, text="Record Lap", command=self.start)
@@ -668,8 +683,8 @@ class RecorderWindow:
         fallback = self.author.get().strip()
         if not messagebox.askyesno("Upload All Laps",
                 f"Check {len(files)} recordings in {self.folder} and publish missing laps "
-                "to rubinho.dibre.fun?\n\nThis includes private laps, driver names, telemetry "
-                "and saved setups. Recorded names are preserved. "
+                "to rubinho.dibre.fun?\n\nThis includes private laps, driver names, telemetry, "
+                "photos and saved setups. Recorded names are preserved. "
                 + (f"Laps without a name will use {fallback}." if fallback else
                    "Laps without a name will be reported as failed."),
                 default=messagebox.NO, parent=self.root):

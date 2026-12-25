@@ -27,6 +27,8 @@ Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
    Enter or select a Fallback driver if no name is available.
    Publishing sends the _share.zip to https://rubinho.dibre.fun with your
    telemetry, name, original .pc, parts, tuning and vehicle mod inventory.
+   It also sends a finish photo. If the external camera fails, the photo
+   can include the current view and HUD.
    Disable publishing before recording to keep a new lap private.
    Pending uploads retry automatically. Keep the local files in place.
    Unpause and stop the car. Hold the brake and press your Record button or
@@ -40,7 +42,9 @@ Rubinho Lap Recorder for BeamNG.drive 0.41 (Steam, Windows 64-bit)
    The lap is still timed and saved. No warning does not guarantee validity.
 6. Click Open recordings folder. The JSON and matching _share.zip are in
    rubinho-laps on your Desktop. Check the upload status in the recorder.
-   Open the lap on the website to download the vehicle setup or package.
+   Keep the matching .photo and .photo.png files with the recording.
+   Open Details on the website to see the photo or download the setup.
+   A failed photo leaves the lap intact.
 
 To try again after an error, follow the message in the recorder and stop the
 car before clicking Record lap. Cancel discards the current attempt.

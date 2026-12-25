@@ -38,8 +38,9 @@ def windows_request(req, timeout, limit):
                "--proto", "=https", "--max-time", str(timeout), "--max-filesize", str(limit),
                "--write-out", "%{http_code}"]
     if req.data is not None:
-        for name in ("Content-type", "X-author"):
-            command.extend(["--header", f"{name}: {req.get_header(name)}"])
+        for name in ("Content-type", "X-author", "X-rubinho-photo"):
+            if req.has_header(name):
+                command.extend(["--header", f"{name}: {req.get_header(name)}"])
         command.extend(["--data-binary", "@-"])
     command.extend(["--url", req.full_url])
     # Keep binary downloads out of memory and the upload out of the command line.

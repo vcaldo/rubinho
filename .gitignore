@@ -10,5 +10,7 @@
 __pycache__/
 *.py[cod]
 .rubinho-pending/
+*.photo
+*.photo.png
 /laps.sqlite3*
 /downloads/
