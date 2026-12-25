@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import ai_lap
-from dashboard.track import GP_GATE, REFERENCE
+from bench import ai as ai_lap
+from tracks.interlagos import GP_GATE, REFERENCE
 
 
 def gp_lap():

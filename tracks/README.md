@@ -1,0 +1,15 @@
+# Gheo Interlagos GP
+
+Rubinho has one course. [interlagos.py](interlagos.py) defines its level ID, display name, author release page, accepted archive names, mission, GP gate, length, checkpoints, short start, BeamLap coverage test and corner groups. [interlagos.json](interlagos.json) holds the existing numeric calibration and file CRCs. It contains no mod archive.
+
+## Integration checklist for a future course
+
+1. Inspect the intended layout in the author's map. Supply its level identifier, distribution page, mod filenames, mission, map paths, road ordering and calibration files. [build_map.py](build_map.py) uses the current mesh names, material selections and world transforms. Recalibrate separately and review the stripes, pits and uncertainty flags. Never replace a calibration under old recordings without versioning their interpretation.
+2. Preserve forward winding. Interlagos road links run backwards. The road guide reverses `aiRoad` plus `aiRoadTen`. Neither the AI script nor the timing gate follows those one-way links. The calibrated reference is 4,309.945 m long. Reference station zero differs from the timing line.
+3. Supply the mission position and forward normal. Interlagos uses `001-InterlagosGPTT/startNode/5`, a horizontal normal and a 17.5 m half-width. [native_spec](interlagos.py) embeds 11 ordered stations with a 45 m radius in the installed Lua. Check the 1,080 m placement, the gate-facing camera in [lap_photo.py](../beamng/lap_photo.py), the BeamLap seam test and the corner boundaries. Confirm the results on the actual map.
+4. Keep general XY projection and the 0.35 m tyre allowance in [projection.py](../shared/projection.py). The shared [catalog](../shared/catalog.py) computes section crossings, wheel classifications and events. [web/analysis.py](../web/analysis.py) adds public corner stats and validity. Before supporting another track, define how to identify earlier uploads and keep leaderboards, comparisons and cache entries separate. Today the legacy fallback is always Interlagos.
+5. Update [installer/track.py](../installer/track.py) and [recorder/native.py](../recorder/native.py) if the archive or embedded fields change. Include the calibration in Docker and both PyInstaller builds. Update site copy, `web/track.svg`, manager and installer instructions. Test the map with and without its ZIP, both driving directions, incomplete laps, reset, photo and car-only download.
+
+## Measurement boundaries
+
+Native and MCP GP recordings use the first simulation frame across the line. Native recording adds the ordered course check. A custom MCP reference uses its own gate. MotionSim retains its session line, pause handling and wall clock. The AI bench uses its script's first point, includes preparation in the standing lap and schedules the extra lap. Its peak speed and maximum damage include the approach. Its optional short start and the default two-lap protocol remain distinct. The independent Hirochi prototype `lapRec.lua` is outside this GP flow.

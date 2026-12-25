@@ -1,6 +1,23 @@
 # Rubinho
 
-A framework for trying improvements to lap data and seeing whether the BeamNG.drive AI drives them better. The idea is a loop: take a recorded lap, change it, have the AI drive the modified lap, and compare the result with the baseline. The chosen track is **Gheo Interlagos**.
+Record, share and compare GP laps on **Gheo Interlagos** in BeamNG.drive 0.41. The native recorder runs with the game alone. The Windows manager imports its files later. The AI bench can drive an existing line at the game AI's own speeds.
+
+## Components and entry points
+
+Run Python commands from the repository root. The runtime uses Python 3.12 and the standard library. The Windows manager also needs Tk, included in the standard Windows distribution.
+
+| Component | Entry point | Dependencies and responsibility |
+| --- | --- | --- |
+| Public site | [web/server.py](web/server.py) via `python -B -m web.server` | SQLite, shared formats and analysis, track calibration and dashboard viewer assets. Use Docker Compose for production. |
+| Native recorder | [rubinhoRecorder.lua](recorder/mod/lua/ge/extensions/rubinhoRecorder.lua) through the Rubinho controls | [recorder/native.py](recorder/native.py) embeds the timing lab, setup, photo helpers and course spec. The installed ZIP only needs single-player BeamNG and the map. |
+| Recordings manager | `python -B rubinho_recorder.py` | [manager/app.py](manager/app.py) scans the native inbox, binds pictures and setups, and manages the upload queue and signed updates. MCP is optional for desktop controls. |
+| Windows installer | [installer/setup.ps1](installer/setup.ps1) | PowerShell, PyInstaller and NSIS at build time. [installer/setup.py](installer/setup.py) installs the mod and checks the local course. |
+| BeamNG AI bench | `python -B ai_lap.py --lap FILE` | [bench/ai.py](bench/ai.py), [beamng/lapLab.lua](beamng/lapLab.lua) and single-player MCP. See [launch checks](LAUNCH.md). |
+| Local viewer and other recorders | `python -B -m dashboard`, `python -B record_lap.py` and `python -B record_telemetry.py` | [Dashboard](dashboard/README.md), MotionSim UDP or single-player MCP, respectively. |
+
+[shared/](shared/) owns telemetry, lap validation, the package and photo formats, projection and comparable metrics. [beamng/](beamng/) owns MCP, vehicle snapshots, route handling, capture and the simulation clock. [tracks/](tracks/README.md) documents the only supported GP and what a future track integration must supply. The [experimental optimizer](experiments/README.md) is a separate consumer. No release step runs or installs it.
+
+Run `python -B -m unittest discover -s tests -v` for the main offline suite. Use a Lua 5.1 VM for the queue and mod checks. Install Node to include the chart, lap details and leaderboard checks in that command.
 
 ## Public lap library
 
@@ -26,12 +43,25 @@ Choose **Analyze Lap** in the [library](https://rubinho.dibre.fun/) or [leaderbo
 
 ### Windows installer
 
-Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.exe) and run it as your Windows user. It includes the recorder and the original `Gheo_Interlagos.zip` by [GheoLei](https://gheolei.com/). The track is for personal single-player use. See `levels/Gheo_Interlagos/License.md` in the ZIP. Redistribution requires explicit permission from the author.
+Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.exe) and run it as your Windows user. Gheo Interlagos is distributed separately. Keep your installed copy. If missing, use [GheoLei’s Interlagos release on BeamNG](https://www.beamng.com/threads/interlagos-circuit-free.111694/) and put the original ZIP in the active user folder under **mods**. Keep one compatible release enabled. The manager’s **Get Map** button opens the same page.
 
-1. Close BeamNG. Setup 1.5.0 installs the native recorder in the selected or detected BeamNG user folder. Leave your installed Gheo Interlagos in place. If detection fails, use **Browse** to select the directory shown under **Manage User Folder → Open in Explorer** in the launcher and click **Install Mod**. The optional **Install Track** button still verifies the bundled release.
+1. Close BeamNG. Setup 1.6.0 installs the native recorder and checks the map. If detection fails, click **Browse** in Rubinho, select the directory shown under **Manage User Folder → Open in Explorer** in the launcher and click **Install Mod**. The map status reports missing, disabled, ambiguous or incompatible releases. Check it again by reopening Rubinho. Existing map ZIPs are never replaced or removed.
 2. Check the publishing preference in Rubinho and close it. Native attempts use the last saved preference, initially private without a saved choice. The desktop checkbox defaults to enabled. Turn it off before closing for private laps. Automatic publication requires sharing both at capture and at import.
-3. Open only BeamNG and follow the [in-game controls](#beamng-controls-and-hud) or [START HERE.txt](recorder/START%20HERE.txt). Open Rubinho later to import finished laps automatically. Use **Open recordings folder** to see them.
+3. Open only BeamNG and follow the [in-game controls](#beamng-controls-and-hud) or [START HERE.txt](installer/START%20HERE.txt). Open Rubinho later to import finished laps automatically. Use **Open recordings folder** to see them.
 4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
+
+### Steam Deck
+
+Use BeamNG.drive 0.41 for Windows under Proton. After the game creates its user folder, close it and run these commands from a checkout on SteamOS. Installation needs only Python 3. The native mod works without a desktop process, MCP or network access.
+
+```sh
+python3 -B -m installer --install
+python3 -B -m installer --verify
+```
+
+The default folder is `~/.local/share/Steam/steamapps/compatdata/284160/pfx/drive_c/users/steamuser/AppData/Local/BeamNG/BeamNG.drive/current`. For a different library set `STEAM_COMPAT_DATA_PATH` to that library's `compatdata/284160` directory. To target a custom folder directly, add `--user-folder "/absolute/path/to/current"` to both commands. The installer places only `RubinhoRecorder.zip` in `mods/`. It checks the separately installed map. Exit codes are 0 for a matching recorder and map, 1 for an installation or folder problem, 2 for a missing map and 3 for a disabled, ambiguous or incompatible map.
+
+Restart BeamNG, check that Rubinho is enabled in Mod Manager and bind the Gameplay controls or add the Rubinho UI app. Close the manager, record a full GP lap and check `settings/rubinho/laps/` and `screenshots/rubinho/` under the same prefix. On the Deck in Desktop Mode with Tk, run `python3 -B rubinho_recorder.py` to import them. The signed executable and its updater target Windows. Refresh the Deck mod with the commands above when its source changes.
 
 ### Finish photos
 
@@ -47,7 +77,7 @@ Capture and upload run in the background. The original recording is saved even i
 
 **Native mode** runs entirely in single-player BeamNG. With the manager closed, press **Record** anywhere on Gheo Interlagos. Drive through the yellow line, complete the GP in the racing direction and cross again. **Restart** discards the attempt and arms again in place. **Cancel** discards it. No placement, MCP server or external process is required. To install from source or refresh after an executable-only update, launch `python -B rubinho_recorder.py` and click **Install Mod**. This creates `mods/RubinhoRecorder.zip` in the selected user folder. Remove that ZIP with the game closed to uninstall the mod.
 
-The mod embeds a private instance of the human recorder in `lapLab.lua`. It keeps the GP time trial start node 5, forward horizontal normal, 17.5 m half-width and first sample across the line on the simulation clock. The Hirochi-only `lapRec.lua` uses a different line and file format. Native attempts also require 11 ordered checkpoints within 45 m of the calibrated centerline stations. A reverse return, missing checkpoint, reset, car switch, jump or 30-minute simulation timeout discards the attempt. This is a course check, independent of track limits. The existing MCP short start retains its live tyre warnings.
+The mod embeds a private instance of the human recorder in `beamng/lapLab.lua`. It keeps the GP time trial start node 5, forward horizontal normal, 17.5 m half-width and first sample across the line on the simulation clock. The Hirochi-only `lapRec.lua` uses a different line and file format. Native attempts also require 11 ordered checkpoints within 45 m of the calibrated centerline stations. A reverse return, missing checkpoint, reset, car switch, jump or 30-minute simulation timeout discards the attempt. This is a course check, independent of track limits. The existing MCP short start retains its live tyre warnings.
 
 The active user folder holds `settings/rubinho/laps/ID.json` (human telemetry with `clock`, `gate`, `reference` and a `human_native_` run ID), an optional matching `.setup` snapshot and a `.publish` marker for shared attempts. Images use `screenshots/rubinho/rubinho_ID.png` or `rubinho_ID_current.png`. Import retains the originals, marks completed IDs with `.imported` and uses the existing desktop photo metadata and retry queue. A missing setup leaves a JSON-only lap. MotionSim still uses elapsed wall time and its session-specific line. The comparison page identifies both methods and suppresses time differences across clocks.
 
@@ -78,7 +108,17 @@ On 2026-12-25 the Steam build recorded two AI-driven single-player laps using th
 
 Reset and a 10 m teleport each discarded an armed attempt. The manager imported both laps, photos and setups. Local HTTP tests exercised upload, comparison and configuration-only downloads without posting test laps to the public leaderboard. The first shot caught the fence. The second used the revised track-side camera. Offline tests cover reverse crossings, checkpoint order and interrupted uploads.
 
-Still to check manually after a cold game start: drive a full lap with a wheel and MCP disabled, verify the HUD and bindings, and check photo framing on more cars and lines.
+For the 1.6.0 refactor, the same native Lua ran in single player on Windows via MCP and from the installed ZIP on Steam Deck under Proton. The manager stayed closed during capture. These were AI-driven integration laps. The desktop import on Windows and the manager scan on the Deck found the new files. A local web container served identical photos and configuration-only downloads. No test uploads went to the public site.
+
+| Station | Car | Native lap | Samples | Photo | Default two-lap bench, rolling |
+| --- | --- | ---: | ---: | --- | ---: |
+| Windows | Sunburst | 131.213 s | 4,084 | Driver view after focus returned | Short-start check only |
+| Windows | Sunburst | 133.655 s | 4,601 | External | 131.176 s |
+| Steam Deck | LeGran | 139.719 s | 3,755 | External | 136.588 s |
+
+Native timing starts on the first forward GP crossing. The bench uses the script gate and reports its second timed lap. These are separate measurements. Both default runs ended with zero damage.
+
+The remaining manual check is a cold game start with MCP disabled, a human-driven lap with wheel or Deck bindings, HUD interaction and framing on more cars. Keep the game visible until the finish photo is written.
 
 ### Recorder updates
 
@@ -160,11 +200,11 @@ Vehicle downloads require an operator license review. For a release that explici
 
 The Linode stack lives in `/opt/stacks/rubinho`. The app listens on container port 8080 with no published host port. Compose joins the existing Caddy network `beammp-manager_default` (override with `PROXY_NETWORK`). SQLite stores metadata and original files in `/data/laps.sqlite3` on the named volume `rubinho_archive`. Keep at least 5 GiB free on the host. Never use `docker compose down -v` when updating.
 
-The installer lives in the persistent host directory `/opt/stacks/rubinho/downloads` mounted read-only at `/downloads`. Only `GET` and `HEAD /downloads/Rubinho-Setup.exe` expose the package. Keep it outside the image and repository. For a release, upload the installer under a temporary name there, compare its SHA-256 to the local build, then rename it to `Rubinho-Setup.exe` and update the displayed size and digest in `web/header.html`. Verify the HTTPS download against the same digest. The mod is included only in the installer.
+The installer lives in the persistent host directory `/opt/stacks/rubinho/downloads` mounted read-only at `/downloads`. Only `GET` and `HEAD /downloads/Rubinho-Setup.exe` expose the package. Keep it outside the image and repository. For a release, upload the installer under a temporary name there, compare its SHA-256 to the local build, then rename it to `Rubinho-Setup.exe` and update the displayed size and digest in `web/header.html`. Verify the HTTPS download against the same digest. Only the native recorder is bundled with the manager. Never stage a map ZIP.
 
 #### Publish a recorder update
 
-1. Increase `VERSION` in `recorder_update.py` using three numeric components. Never reuse a released version. Build with `recorder/setup.ps1 -SignUpdate` using the [Windows build tools](#experimental-short-start). The same build produces the installer, `Rubinho-Recorder.exe` and `latest.json`. The latter two files are the only ones required for an automatic update.
+1. Increase `VERSION` in `manager/recorder_update.py` using three numeric components. Never reuse a released version. Build with `installer/setup.ps1 -SignUpdate` using the [Windows build tools](#experimental-short-start). The same build produces the installer, `Rubinho-Recorder.exe` and `latest.json`. The latter two files are the only ones required for an automatic update.
 2. Signing uses the non-exportable Windows user key container `Rubinho.Update.Release.v1` on the release machine. Keep that Windows profile available. Losing the key requires distributing a fresh installer with a new pinned public key. An unsigned build can still produce a standalone installer. The update signature is separate from Windows Authenticode.
 3. Check all three file hashes after uploading to staging. Move the two executables to the persistent downloads directory first and replace `latest.json` last. Update the version, size and installer digest in the site and redeploy the web container. Running an older client against the new release should offer an update. The current version must report that it is up to date.
 4. Verify `GET /downloads/latest.json` and `GET /downloads/Rubinho-Recorder.exe` over HTTPS. Both also support HEAD. The manifest contains `version`, `size` in bytes, lowercase `sha256` and a Base64 RSA/SHA-256 signature over the ASCII string `rubinho/windows-x64/VERSION/SIZE/SHA256`. The client checks the signature, version, byte count and hash before staging the update. The exit helper checks the staged and installed file hashes again before replacement.
@@ -175,7 +215,7 @@ Run these commands from WSL in the checkout to deploy or update just Rubinho.
 
 ```sh
 ssh admin@172.233.123.150 'mkdir -p /opt/stacks/rubinho'
-scp -r web dashboard telemetry.py Dockerfile .dockerignore compose.yaml Caddyfile.rubinho admin@172.233.123.150:/opt/stacks/rubinho/
+scp -r web dashboard shared tracks Dockerfile .dockerignore compose.yaml Caddyfile.rubinho admin@172.233.123.150:/opt/stacks/rubinho/
 ssh admin@172.233.123.150 'cd /opt/stacks/rubinho && docker compose up -d --build --no-deps rubinho && docker compose ps'
 ```
 
@@ -252,22 +292,24 @@ The desktop recorder and `record_telemetry.py` show **TRACK LIMITS EXCEEDED** in
 
 **Timing change.** The default gate is pinned to startNode 5 in the mod's `gameplay/missions/gheo_interlagos/timeTrial/001-InterlagosGPTT/race.race.json` at (-479.4905, -272.3583, 137.0773) m. Its horizontal normal points along the racing direction, opposite the road links. Grid Start is the spawn before the line. The GP gate is about 9.7 m past the dashboard distance origin. The 35 m gate and half-lap distance check use the existing crossing rules with a 4,309.945 m GP centreline. Earlier sessions used a recorded lap's gate. Match gates and clocks before comparing times. MotionSim and AI timing are unchanged.
 
-This recorder uses the repository copy of `lapLab.lua` through MCP, leaves vehicle controls alone and needs no MotionSim setup. It supports `--port`, `--request-timeout`, `--timeout` and `--dir` like the AI script. The default timeout is 900 wall seconds. Custom directories are outside the default dashboard archive. BeamMP disables MCP in multiplayer.
+This recorder uses the repository copy of `beamng/lapLab.lua` through MCP, leaves vehicle controls alone and needs no MotionSim setup. It supports `--port`, `--request-timeout`, `--timeout` and `--dir` like the AI script. The default timeout is 900 wall seconds. Custom directories are outside the default dashboard archive. BeamMP disables MCP in multiplayer.
 
 ## Experimental short start
 
-For the double-click human recorder, run the Windows installer and follow [START HERE.txt](recorder/START%20HERE.txt). The app uses the 1,080 m short start and the same GP timing and export as the command below. It saves one lap JSON and its share ZIP in `rubinho-laps` on the Windows Desktop. The ZIP includes the saved car setup at its original relative path. For [vehicle replay](#save-the-car-with-a-human-recording), extract the `vehicles` entries into the recipient's active BeamNG user folder and open the lap JSON with the dashboard or `ai_lap.py --lap`. Car and parts mods must be installed separately.
+For the double-click human recorder, run the Windows installer and follow [START HERE.txt](installer/START%20HERE.txt). The app uses the 1,080 m short start and the same GP timing and export as the command below. It saves one lap JSON and its share ZIP in `rubinho-laps` on the Windows Desktop. The ZIP includes the saved car setup at its original relative path. For [vehicle replay](#save-the-car-with-a-human-recording), extract the `vehicles` entries into the recipient's active BeamNG user folder and open the lap JSON with the dashboard or `ai_lap.py --lap`. Car and parts mods must be installed separately.
 
 To build the integrated installer, use 64-bit Python 3.12 with Tk on Windows and NSIS 3 with makensis.exe on PATH. From the repository root, run the following in PowerShell.
 
 ```powershell
 python -m venv "$env:TEMP\rubinho-package-env"
 $python = "$env:TEMP\rubinho-package-env\Scripts\python.exe"
-& $python -m pip install PyInstaller==6.22.3
-& .\recorder\setup.ps1 -Python $python
+& $python -m pip install PyInstaller==6.19.0
+& .\installer\setup.ps1 -Python $python
 ```
 
-The script checks the track against its pinned SHA-256 and dashboard calibration, then builds `Rubinho-Setup.exe` in `Rubinho-packages` next to the repository. Use `-Track`, `-Compiler` and `-Output` to override paths. For a test without shortcuts or uninstall registration, run the installer with `/S /PORTABLE /D=C:\path\to\empty-folder` (destination last). Run the installed recorder with `--verify-install` to check the packaged track without connecting to BeamNG. The separate `recorder/build.ps1` still builds a recorder-only ZIP.
+The build needs no map or game installation. It writes `Rubinho-Setup.exe` in `Rubinho-packages` next to this repository. Override the compiler and destination with `-Compiler` and `-Output`. [installer/build.ps1](installer/build.ps1) creates a portable ZIP. For a silent test without registration, shortcuts or mod installation use `/S /PORTABLE /D=C:\path\to\empty-folder` with the destination last.
+
+Run the installed executable with `--install-mod` to install and verify, or `--verify-install` for a read-only check. Exit 0 confirms both the installed recorder and GP calibration. Exit 1 indicates an unavailable user folder or mod problem. Exit 2 means the map is missing. Exit 3 means it is disabled, ambiguous, unreadable or incompatible. Setup can install the recorder before the track is present.
 
 For **human telemetry**, stop your car in single player on Gheo Interlagos with MCP enabled and the game unpaused. Hold the brake. Use one of these commands to reset and place the current car facing forward. The first stops after placement. The second also arms the recorder for one lap after checking position, speed and heading.
 
@@ -289,7 +331,7 @@ The guide measures back along the calibrated painted midline in XY from the GP g
 
 Accelerate through the yellow line. Only the first forward crossing opens the clock. The next valid one completes lap 1. Use `--laps N` for N complete files. The first file has no numeric suffix and is immediately usable in the dashboard, `ai_lap.py --lap` and the optimizer. Check the actual entry speed and path before choosing it. A rolling label describes the timing method, even if the driver barely accelerated. The approach is absent from the human path, time and peak speed. MotionSim still discovers its own line and uses a wall clock.
 
-To check a single file with the calibrated mod installed, run `python -B -m racing_line.check_lap human_runs/FILE_NAME.json`. This offline command checks the rolling cut, course coverage, gaps, wheel support and human input geometry. It prints entry speed for review. It also accepts the AI summary or a measured AI lap. A passing wheel audit alone cannot establish repeatability or equal entry conditions.
+To check a single file with the calibrated mod installed, run `python -B -m experiments.racing_line.check_lap human_runs/FILE_NAME.json`. This offline command checks the rolling cut, course coverage, gaps, wheel support and human input geometry. It prints entry speed for review. It also accepts the AI summary or a measured AI lap. A passing wheel audit alone cannot establish repeatability or equal entry conditions.
 
 For the **AI**, reserve the car in single player, load the matching vehicle and keep other recorders stopped. This command places the car and times one rolling lap.
 
@@ -297,7 +339,7 @@ For the **AI**, reserve the car in single player, load the matching vehicle and 
 python -B ai_lap.py --lap human_runs/human_20261219_230824_832250_lap_002.json --short-start 1080 --laps 1
 ```
 
-The input's first point still defines the gate. The AI starts on its own target, follows the remaining tail and crosses the gate before timing starts. Each timed file starts at a real crossing. The last lap supplies the result. Run-wide peak speed and maximum damage include the approach. Reducing the distance changes exposure to damage, exits and peak speeds. Keep protocols separate until the [alternating pilot](racing_line/SHORT_START.md) establishes whether entry conditions and gains are comparable.
+The input's first point still defines the gate. The AI starts on its own target, follows the remaining tail and crosses the gate before timing starts. Each timed file starts at a real crossing. The last lap supplies the result. Run-wide peak speed and maximum damage include the approach. Reducing the distance changes exposure to damage, exits and peak speeds. Keep protocols separate until the [alternating pilot](experiments/racing_line/SHORT_START.md) establishes whether entry conditions and gains are comparable.
 
 ## Record position and speed only with MotionSim
 
@@ -427,29 +469,7 @@ The import was checked with the public samples from [BeamLap replay 3345](https:
 
 ### Racing-line experiments
 
-For fixed reference and candidate comparisons, [run independent pairs on the PC and Steam Deck](BENCHES.md). To optimize a folder of human rolling laps, use the [two-bench folder runner](BENCHES.md#optimize-a-folder-of-recorded-laps). New experiments can time the original reference even with track-limit events, while improved candidates must pass the documented wheel audit. Historical experiments retain their eligibility criteria.
-
-The [December 20 checkpoint](racing_line/CHECKPOINT.md) records the confirmed result, the paused search and how to resume it.
-
-See the [reproduction guide](racing_line/REPRODUCE.md) for a single source or a resumable comparison
-of public BeamLap replays and Rubinho recordings. The geometry campaign starts from each source's
-seam-only reference, screens new paths and validates the selected candidate on fresh alternating
-starts. It exports an interactive driver reference, per-source gains and wheel-limit evidence.
-
-```powershell
-python -B -m racing_line.campaign --manifest experiments/samples.json --output experiments/recorded-setups --only primary run
-python -B -m racing_line.campaign --manifest experiments/samples.json --output experiments/historical-car --historical-fixed-vehicle run
-```
-
-Use the same output and options to resume. Each recording freezes its verified setup in its own protocol. A cohort with legacy inputs can use `--legacy-vehicle-config PATH` for those inputs. The historical option uses the stock Sunburst Rally Asphalt manual for the whole cohort in a separate workspace.
-
-The [technical method](racing_line/METHOD.md) explains the first six primary searches, their
-[independent confirmation](racing_line/CONFIRMATION.md) and the [later search](racing_line/ADAPTIVE.md)
-for a 10% improvement. In the measured workspace open `experiments/overview.html` and select the
-winning line or an individual turn. The [driving notes](racing_line/DRIVING.md) explain the live instruments, tyre checks
-and printable brake sheet. The [local archives](racing_line/REPRODUCE.md#local-archives) keep the
-telemetry and the ready-to-drive JSON outside Git. The [retention guide](racing_line/ARCHIVE.md)
-lists the local paths, versioned plans and commands for verifying a separate copy.
+The [optional study](experiments/README.md) contains the optimizer, analysis, offline models, campaign records and separate tests. The AI bench works independently of it. Use the public **Analyze Lap** page or the local dashboard for routine telemetry comparisons.
 
 ### Launch and timing
 
@@ -480,7 +500,7 @@ The clock at the top of the screen shows simulation time in `M:SS.cc`. It pauses
 
 The finish line is across the lap's first point, along its direction (35 m wide).
 
-The script sends `lapLab.lua` to the game with the `run_lua` tool, so the game always runs the copy in this folder and nothing is installed in the game's folders. Lap times use the game's own clock (simulation time), so they do not depend on the PC clock like `record_lap.py` does.
+The script sends `beamng/lapLab.lua` to the game with the `run_lua` tool, so the game always runs the copy in this folder and nothing is installed in the game's folders. Lap times use the game's own clock (simulation time), so they do not depend on the PC clock like `record_lap.py` does.
 
 | Option | Default | Purpose |
 |---|---|---|

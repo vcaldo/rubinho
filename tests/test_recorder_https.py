@@ -9,8 +9,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from urllib.error import URLError
 
-import lap_upload
-import recorder_https as https
+from manager import lap_upload
+from manager import recorder_https as https
 
 
 class FallbackTests(unittest.TestCase):

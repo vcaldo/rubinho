@@ -5,7 +5,7 @@ import threading
 import time
 from contextlib import closing
 
-from .catalog import EventLog, Trajectory
+from shared.catalog import EventLog, Trajectory
 from .live import cache_path
 
 STALE_SECONDS = 2.0  # s without recorder signal

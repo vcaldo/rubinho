@@ -5,7 +5,7 @@
     "ctx": "tlua",
     "onDown": "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder.command('record')",
     "title": "Rubinho: Record lap",
-    "desc": "Place the stopped car at the short start and record one GP lap."
+    "desc": "Record a GP lap from the next forward crossing. Desktop mode uses the short start."
   },
   "rubinho_cancel": {
     "cat": "gameplay",
@@ -21,6 +21,6 @@
     "ctx": "tlua",
     "onDown": "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder.command('restart')",
     "title": "Rubinho: Restart lap",
-    "desc": "Discard this attempt and reset to the short start, even while driving."
+    "desc": "Discard the attempt and arm again. Desktop mode uses the short start."
   }
 }

@@ -6,8 +6,8 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
-import rubinho_recorder as app
-import vehicle_config
+from manager import app
+from beamng import vehicle_config
 
 
 class SavedSetups(unittest.TestCase):
@@ -17,7 +17,7 @@ class SavedSetups(unittest.TestCase):
         self.root = Path(temp.name)
         self.model = self.root / "vehicles" / "car"
         self.model.mkdir(parents=True)
-        self.window = Mock(attempt=None, importing=False, installing=False, game_driver="")
+        self.window = Mock(attempt=None, importing=False, game_driver="")
         self.window.user.get.return_value = str(self.root)
 
     def pair(self, prefix="Rubinho"):

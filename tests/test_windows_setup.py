@@ -1,10 +1,16 @@
 """Exercise the desktop installer without touching the player's mods."""
+import json
+import os
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
-import track_install as setup
+from installer import folders, setup, track
+from recorder import native
+from tracks import interlagos
 
 
 class SetupTests(unittest.TestCase):
@@ -16,40 +22,129 @@ class SetupTests(unittest.TestCase):
         self.game = self.root / "Steam Library" / "BeamNG.drive"
         self.game.mkdir(parents=True)
         (self.base / "BeamNG.drive.ini").write_text(f"installPath = {self.game}", encoding="utf-8")
+        self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root)))
+        self.enterContext(patch.object(setup, "SETTINGS", self.root / "desktop.json"))
+        self.mods = self.default / "mods"
+
+    def test_steam_deck_proton_and_custom_library(self):
+        default = self.root / ".local/share/Steam/steamapps/compatdata/284160"
+        card = self.root / "Other Library/steamapps/compatdata/284160"
+        tail = Path("pfx/drive_c/users/steamuser/AppData/Local/BeamNG/BeamNG.drive/current")
+        self.assertIsNone(folders.proton(self.root))
+        for path in (default, card):
+            (path / tail).mkdir(parents=True)
+        self.assertEqual(folders.proton(self.root), (default / tail).resolve())
+        self.assertEqual(folders.proton(self.root, str(card)), (card / tail).resolve())
+        with patch.object(folders.sys, "platform", "linux"), patch.dict(os.environ, LOCALAPPDATA=""):
+            os.environ["STEAM_COMPAT_DATA_PATH"] = str(card)
+            self.assertEqual(setup.run(True), setup.MISSING)
+            native.verify(card / tail)
+            self.assertFalse((default / tail / "mods").exists())
+            self.assertFalse(self.mods.exists())
 
     def test_default_and_custom_user_paths(self):
-        self.assertEqual(setup.detect(self.root), self.default)
+        self.assertEqual(folders.detect(self.root), self.default)
         custom = self.root / "My BeamNG Folder"
         (custom / "current").mkdir(parents=True)
         startup = self.game / "startup.ini"
         startup.write_text(f";UserPath = ignored\nUserPath = {custom}", encoding="utf-8")
-        self.assertEqual(setup.detect(self.root), (custom / "current").resolve())
+        self.assertEqual(folders.detect(self.root), (custom / "current").resolve())
         startup.write_text("UserPath = ../other", encoding="utf-8")
-        self.assertIsNone(setup.detect(self.root))
+        self.assertIsNone(folders.detect(self.root))
         (self.game.parent / "other" / "mods").mkdir(parents=True)
-        self.assertEqual(setup.detect(self.root), (self.game.parent / "other").resolve())
+        self.assertEqual(folders.detect(self.root), (self.game.parent / "other").resolve())
 
-    def test_invalid_or_conflicting_file_is_never_overwritten(self):
-        source = self.root / "broken.zip"
-        source.write_bytes(b"broken")
-        with self.assertRaises(ValueError):
-            setup.install(self.default, source)
-        target = self.default / "mods" / setup.NAME
-        self.assertFalse(target.exists())
-        target.write_bytes(b"other version")
-        with self.assertRaises(ValueError):
-            setup.install(self.default, source)
-        self.assertEqual(target.read_bytes(), b"other version")
+    def test_launcher_log_and_saved_folder(self):
+        custom = self.root / "Game data"
+        (custom / "mods").mkdir(parents=True)
+        log = self.default / "beamng-launcher.log"
+        log.write_text(f"userpath = '{self.default}'\nuserpath = '{custom}'", encoding="utf-8")
+        self.assertEqual(folders.detect(), custom)
+        self.assertIsNone(folders.selected({"folder": str(custom / "mods")}))
+        self.assertIsNone(folders.selected({"folder": str(self.root / "missing")}))
+        setup.SETTINGS.write_text(json.dumps({"folder": str(self.default)}))
+        self.assertEqual(setup.run(True), setup.MISSING)
+        native.verify(self.default)
+        self.assertFalse((custom / "mods" / native.NAME).exists())
 
-    def test_install_keeps_other_mods_and_checks_repeat(self):
-        source = self.root / setup.NAME
-        source.write_bytes(b"fixture")
-        mods = self.default / "mods"
-        mods.mkdir()
-        (mods / "other.zip").write_bytes(b"unchanged")
-        with patch.object(setup, "verify") as verify:
-            setup.install(self.default, source)
-            self.assertIn("Already installed", setup.install(self.default, source))
-            self.assertEqual(verify.call_count, 2)
-        self.assertEqual((mods / setup.NAME).read_bytes(), source.read_bytes())
-        self.assertEqual((mods / "other.zip").read_bytes(), b"unchanged")
+    def test_missing_folder_does_not_create_one(self):
+        (self.game / "startup.ini").write_text("UserPath = ../missing", encoding="utf-8")
+        self.assertEqual(setup.run(True), setup.FAILED)
+        self.assertFalse(self.mods.exists())
+        self.assertFalse((self.game.parent / "missing").exists())
+
+    def test_missing_map_still_installs_recorder_without_copying_any_map(self):
+        self.assertEqual(setup.run(False), setup.FAILED)
+        self.assertEqual(setup.run(True), setup.MISSING)
+        self.assertEqual(setup.run(False), setup.MISSING)
+        self.assertEqual(list(self.mods.iterdir()), [self.mods / native.NAME])
+        native.verify(self.default)
+        with ZipFile(self.mods / native.NAME) as mod:
+            self.assertFalse(any(name.lower().endswith(".zip") for name in mod.namelist()))
+            code = mod.read(native.FILES[0]).decode()
+            spec = json.loads(code.split("[=[", 1)[1].split("]=]", 1)[0])
+            self.assertEqual(spec["level"], "gheo_interlagos")
+            self.assertEqual(spec["reference"], "001-InterlagosGPTT/startNode/5")
+            self.assertEqual((spec["halfWidth"], spec["radius"], len(spec["checkpoints"])), (17.5, 45, 11))
+
+    def test_invalid_zip_and_other_mod_are_never_overwritten(self):
+        self.mods.mkdir()
+        target = self.mods / interlagos.ARCHIVE
+        target.write_bytes(b"broken")
+        other = self.mods / "other.zip"
+        other.write_bytes(b"other version")
+        self.assertEqual(setup.run(True), setup.INCOMPATIBLE)
+        self.assertEqual(target.read_bytes(), b"broken")
+        self.assertEqual(other.read_bytes(), b"other version")
+        native.verify(self.default)
+
+    def course(self, path, *, gate=5, surface=b"surface"):
+        # A tiny fixture exercises the real ZIP, CRC and GP gate checks.
+        reference = self.root / "fixture.json"
+        data = json.loads(interlagos.REFERENCE.read_bytes())
+        data["files"] = {"test": zlib.crc32(b"surface")}
+        reference.write_text(json.dumps(data))
+        self.enterContext(patch.object(interlagos, "REFERENCE", reference))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with ZipFile(path, "w") as archive:
+            archive.writestr(interlagos.BASE + "test", surface)
+            roads = [dict(name=name, nodes=[[n, n, 0, 5]]) for n, name in enumerate(("aiRoad", "aiRoadTen"))]
+            archive.writestr(interlagos.BASE + interlagos.ROADS, "\n".join(map(json.dumps, roads)))
+            node = dict(oldId=5, pos=[-479.49047851562, -272.35830688477, 137.07734680176],
+                        normal=[0.24682676589758, -0.96859176951995, 0.030108664114353])
+            archive.writestr(interlagos.MISSION, json.dumps(dict(startNode=gate, pathnodes=[node])))
+
+    def test_valid_hotfix_is_read_only_on_install_and_recheck(self):
+        path = self.mods / "repo/Gheo_Interlagos_Hotfix2.zip"
+        self.course(path)
+        before = path.read_bytes(), path.stat().st_mtime_ns
+        self.assertEqual(setup.run(True), 0)
+        self.assertEqual(setup.run(False), 0)
+        self.assertEqual(setup.run(True), 0)
+        self.assertEqual(track.check(self.default), path)
+        self.assertEqual(interlagos.load_track(path).road[0][0], 1)
+        self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
+        self.assertFalse((self.mods / interlagos.ARCHIVE).exists())
+
+    def test_changed_layout_or_gate_is_incompatible(self):
+        path = self.mods / interlagos.ARCHIVE
+        for changes in (dict(gate=6), dict(surface=b"modified")):
+            with self.subTest(changes=changes):
+                self.course(path, **changes)
+                before = path.read_bytes()
+                self.assertEqual(setup.run(True), setup.INCOMPATIBLE)
+                self.assertEqual(path.read_bytes(), before)
+
+    def test_disabled_or_multiple_releases(self):
+        path = self.mods / interlagos.ARCHIVE
+        self.course(path)
+        database = self.mods / "db.json"
+        database.write_text(json.dumps({"mods": {"map": {"fullpath": "/mods/" + path.name, "active": False}}}))
+        with self.assertRaisesRegex(ValueError, "Enable"):
+            track.check(self.default)
+        extra = self.mods / "Gheo_Interlagos_2.zip"
+        extra.write_bytes(path.read_bytes())
+        self.assertEqual(track.check(self.default), extra)
+        database.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "Multiple"):
+            track.check(self.default)

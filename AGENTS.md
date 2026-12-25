@@ -13,9 +13,9 @@ Rubinho is a framework for experimenting with lap data. The loop it is meant to 
 
 Keep this in mind when you design anything here: the point is to run many small experiments and compare them, not to hand-tune one lap. Results are only comparable if every run is measured the same way (lap time, damage, top speed), so do not change how a run is measured without saying so.
 
-Where things stand: lap recording (`record_lap.py`, `lapRec.lua`) and an AI test bench that runs the AI and times its laps (`lapLab.lua`) are implemented, and `ai_lap.py` drives that bench through the game's MCP server: the AI drives the recorded points, with its own speeds, through `ai.driveUsingPath{script = ...}`. See `LAUNCH.md` for the manual and DCT checks in the game. There used to be a `road` mode (the AI picks its own line on the roads of the recorded lap); the maintainer removed it, and it is in git history (commit `ca736ab`). Feeding modified lap data to the AI, and comparing runs automatically, are not built yet.
+The native recorder runs with BeamNG alone. The manager imports laps and photos after a drive. The site stores, displays and compares recordings. The AI bench follows recorded points at the AI's own speeds through `ai.driveUsingPath{script = ...}`. Keep it independent of the optional racing-line study. See `LAUNCH.md` for the manual and DCT checks. The removed `road` mode remains in history at `ca736ab`.
 
-Target: BeamNG.drive 0.41 (Steam release), Windows, Python 3 with the standard library only.
+Target BeamNG.drive 0.41 (Steam), Windows and the Steam Deck running the Windows game through Proton. Use Python 3 and the standard library only for the runtime.
 
 ## Language
 
@@ -28,22 +28,34 @@ Target: BeamNG.drive 0.41 (Steam release), Windows, Python 3 with the standard l
 |---|---|---|
 | `record_lap.py` | Lap recorder. Reads the game's MotionSim UDP telemetry (`127.0.0.1:4444`) and saves one JSON file per lap | Outside the game, on the PC |
 | `lapRec.lua` | Lap recorder as a GE extension. Uses the `hr_start` map node (Hirochi Raceway only) as the finish line | Inside the game |
-| `lapLab.lua` | Lab for the game's AI: builds the lap route from waypoints (a Hirochi preset) or from recorded points (`setScript`), places the car, starts `ai.driveUsingPath`, times laps, records the trajectory | Inside the game |
-| `ai_lap.py` | Drives `lapLab.lua` through the game's MCP server: feeds a recorded lap to the AI (its points, not its speeds), runs the AI for two timed laps (the second one rolling) and saves the result | Outside the game, on the PC |
+| `beamng/lapLab.lua` | Lab for the game's AI: builds the lap route from waypoints (a Hirochi preset) or from recorded points (`setScript`), places the car, starts `ai.driveUsingPath`, times laps, records the trajectory | Inside the game |
+| `ai_lap.py` and `bench/ai.py` | Drives `lapLab.lua` through the game's MCP server: feeds a recorded lap to the AI (its points, not its speeds), runs the AI for two timed laps (the second one rolling) and saves the result | PC or Deck |
 | `ai_runs/` | Results written by `ai_lap.py`, one JSON file per run | Data |
 | `laps/` | Recorded laps (JSON), committed on purpose. Do not delete or regenerate them | Data |
-| `TODO.md` | Known problems and open work, most important first. Read it before changing how laps are recorded or measured | Docs |
+| `recorder/` | Native recorder source, installable payload and inbox preference | BeamNG and installer |
+| `rubinho_recorder.py`, `manager/` | Import, sharing, optional desktop controls and updates | Desktop |
+| `installer/` | Windows release and cross-platform native mod installation | Desktop or Deck |
+| `web/`, `dashboard/` | Public archive and local viewer | Server and desktop |
+| `shared/`, `tracks/`, `beamng/` | Shared formats and metrics, GP profile and game integration | Libraries |
+| `experiments/` | Optional optimizer, research dependencies, plans, evidence and its own tests | Separate research workspace |
 
-`lapRec.lua` is copied by hand to `<BeamNG user folder>/lua/ge/extensions/` and loaded with `extensions.load('<name>')` from the in-game console. `ai_lap.py` does not need that for `lapLab.lua`: it sends the repo copy to the game with the MCP `run_lua` tool and loads it through `package.preload`. The repo copy is the source of truth, so edit it here. `README.md` documents `ai_lap.py` but not the Lua files yet.
+`lapRec.lua` is copied by hand to `<BeamNG user folder>/lua/ge/extensions/` and loaded with `extensions.load('<name>')` from the in-game console. `ai_lap.py` does not need that for `lapLab.lua`: it sends the repo copy to the game with the MCP `run_lua` tool and loads it through `package.preload`. The repo copy is the source of truth, so edit it here.
 
 ## Running and checking
 
 - Run the recorder: `python record_lap.py` (options: `--port`, `--dir`, `--min-lap`).
 - Time the game's AI: `python ai_lap.py` (options in `README.md`). It needs the game in **single player** on the level where the lap was recorded, with **Enable MCP server** on.
 - Run `python -B -m unittest discover -s tests -v`. There is no build step or Python package to install. Do not add third-party dependencies to `record_lap.py`.
-- Without the game running, you can still check the Python logic. Feed `LapRecorder.add(packet, now)` simulated packets, or check that it imports with `python -B -c "import record_lap"`. The `-B` keeps `__pycache__` out of the repo, which has no `.gitignore`.
+- Without the game running, you can still check the Python logic. Feed `LapRecorder.add(packet, now)` simulated packets, or check that it imports with `python -B -c "import record_lap"`. The `-B` keeps `__pycache__` out of the repo, including the source bundles sent to the Deck.
 - `lapRec.lua` has a self-test that does not touch the car or write files. Run `lapRec.selfTest()` in the in-game console.
 - The offline launch queue test uses LuaJIT, lua5.1 or a Lua 5.1 shared library selected via `LUA51_DLL`. It stubs the game and skips if no VM is provided. Never claim a Lua change works without having run it in BeamNG.
+- Run the optional study suite separately with `python -B -m unittest discover -s experiments/tests -v`. See [experiments/README.md](experiments/README.md). Keep its code, results and build tools out of the product dependency graph.
+
+## Steam Deck
+
+- Keep the native mod working on the Deck as well as on Windows. Use the Deck as a separate single-player bench while the PC is in use. Leave the PC game and its MCP endpoint alone until the maintainer releases it. Use the trusted SSH destination and identity in [BENCHES.md](experiments/BENCHES.md#setup). Run the bench on the Deck itself against loopback. Keep jobs and test output in a dedicated subdirectory of `~/rubinho-bench/`.
+- For a mod change, copy the matching `beamng/`, `shared/`, `tracks/`, `recorder/` and `installer/` source files, including `beamng/lapLab.lua`, the calibration JSON and the four mod assets. Do not copy a map ZIP or a key. On SteamOS run `python3 -B -m installer --install` and `python3 -B -m installer --verify` from that checkout. See the [Proton paths and checks](README.md#steam-deck). Preserve the installed course, other mods, control bindings, profiles and saved laps.
+- Verify the installed extension in BeamNG, with the manager closed, on Gheo Interlagos. Check the forward crossings, native JSON, matching setup and photo, then the manager import. For unattended tests use the same commands as the HUD and keep the recordings private. The native recorder requires neither MCP nor Python during a drive. Use MCP only in single player for a controlled test or the AI bench. Check the game build, map, selected car and idle state first. Keep the two timed laps and extra route lap for the default bench. Report exactly what ran on each machine.
 
 ## Data formats
 
@@ -68,7 +80,7 @@ If you change the format of a file that `record_lap.py` writes, update the "File
 ## Things that are easy to get wrong
 
 - **Lap time in `record_lap.py` is wall-clock time** (`time.perf_counter`), minus any gap longer than `PAUSE_GAP`. Slow motion breaks it. `lapRec.lua` and `lapLab.lua` use simulation time (`dtSim`) instead, so the numbers from the two are not directly comparable.
-- **The Python recorder invents its own finish line** on the first lap (near where the driver started). It is not the circuit's official line. The Lua recorders use the map's real nodes.
+- **MotionSim invents its own finish line** near where the driver started. The native recorder and default human telemetry use the GP gate from `tracks/interlagos.py`. The AI bench times the crossing at the first script point. Keep these timing references distinct.
 - A jump in position (reset or teleport) must discard the current lap in both recorders. Keep that behavior when you change the lap logic.
 - The MotionSim packet is `"BNG1"` plus 21 little-endian floats (`PACKET` in `record_lap.py`). A packet with the wrong size, wrong magic or a non-finite value is dropped silently.
 - `BeamNGpy` is not expected to connect to the Steam 0.41 build, because it has no `techCore` module. The plan for controlling the AI from Python is the game's own MCP server (**Options → Advanced → Enable MCP server**). Do not build on `beamngpy`.

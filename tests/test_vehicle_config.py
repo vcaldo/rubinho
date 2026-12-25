@@ -11,10 +11,10 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
-import ai_lap
+from bench import ai as ai_lap
 import record_lap
 import record_telemetry
-from dashboard.catalog import read_lap
+from shared.catalog import read_lap
 
 
 MODEL = "sunburst2"
@@ -27,11 +27,11 @@ ORIGINAL = f"vehicles/{MODEL}/sport_RS_DCT.pc"
 class VehicleConfigTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch("lap_upload.CONFIG", self.root / "sharing.json"))
+        self.enterContext(patch("manager.lap_upload.CONFIG", self.root / "sharing.json"))
         self.output = self.enterContext(redirect_stdout(io.StringIO()))
         self.udp = self.enterContext(patch("record_lap.socket.socket"))
         self.http = self.enterContext(patch("urllib.request.urlopen", side_effect=self.respond))
-        clock = self.enterContext(patch("vehicle_config.datetime"))
+        clock = self.enterContext(patch("beamng.vehicle_config.datetime"))
         clock.now.return_value = datetime(2026, 12, 19, 14, 33, 12, 123456)
         self.check = dict(level="gheo_interlagos", vehicle=MODEL, vehicle_id=42,
                           configuration=ORIGINAL, pos=dict(x=0, y=0, z=0))

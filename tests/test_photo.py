@@ -13,13 +13,13 @@ from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-import ai_lap
-import lap_photo
+from bench import ai as ai_lap
+from beamng import lap_photo
 import record_lap
 from dashboard.__main__ import ThreadingHTTPServer, handler
-from dashboard.track import Track
+from tracks.interlagos import Track
 from test_live import wire
-from web import photos
+from shared import photos
 
 
 def png(pixel=0, width=1, alpha=False):

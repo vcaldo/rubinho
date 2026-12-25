@@ -64,7 +64,7 @@ ai = {
   end
 }
 
-local lab = dofile('lapLab.lua')
+local lab = dofile('beamng/lapLab.lua')
 local clock, writes = nil, 0
 local warning = false
 be = {}

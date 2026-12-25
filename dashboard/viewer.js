@@ -135,14 +135,14 @@ function sample(p) {
   }
   if (!p) {
     $("trackMeta").textContent = $("accuracy").textContent = $("split").textContent = "";
-    $("trackName").textContent = "Gheo Interlagos";
+    $("trackName").textContent = track.name;
     return;
   }
   $("accuracy").textContent = !lap.wheels ? "This recording has no wheel data." :
     !track.length ? "No calibrated white lines. Limits unknown." :
     "Limits estimated from tyre width and painted lines. Uncertainty allowance ±" + track.margin.toFixed(2) + " m.";
   const car = (lap.configuration || "").split("/").pop().replace(/\.pc$/,"") || lap.vehicle;
-  $("trackName").textContent = lap.level.toLowerCase() === "gheo_interlagos" ? "Gheo Interlagos" : lap.level;
+  $("trackName").textContent = lap.level.toLowerCase() === track.level ? track.name : lap.level;
   $("trackMeta").textContent = viewer.trackMeta?.(p) ?? (!track.road.length && !track.length ? "Reference map missing" : !track.length ?
       "Road guide only · uncalibrated" : lap.clock === "wall" ? "MotionSim · wall time" :
       lap.vehicle + " · " + car + (p.gearbox ? " · "+p.gearbox : ""));
@@ -324,7 +324,7 @@ function drawMap() {
     const dir = gate.dir || {x:lap.points[8]?.x-gate.x,y:lap.points[8]?.y-gate.y};
     const [x,y] = project(gate.x,gate.y);
     c.save(); c.translate(x,y); c.rotate(Math.atan2(dir.x,dir.y));
-    const half = Math.max(10,17.5*camera.scale);
+    const half = Math.max(10,track.gateHalfWidth*camera.scale);
     line(c,[0,-half],[0,half],"#080b10",4);
     c.setLineDash([3,3]); line(c,[0,-half],[0,half],i?colors[i]:"#fff",2.5);
     c.restore();

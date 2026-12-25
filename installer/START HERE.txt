@@ -1,0 +1,52 @@
+Rubinho Lap Recorder 1.6.0 for BeamNG.drive 0.41 (Steam, Windows x64)
+
+1. Close BeamNG and run Rubinho-Setup.exe. Setup installs the native mod
+   in your BeamNG user folder. Keep your existing Gheo Interlagos.
+   To change the folder, open Rubinho, click Browse and select the folder
+   shown in the launcher under Manage User Folder > Open in Explorer.
+   Click Install Mod after changing folders or updating the recorder.
+   Setup checks Gheo Interlagos without changing it. The map is separate.
+   If missing, click Get Map in Rubinho or visit GheoLei's release page
+   https://www.beamng.com/threads/interlagos-circuit-free.111694/
+   Put the original ZIP in the active folder under mods. Enable one
+   compatible release. Reopen Rubinho to check the GP calibration.
+
+2. Check publishing in Rubinho and close it. The checkbox defaults to on.
+   Native laps use the last saved choice and stay private without one.
+   Publishing shares your name, telemetry, setup, mod inventory and finish
+   photo. If the exterior view fails, the image can include the HUD.
+
+3. Open BeamNG alone. Load Gheo Interlagos in single-player Freeroam.
+   Choose your car and setup. Search Options > Controls > Gameplay for
+   Rubinho. Bind Record, Cancel and Restart or use the buttons in the
+   Rubinho Lap Recorder UI app. Click the pencil to set your driver name.
+   Auto restores your BeamNG name.
+
+4. Unpause and press Record. Cross the yellow line in the racing direction,
+   drive the full GP and cross again. Restart discards the attempt and
+   arms again in place. Cancel, resets, teleports and vehicle switches
+   discard the attempt. Finished laps are stored under settings/rubinho/laps
+   and finish pictures under screenshots/rubinho in the BeamNG user folder.
+
+5. Open Rubinho. It imports finished laps into Desktop > rubinho-laps.
+   Use Open recordings folder to see the JSON, available _share.zip,
+   .photo and .photo.png files. Keep them together for automatic retries.
+   Automatic publishing requires sharing at capture and import.
+   Upload All Laps also includes private recordings after confirmation.
+   Use Open Logs for errors. A failed photo leaves the lap intact.
+
+6. Open Details on the site. Download configuration contains only the .pc
+   and available companion JSON. Install required vehicle mods first.
+   Extract vehicles into the active BeamNG user folder. Keep existing files.
+   Restart the game and select the listed car and setup in Vehicles.
+
+Optional desktop mode
+Keep Rubinho open and enable Options > Advanced > Enable MCP server.
+Once connected, stop and hold the brake before Record. Rubinho places
+the car 1,080 m before the line. Wait for the prompt to drive. Restart
+returns to that position. Desktop mode includes live track warnings.
+
+Check for updates manually or enable automatic signed updates on exit.
+Wait a few seconds before reopening. Refresh the mod with BeamNG closed.
+Clean Up Saved Setups asks before deleting generated saves and backups.
+Restore the vehicles folder from a share ZIP if needed for replay.

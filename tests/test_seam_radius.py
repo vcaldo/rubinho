@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import ai_lap
+from bench import ai as ai_lap
 
 
 class SeamRadiusTests(unittest.TestCase):
@@ -62,9 +62,9 @@ class SeamRadiusTests(unittest.TestCase):
                     self.assertEqual(result["rolling_lap_s"], 101.5)
 
     def simulate(self, argv, start):
-        with patch.object(sys, "argv", argv), patch.object(ai_lap, "McpClient") as client, \
+        with patch.object(sys, "argv", argv), patch("beamng.lab.McpClient") as client, \
                 patch.object(Path, "mkdir"), patch.object(ai_lap.telemetry, "write_json") as write, \
-                patch("vehicle_config.prepare_vehicle", return_value=dict(vehicle="test", level="test")), \
+                patch("beamng.vehicle_config.prepare_vehicle", return_value=dict(vehicle="test", level="test")), \
                 contextlib.redirect_stdout(io.StringIO()):
             game = client.return_value
             game.lua_json.side_effect = [

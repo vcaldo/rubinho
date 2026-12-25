@@ -19,15 +19,15 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import ai_lap
+from bench import ai as ai_lap
 import record_lap
 import record_telemetry
-import telemetry
+from shared import telemetry
 from dashboard.__main__ import handler
-from dashboard.catalog import WHEELS, analyse, read_lap
+from shared.catalog import WHEELS, analyse, read_lap
 from dashboard.feed import Feed, STALE_SECONDS
 from dashboard.live import Session
-from dashboard.track import Track
+from tracks.interlagos import Track
 
 
 def frame(t, y=0, material="ASPHALT"):
@@ -303,7 +303,7 @@ class LiveTests(unittest.TestCase):
             dict(state, batch=[frame(2)]),  # first point sent again
             dict(finished, batch=[frame(2.1), frame(2.2)]),
         ]
-        with Session("human", total=1) as run, patch("ai_lap.LIVE_POLL_SECONDS", 0):
+        with Session("human", total=1) as run, patch("beamng.lab.LIVE_POLL_SECONDS", 0):
             final = ai_lap.wait_for_laps(client, 1, 10, human=True, preview=run)
             self.assertEqual(final, finished)
             self.assertEqual(run.first, 4)
@@ -316,7 +316,7 @@ class LiveTests(unittest.TestCase):
                 dict(status="running", samples=1, batch=[frame(.1)], t=.1, speed=1),
                 dict(status=reason, samples=2, batch=[frame(20)], t=20, speed=0)]
             with self.subTest(reason=reason), self.assertRaises(ai_lap.McpError), \
-                    patch("ai_lap.LIVE_POLL_SECONDS", 0), Session("ai", total=2) as run:
+                    patch("beamng.lab.LIVE_POLL_SECONDS", 0), Session("ai", total=2) as run:
                 ai_lap.wait_for_laps(client, 2, 10, preview=run)
             data = self.feed.read()
             self.assertEqual((data["status"], data["size"]), ("cancelled", 1))
@@ -386,12 +386,12 @@ class LiveTests(unittest.TestCase):
         with patch.object(sys, "argv", argv), patch.object(module, "datetime") as clock, \
                 patch.object(ai_lap, "time", Mock(monotonic=Mock(return_value=100))), \
                 patch.object(module, "Session", partial(Session, root=self.root)), \
-                patch("dashboard.track.load_track", return_value=self.track), \
-                patch("ai_lap.load_lap", return_value=("example.json", lap)), \
-                patch("ai_lap.connect", return_value=(client, check)), \
-                patch("vehicle_config.prepare_vehicle", return_value=check), \
-                patch("ai_lap.install", return_value=dict(length=180)) as install, \
-                patch("ai_lap.LIVE_POLL_SECONDS", 0), patch("ai_lap.POLL_SECONDS", 0):
+                patch("tracks.interlagos.load_track", return_value=self.track), \
+                patch("bench.ai.load_lap", return_value=("example.json", lap)), \
+                patch("bench.ai.connect" if ai else "beamng.lab.connect", return_value=(client, check)), \
+                patch("beamng.vehicle_config.prepare_vehicle", return_value=check), \
+                patch("bench.ai.install", return_value=dict(length=180)) as install, \
+                patch("beamng.lab.LIVE_POLL_SECONDS", 0), patch("beamng.lab.POLL_SECONDS", 0):
             clock.now.return_value = datetime(2026, 12, 19, 14)
             module.main()
             client.lua.assert_called_with(ai_lap.STOP)

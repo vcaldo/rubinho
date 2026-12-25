@@ -13,11 +13,11 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-import lap_photo
-import lap_upload
-import native_laps
-import recorder_update
-import rubinho_recorder
+from beamng import lap_photo
+from manager import lap_upload
+from manager import native_laps
+from manager import recorder_update
+from manager import app as rubinho_recorder
 from test_photo import png
 from web import server
 
@@ -132,7 +132,7 @@ class SharingTests(unittest.TestCase):
             capture.assert_not_called()
             recorder.observe(dict(status="finished", laps=[1]))
             recorder.publish(file, lap)
-            capture.assert_called_once_with(rubinho_recorder.ai_lap.DEFAULT_PORT, 9)
+            capture.assert_called_once_with(rubinho_recorder.lab.DEFAULT_PORT, 9)
         self.assertEqual(json.loads(self.get())["total"], 0)
         self.assertEqual(lap_photo.read(file)[1], png())
         package = self.root / "human_test_share.zip"
@@ -379,12 +379,12 @@ class SharingTests(unittest.TestCase):
     def test_license_and_archive_digest_required_for_mod_download(self):
         archive = b"reviewed archive"
         digest = hashlib.sha256(archive).hexdigest()
-        with patch.object(server.packages, "MODS", self.root):
+        with patch.object(server.downloads, "MODS", self.root):
             path = self.root / (digest + ".zip")
             path.write_bytes(archive)
-            self.assertIsNone(server.packages.mod_file(digest))
+            self.assertIsNone(server.downloads.mod_file(digest))
             path.with_suffix(".txt").write_text("Distribution permitted for this fixture.")
             with urlopen(self.url + "/downloads/mods/" + path.name) as response:
                 self.assertEqual(response.read(), archive)
             path.write_bytes(b"other")
-            self.assertIsNone(server.packages.mod_file(digest))
+            self.assertIsNone(server.downloads.mod_file(digest))

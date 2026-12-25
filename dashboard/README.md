@@ -10,7 +10,7 @@ The **Track limits** badge marks a lap with at least one sample showing all four
 
 ## Live telemetry
 
-With the [experimental short start](../racing_line/SHORT_START.md), Live waits for the opening gate. AI lap 1 is rolling and its first sample has zero elapsed time. The archive labels short starts with their actual approach distance. The separate `approach.json` contains raw pre-gate frames through the shared entry sample and stays outside the lap list. Use `start` for the cut type and `entry.v` in m/s for the observed crossing speed when present. A run number or lap number alone says nothing about entry quality.
+With the [experimental short start](../experiments/racing_line/SHORT_START.md), Live waits for the opening gate. AI lap 1 is rolling and its first sample has zero elapsed time. The archive labels short starts with their actual approach distance. The separate `approach.json` contains raw pre-gate frames through the shared entry sample and stays outside the lap list. Use `start` for the cut type and `entry.v` in m/s for the observed crossing speed when present. A run number or lap number alone says nothing about entry quality.
 
 Start `python -B -m dashboard` in the same checkout as the recorder. Open [the dashboard](http://127.0.0.1:8765/) and select **Live**. Use one recorder at a time. The server binds to IPv4 loopback. A different HTTP port, such as `--port 8766`, needs no recorder configuration.
 
@@ -176,10 +176,10 @@ The human recorder was armed and stopped in BeamNG. Completing a manually driven
 
 The server checks the installed ZIP before enabling the bundled calibration. On a shape revision mismatch only the reversed `aiRoad` and `aiRoadTen` guide is available. Nominal widths of 14 and 10 m are never used for legality. Without the ZIP, track limits and reference-based splits are unavailable.
 
-`interlagos.json` is numeric calibration for this mod revision. `build_map.py` documents the extraction. The regular server does not decompress CDAE bodies. To regenerate with Python 3.14 or newer (standard-library Zstandard), run the following command from the root.
+[interlagos.json](../tracks/interlagos.json) is numeric calibration for this mod revision. `build_map.py` documents the extraction. The regular server does not decompress CDAE bodies. To regenerate with Python 3.14 or newer (standard-library Zstandard), run the following command from the root.
 
 ```powershell
-python -B dashboard/build_map.py "$env:LOCALAPPDATA\BeamNG\BeamNG.drive\current\mods\Gheo_Interlagos.zip"
+python -B -m tracks.build_map "$env:LOCALAPPDATA\BeamNG\BeamNG.drive\current\mods\Gheo_Interlagos.zip"
 ```
 
 The CDAE reader is specific to these files. It checks ZIP entry CRCs, reads MessagePack arrays from the compressed body, applies the shape rotation and the TSStatic translation from `main/MissionGroup/Objs/DAEs/items.level.json`. The white stripe was checked against `nocol/roadline004`, material `ROADLINE` and the white band in `roadln_ALPH.dds`. One edge of the approximately 0.25 m stripe mesh is followed, so its location relative to the visible outer edge varies. Cross sections pair that edge with the opposite stripe in racing direction. Of 2,736 sections, 168 near the pit split and merge are flagged uncertain. Those portions of the white lines are omitted. Coordinates are rounded to centimetres, which is storage resolution only.

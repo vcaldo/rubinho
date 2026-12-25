@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 import record_telemetry
-import recorder_mod
-import rubinho_recorder as app
+from recorder import native as recorder_mod
+from manager import app
 
 
 class RecorderModTests(unittest.TestCase):
@@ -49,13 +49,15 @@ class RecorderModTests(unittest.TestCase):
         window.folder = self.folder
         window.user.get.return_value = str(self.folder)
         self.archive.parent.mkdir()
-        (self.archive.parent / app.track_install.NAME).touch()
+        self.enterContext(patch.object(app.track_install, "check",
+                                       return_value=self.archive.parent / app.track.ARCHIVE))
+        window.track_status = Mock()
         window.author.get.return_value = "Fallback"
         window.upload.get.return_value = False
         window.attempt = window.restart_request = None
-        window.importing = window.installing = window.uploading_folder = window.closing = False
+        window.importing = window.uploading_folder = window.closing = False
         window.inbox = queue.SimpleQueue()
-        window.controls = recorder_mod.Controls(window.inbox.put)
+        window.controls = app.Controls(window.inbox.put)
         window.controls.enabled.set()
         self.enterContext(patch.object(app.threading, "Thread"))
         return window

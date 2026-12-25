@@ -13,12 +13,13 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import ai_lap
+from bench import ai as ai_lap
 import record_telemetry
-import telemetry
+from beamng import lab
+from shared import telemetry
 from dashboard.__main__ import handler
-from dashboard.catalog import WHEELS, ROOT, analyse, find_events, read_lap, section_times, summary
-from dashboard.track import Track, load_track
+from shared.catalog import WHEELS, ROOT, analyse, find_events, read_lap, section_times, summary
+from tracks.interlagos import Track, load_track
 
 
 CHECK = {"level": "gheo_interlagos", "vehicle": "test-car", "vehicle_id": 11}
@@ -89,7 +90,7 @@ class CaptureTests(unittest.TestCase):
             dict(state, status="finished", cuts=[1, 2], laps=[.02], samples=2,
                  batch=[frame(1), frame(1.02, 7)])]
         preview = record_telemetry.TrackWarnings(client, circuit(), "'session'", None)
-        with patch("ai_lap.LIVE_POLL_SECONDS", 0):
+        with patch("beamng.lab.LIVE_POLL_SECONDS", 0):
             ai_lap.wait_for_laps(client, 1, 10, human=True, preview=preview,
                                  state_call="humanState('session')")
         for call in client.lua_json.call_args_list:
@@ -127,8 +128,8 @@ class CaptureTests(unittest.TestCase):
             dict(cuts=[1, 6], samples=6, laps=[.32], status="finished", t=3.32, speed=20),
             frames,
         ]
-        with tempfile.TemporaryDirectory() as tmp, patch.object(ai_lap, "connect", return_value=(client, CHECK)), \
-                patch.object(ai_lap, "LAPS_DIR", Path(tmp) / "missing"), patch.object(ai_lap, "load_lap") as load:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(lab, "connect", return_value=(client, CHECK)), \
+                patch.object(lab, "LAPS_DIR", Path(tmp) / "missing"), patch.object(lab, "load_lap") as load:
             record_telemetry.record(Mock(reference=None, dir=Path(tmp), no_live=True, laps=1, timeout=900))
             data = read_lap(next(Path(tmp).glob("human_*.json")))
             self.assertEqual(data["source"], "human")
@@ -154,7 +155,7 @@ class CaptureTests(unittest.TestCase):
             self.assertIn("arm(1)", client.lua.call_args_list[2].args[0])
             client.lua.assert_called_with(ai_lap.STOP)
 
-    @patch("ai_lap.POLL_SECONDS", 0)
+    @patch("beamng.lab.POLL_SECONDS", 0)
     def test_continuous_human_laps(self):
         for stop, error in [(KeyboardInterrupt(), KeyboardInterrupt), (dict(status="reset", t=7, speed=0), ai_lap.McpError)]:
             with self.subTest(stop=stop), tempfile.TemporaryDirectory() as tmp:
@@ -230,7 +231,7 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual([e["kind"] for e in view["events"]], ["kerb"])
 
     def test_calibration_and_distance_direction(self):
-        data = json.loads((ROOT / "dashboard/interlagos.json").read_text())
+        data = json.loads((ROOT / "tracks/interlagos.json").read_text())
         track = Track(data["sections"])
         self.assertAlmostEqual(track.length, 4310, delta=1)
         a = track.locate(-485.5, -264.5)[1]

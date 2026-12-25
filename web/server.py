@@ -14,16 +14,17 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 if __package__:
-    from . import analysis, packages
+    from . import analysis, downloads
 else:
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from web import analysis, packages
+    from web import analysis, downloads
 
-from web import photos
-from web.recording import parse, validate
+from shared import packages, photos
+from shared.recording import parse, validate
 
 ROOT = Path(__file__).parent
+DASH = ROOT.resolve().parent / "dashboard"
 DB = Path(os.environ.get("RUBINHO_DB", "laps.sqlite3"))
 INSTALLER = Path("/downloads/Rubinho-Setup.exe")
 MAX_SIZE = 24 * 1024**2  # bytes per recording
@@ -64,7 +65,7 @@ def initialize():
                 db.execute("BEGIN")
                 db.execute("ALTER TABLE laps ADD COLUMN details TEXT")
                 for key, raw in db.execute("SELECT id,original FROM laps"):
-                    details = packages.describe(json.loads(raw))
+                    details = downloads.describe(json.loads(raw))
                     db.execute("UPDATE laps SET details=? WHERE id=?", (json.dumps(details), key))
 
 
@@ -109,7 +110,7 @@ def save(db, author, raw, package=False, photo=None):
                 db.execute("INSERT INTO setups VALUES (?,?,?,?)", (key, pc, bundle, filename))
                 db.execute("UPDATE laps SET has_setup=1 WHERE id=?", (key,))
         if created or package:
-            details = json.dumps(packages.describe(data, pc))
+            details = json.dumps(downloads.describe(data, pc))
             db.execute("UPDATE laps SET details=? WHERE id=?", (details, key))
         row = db.execute(f"SELECT {COLUMNS} FROM laps WHERE fingerprint=?", (fingerprint,)).fetchone()
     return (201 if created else 200), dict(row, photo=photo_status(db, row["id"]))
@@ -181,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(429, {"error": "Busy. Try again shortly."})
         try:
             if url.path == "/api/track":
-                return self.reply(200, analysis.TRACK.as_dict())
+                return self.reply(200, analysis.track.viewer_data(analysis.TRACK))
             if url.path == "/api/leaderboard":
                 before = int(parse_qs(url.query).get("before", [2**63-1])[0])
                 # The container has no writable temporary directory for window sorts.
@@ -230,7 +231,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.attachment(INSTALLER.with_name("Rubinho-Recorder.exe"))
             mod = re.fullmatch(r"/downloads/mods/([0-9a-f]{64})\.(zip|txt)", url.path)
             if mod and self.command in ("HEAD", "GET"):
-                archive = packages.mod_file(mod[1])
+                archive = downloads.mod_file(mod[1])
                 if archive:
                     return self.attachment(archive.with_suffix("." + mod[2]))
             with closing(sqlite3.connect(DB)) as db:
@@ -252,13 +253,13 @@ class Handler(BaseHTTPRequestHandler):
                     name = "lap" if url.path.startswith("/laps/") else "analyze" if url.path == "/analyze" else "index"
                     template = (ROOT / f"{name}.html").read_bytes()
                     if name == "analyze":
-                        shared = (analysis.DASH / "index.html").read_bytes()
+                        shared = (DASH / "index.html").read_bytes()
                         viewer = b"".join(shared.split(b"<!-- viewer -->")[1].split(b"<!-- local -->")[::2])
                         template = template.replace(b"<!-- viewer -->", viewer)
                     page = template.replace(b"<!-- header -->", (ROOT / "header.html").read_bytes())
                     return self.reply(200, page, "text/html; charset=utf-8")
                 elif url.path in ("/viewer.js", "/signals.js", "/viewer.css"):
-                    file = analysis.DASH / ("style.css" if url.path == "/viewer.css" else url.path[1:])
+                    file = DASH / ("style.css" if url.path == "/viewer.css" else url.path[1:])
                     return self.reply(200, file.read_bytes(), "text/css" if file.suffix == ".css" else "text/javascript")
                 elif url.path in ("/app.js", "/analyze.js", "/analyze.css", "/lap.js", "/style.css",
                                   "/sections.js", "/actions.js", "/site.js", "/track.svg", "/mark.svg"):
@@ -290,7 +291,7 @@ class Handler(BaseHTTPRequestHandler):
                         if field == "pc":
                             return self.reply(200, row[0], "application/octet-stream", row[1])
                         if match[2] == "/configuration":
-                            return self.reply(200, packages.configuration_zip(*row), "application/zip",
+                            return self.reply(200, downloads.configuration_zip(*row), "application/zip",
                                               f"lap_{key}_configuration.zip")
                         return self.reply(200, row[0], "application/zip", f"lap_{key}_share.zip")
                     fields = "original" if match[2] else COLUMNS
@@ -299,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(200, row[0], filename=f"lap_{key}.json")
                     if row:
                         details = json.loads(db.execute("SELECT details FROM laps WHERE id=?", (key,)).fetchone()[0])
-                        packages.dependencies({"vehicle_dependencies": details["dependencies"]})
+                        downloads.link_mods(details["dependencies"])
                         return self.reply(200, dict(row, setup=details, photo=photo_status(db, key)))
             self.reply(404, {"error":"Not found"})
         except (ValueError, KeyError, TypeError, RecursionError, OverflowError):

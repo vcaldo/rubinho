@@ -27,6 +27,7 @@ be = {getPlayerVehicleID = function() return 7 end}
 function getPlayerVehicle() return {} end
 function getCurrentLevelIdentifier() return "Gheo_Interlagos" end
 
+nativeSpec = {level = "gheo_interlagos", name = "Gheo Interlagos"}
 local source = "recorder/mod/lua/ge/extensions/rubinhoRecorder.lua"
 local mod = dofile(source)
 local function poll() return mod.poll("one", "idle", false) end

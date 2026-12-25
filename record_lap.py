@@ -24,12 +24,12 @@ from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 
-import ai_lap
-import lap_photo
-import lap_upload
-import telemetry
+from beamng import lab
+from beamng import lap_photo
+from manager import lap_upload
+from shared import telemetry
 from dashboard.live import Session
-from vehicle_config import save_vehicle_config
+from beamng.vehicle_config import save_vehicle_config
 
 # char format[4] = "BNG1" + 21 floats (lua/vehicle/protocols/motionSim.lua)
 PACKET = struct.Struct("<4s21f")
@@ -174,7 +174,7 @@ def main():
     parser = argparse.ArgumentParser(description="Record BeamNG laps from the MotionSim output.")
     parser.add_argument("--no-live", action="store_true", help="disable the dashboard preview")
     parser.add_argument("--port", type=int, default=4444, help="UDP port set in the game")
-    parser.add_argument("--mcp-port", type=int, default=ai_lap.DEFAULT_PORT, help="the game's MCP port")
+    parser.add_argument("--mcp-port", type=int, default=lab.DEFAULT_PORT, help="the game's MCP port")
     parser.add_argument("--no-vehicle-save", action="store_true", help="use MotionSim alone without MCP")
     parser.add_argument("--no-photo", action="store_true", help="skip the finish photo")
     parser.add_argument("--dir", type=Path, default=Path(__file__).resolve().parent / "laps",
@@ -198,9 +198,9 @@ def record(args):
     vehicle = None
     if not args.no_vehicle_save:
         try:
-            client, check = ai_lap.connect(args.mcp_port)
+            client, check = lab.connect(args.mcp_port)
             vehicle = save_vehicle_config(client, check)
-        except (ai_lap.McpError, ValueError, OSError) as error:
+        except (lab.McpError, ValueError, OSError) as error:
             sys.exit(f"error: {error}\nUse --no-vehicle-save to record without MCP.")
         except KeyboardInterrupt:
             sys.exit("\nCancelled.")

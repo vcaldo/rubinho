@@ -10,8 +10,9 @@ import uuid
 from contextlib import closing
 from pathlib import Path
 
-import telemetry
-from .catalog import ARCHIVE, ROOT
+from tracks.interlagos import LEVEL
+from shared import telemetry
+from shared.catalog import ARCHIVE, ROOT
 
 WRITE_PERIOD = .08  # s between cache commits
 MAX_POINTS = 100_000  # samples per preview, above 900 s at 50 Hz
@@ -116,7 +117,7 @@ class Session:
         self.generation = 0
         check = check or {}
         self.state = dict(session=uuid.uuid4().hex, origin=origin, source="ai" if self.ai else "human",
-                          clock="wall" if self.motion else "simulation", level=check.get("level", "gheo_interlagos"),
+                          clock="wall" if self.motion else "simulation", level=check.get("level", LEVEL),
                           vehicle=check.get("vehicle", "Unknown"), configuration=check.get("configuration"),
                           gate=gate, lap=1, total=total, start="standing" if self.standing else None,
                           status="waiting", elapsed=0, signal=time.time(), provisional=self.motion,

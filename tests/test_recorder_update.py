@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import recorder_update as updater
+from manager import recorder_update as updater
 
 
 class UpdateTests(unittest.TestCase):

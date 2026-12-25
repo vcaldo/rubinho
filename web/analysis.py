@@ -8,19 +8,18 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from dashboard import catalog, corners, track
-from telemetry import finite
+from shared import catalog, projection, telemetry
+from tracks import interlagos as track
+from shared.telemetry import finite
 
 MAX_POINTS = 24000  # samples per lap
 MAX_WHEELS = 8  # wheels per sample
 MAX_DISTANCE = 20000  # m per recording
 MAX_BYTES = 32 * 1024**2  # uncompressed bytes per response
-DASH = track.REFERENCE.parent
 VERSION = hashlib.sha256(b"".join(p.read_bytes() for p in (
-    track.REFERENCE, Path(__file__), DASH / "catalog.py", DASH / "corners.py",
-    DASH / "track.py", DASH.parent / "telemetry.py"))).hexdigest()
-calibration = json.loads(track.REFERENCE.read_bytes())
-TRACK = track.Track(calibration["sections"], calibration["outlines"])
+    track.REFERENCE, Path(__file__), Path(catalog.__file__), Path(track.__file__),
+    Path(projection.__file__), Path(telemetry.__file__)))).hexdigest()
+TRACK = track.calibration()
 compute = threading.Lock()
 requests = threading.BoundedSemaphore(5)
 
@@ -33,10 +32,10 @@ def initialize(db):
 
 def corner_stats(points, duration):
     length = TRACK.length
-    gates = [a for a, *_ in corners.SECTORS] + [length]
+    gates = [a for a, *_ in track.SECTORS] + [length]
     times = catalog.crossings_at(points, length, gates)
     result = []
-    for a, end, number, name in corners.SECTORS:
+    for a, end, number, name in track.SECTORS:
         b = min(end, length)
         stop = b % length
         elapsed = (times[stop] - times[a]) % duration if a in times and stop in times else None
@@ -53,9 +52,9 @@ def corner_stats(points, duration):
         if stop in times:
             row["exit"] = samples[-1]["v"]
         for p in samples:
-            if p.get("brake", 0) >= corners.BRAKE:
+            if p.get("brake", 0) >= track.BRAKE:
                 row.setdefault("brake", p["s"])
-            if p["s"] >= slow["s"] and p.get("throttle", 0) >= corners.THROTTLE:
+            if p["s"] >= slow["s"] and p.get("throttle", 0) >= track.THROTTLE:
                 row.setdefault("power", p["s"])
         # Approximate the geometric apex by the strongest bend of the reference.
         def bend(i):
@@ -95,7 +94,7 @@ def analyse(data, row):
             p.pop("gear", None)
         if not isinstance(p.get("gearbox"), str):
             p.pop("gearbox", None)
-    data["level"] = "gheo_interlagos"
+    data["level"] = track.LEVEL
     view = catalog.analyse(data, TRACK)
     samples = view["points"]
     view["exits"] = {n: [e for e in catalog.find_events(samples, n) if e["kind"] == "exit"]

@@ -4,6 +4,17 @@
 !*/
 !.gitignore
 
+# The optional optimizer, study notes and separate test suite.
+!/__init__.py
+!/README.md
+!/BENCHES.md
+!/racing_line/*.py
+!/racing_line/*.md
+!/racing_line/*.html
+!/racing_line/*.rs
+!/tests/*.py
+!/tests/*.cjs
+
 # Cohort selection, public inventory and the goal amendment.
 !/samples.json
 !/optimizer-plan.json

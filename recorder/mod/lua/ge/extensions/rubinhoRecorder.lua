@@ -1,7 +1,6 @@
 -- The installer prepends the shared lab, GP calibration, setup and render helpers.
 local DIR = '/settings/rubinho/laps/'
 local SHARE = '/settings/rubinho/publish.json'
-local RADIUS = 45 -- m around each ordered GP checkpoint
 local MAX_TIME = 1800 -- simulation seconds, bound unattended trace memory
 local attempt
 
@@ -42,8 +41,8 @@ local function startNative(driver)
   local ok, err = pcall(saveSetup, a, car)
   if not ok then log('W', 'rubinhoRecorder', tostring(err)) end
   local gate = nativeSpec.gate
-  a.lab.setHumanGate(gate.x, gate.y, gate.z, gate.dir.x, gate.dir.y, nativeSpec.length)
-  assert(a.lab.arm(1, nil, {id = id, checkpoints = nativeSpec.checkpoints, radius = RADIUS}) == 'ok')
+  a.lab.setHumanGate(gate.x, gate.y, gate.z, gate.dir.x, gate.dir.y, nativeSpec.length, nativeSpec.halfWidth)
+  assert(a.lab.arm(1, nil, {id = id, checkpoints = nativeSpec.checkpoints, radius = nativeSpec.radius}) == 'ok')
   attempt = a
 end
 
@@ -62,7 +61,7 @@ local function finishNative(a, state)
   local lap = {
     schema = nativeSpec.schema, source = 'human', run_id = 'human_native_' .. a.id, lap = 1,
     vehicle = a.model, configuration = a.configuration, game = beamng_version,
-    level = 'gheo_interlagos', driver = a.driver, transmission = trace[1].transmission,
+    level = nativeSpec.level, driver = a.driver, transmission = trace[1].transmission,
     clock = 'simulation', start = 'rolling', units = nativeSpec.units,
     reference = nativeSpec.reference, gate = nativeSpec.gate, path = trace,
     info = {time_s = state.laps[1], distance_m = length, top_speed_kmh = peak * 3.6, points = #trace}
@@ -172,8 +171,8 @@ local function command(action)
   if action ~= 'record' and action ~= 'restart' and action ~= 'cancel' then return end
   if MPCoreNetwork and MPCoreNetwork.isMPSession() then return message('Single player only') end
   if action ~= 'cancel' then
-    if (getCurrentLevelIdentifier() or ''):lower() ~= 'gheo_interlagos' or not getPlayerVehicle(0) then
-      return message('Load Gheo Interlagos and choose a car')
+    if (getCurrentLevelIdentifier() or ''):lower() ~= nativeSpec.level or not getPlayerVehicle(0) then
+      return message('Load ' .. nativeSpec.name .. ' and choose a car')
     end
     if simTimeAuthority.getPause() then return message('Unpause first') end
     if action == 'record' and pending then return end
@@ -223,7 +222,7 @@ end
 local function tickNative(dtReal, dtSim)
   local a = attempt
   if (MPCoreNetwork and MPCoreNetwork.isMPSession()) or
-      (getCurrentLevelIdentifier() or ''):lower() ~= 'gheo_interlagos' then
+      (getCurrentLevelIdentifier() or ''):lower() ~= nativeSpec.level then
     return 'discarded'
   end
   a.lab.onUpdate(dtReal, dtSim)

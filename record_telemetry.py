@@ -8,13 +8,14 @@ from contextlib import ExitStack, nullcontext, suppress
 from datetime import datetime
 from pathlib import Path
 
-import ai_lap
-import outlap
-import telemetry
-from dashboard import catalog, track
+from beamng import lab
+from beamng import outlap
+from shared import telemetry
+from shared import catalog
+from tracks import interlagos as track
 from dashboard.live import Session
-from dashboard.track import GP_GATE, GP_LENGTH, GP_REFERENCE
-from vehicle_config import save_vehicle_config
+from tracks.interlagos import GP_GATE, GP_LENGTH, GP_REFERENCE
+from beamng.vehicle_config import save_vehicle_config
 
 SPAWN_TOLERANCE = 4.0  # m, reject a safe teleport displaced by obstacles
 SPAWN_SPEED = 0.5  # m/s, allow suspension settling
@@ -44,13 +45,13 @@ class TrackWarnings:
                 continue
             try:
                 point = telemetry.sample(batch[i - first], 0, False)
-                if not catalog.has_track_exit(dict(level="gheo_interlagos", path=[point]), self.course):
+                if not catalog.has_track_exit(dict(level=track.LEVEL, path=[point]), self.course):
                     continue
             except (KeyError, TypeError, AttributeError, ValueError):
                 continue
             for number in range(max(start, self.warned + 1), end + 1):
                 # A failed HUD update must not interrupt timing or saving.
-                with suppress(ai_lap.McpError, OSError):
+                with suppress(lab.McpError, OSError):
                     self.client.lua(f"return extensions.lapLab.warnTrackLimits({self.token}, {number})")
                     self.warned = number
         self.first = max(self.first, first + len(batch))
@@ -72,7 +73,7 @@ def start_point(distance, points=None):
 
 def show_start(distance, reference):
     """Print a manual placement guide without contacting the simulator."""
-    points = ai_lap.script_from_lap(ai_lap.load_lap(reference)[1]) if reference is not None else None
+    points = lab.script_from_lap(lab.load_lap(reference)[1]) if reference is not None else None
     point = start_point(distance, points)
     direction = point["dir"]
     print(f"Manual start {point['distance_m']:.1f} m before the line. "
@@ -114,7 +115,7 @@ spawn.safeTeleport(veh, pos, quatFromDir(dir), false, nil, false)
 return 'ok'
 """)
     if answer != "ok":
-        raise ai_lap.McpError(f"Could not position car: {answer}")
+        raise lab.McpError(f"Could not position car: {answer}")
     time.sleep(SPAWN_SETTLE)
     confirm = "return 'ok'"
     if desktop:
@@ -122,7 +123,7 @@ return 'ok'
         confirm = f"return extensions.lapLab.confirmHumanPlacement({desktop.token}, veh:getID())"
     answer = client.lua(verify + confirm)
     if answer != "ok":
-        raise ai_lap.McpError(f"Car moved but placement was not confirmed: {answer}. Recorder off.")
+        raise lab.McpError(f"Car moved but placement was not confirmed: {answer}. Recorder off.")
     print(f"Positioned {point['distance_m']:.1f} m before the line.", flush=True)
     return verify
 
@@ -130,26 +131,26 @@ return 'ok'
 @telemetry.vehicle_session()
 def record(args, spawn_distance=None, desktop=None):
     if args.reference is not None:
-        name, lap = ai_lap.load_lap(args.reference)
-    client, check = ai_lap.connect(args.port, args.request_timeout)
-    if check["level"].lower() != "gheo_interlagos":
-        raise ai_lap.McpError("load Gheo Interlagos in single player")
-    points = ai_lap.prepare_lap(lap, check) if args.reference is not None else None
+        name, lap = lab.load_lap(args.reference)
+    client, check = lab.connect(args.port, args.request_timeout)
+    if check["level"].lower() != track.LEVEL:
+        raise lab.McpError("load Gheo Interlagos in single player")
+    points = lab.prepare_lap(lap, check) if args.reference is not None else None
     with ExitStack() as cleanup:
         if desktop:
             desktop.checkpoint()
             if desktop.vehicle_id is not None and check["vehicle_id"] != desktop.vehicle_id:
-                raise ai_lap.McpError("player vehicle changed")
+                raise lab.McpError("player vehicle changed")
             desktop.vehicle_id = check["vehicle_id"]
             cleanup.callback(stop_desktop, client, desktop.token)
-            ai_lap.install_extension(client)
+            lab.install_extension(client)
         record_session(args, spawn_distance, client, check, points,
                        name if args.reference is not None else GP_REFERENCE, desktop)
 
 
 def stop_desktop(client, token):
     # A lost reply can follow an arm. Stop only the run owned by this attempt.
-    with suppress(ai_lap.McpError, ValueError, OSError):
+    with suppress(lab.McpError, ValueError, OSError):
         client.lua(f"if extensions.lapLab then return extensions.lapLab.stopHuman({token}) end")
 
 
@@ -165,14 +166,14 @@ def record_session(args, spawn_distance, client, check, points, name, desktop):
     if args.reference is None:
         gate = GP_GATE
         if not desktop:
-            ai_lap.install_extension(client)
+            lab.install_extension(client)
         direction = gate["dir"]
         answer = client.lua(f"return extensions.lapLab.setHumanGate({gate['x']}, {gate['y']}, "
-                            f"{gate['z']}, {direction['x']}, {direction['y']}, {GP_LENGTH})")
+                            f"{gate['z']}, {direction['x']}, {direction['y']}, {GP_LENGTH}, {track.GATE_HALF_WIDTH})")
         if answer != "ok":
-            raise ai_lap.McpError(f"could not set GP gate: {answer}")
+            raise lab.McpError(f"could not set GP gate: {answer}")
     else:
-        ai_lap.install(client, points)
+        lab.install(client, points)
         gate = {k: points[0][k] for k in ("x", "y", "z", "dir") if k in points[0]}
     if desktop:
         desktop.checkpoint()
@@ -204,7 +205,7 @@ if result == 'ok' then extensions.lapLab.setShowRoute(true) end
 return result
 """)
     if answer != "ok":
-        raise ai_lap.McpError(f"could not arm recorder: {answer}")
+        raise lab.McpError(f"could not arm recorder: {answer}")
     saved = 0
     run_id = datetime.now().strftime("human_%Y%m%d_%H%M%S_%f")
 
@@ -240,11 +241,11 @@ return result
             desktop.checkpoint()
             desktop.status("ready")
             options.update(on_state=desktop.observe, state_call=f"humanState({desktop.token})")
-        ai_lap.wait_for_laps(client, args.laps, args.timeout, human=True, preview=preview,
+        lab.wait_for_laps(client, args.laps, args.timeout, human=True, preview=preview,
                              on_laps=save_completed, **options)
     finally:
         if not desktop:
-            client.lua(ai_lap.STOP)
+            client.lua(lab.STOP)
 
 
 def main():
@@ -257,10 +258,10 @@ def main():
                        help="print a manual start position and direction offline, then exit")
     start.add_argument("--spawn-start", type=outlap.metres, metavar="METRES",
                        help="reset and place the stopped player car, then exit unless --laps is given")
-    parser.add_argument("--dir", type=Path, default=ai_lap.HERE / "human_runs")
-    parser.add_argument("--port", type=int, default=ai_lap.DEFAULT_PORT)
-    parser.add_argument("--timeout", type=float, default=ai_lap.RUN_TIMEOUT)
-    parser.add_argument("--request-timeout", type=float, default=ai_lap.REQUEST_TIMEOUT)
+    parser.add_argument("--dir", type=Path, default=lab.HERE / "human_runs")
+    parser.add_argument("--port", type=int, default=lab.DEFAULT_PORT)
+    parser.add_argument("--timeout", type=float, default=lab.RUN_TIMEOUT)
+    parser.add_argument("--request-timeout", type=float, default=lab.REQUEST_TIMEOUT)
     try:
         args = parser.parse_args()
         if args.laps is not None and args.laps < 1:
@@ -269,7 +270,7 @@ def main():
             show_start(args.show_start, args.reference)
         else:
             record(args, args.spawn_start)
-    except (ai_lap.McpError, ValueError, OSError) as error:
+    except (lab.McpError, ValueError, OSError) as error:
         sys.exit(f"error: {error}")
     except KeyboardInterrupt:
         sys.exit("\nStopped. Saved laps kept.")

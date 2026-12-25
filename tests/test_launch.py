@@ -6,8 +6,8 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-import ai_lap
-import telemetry
+from bench import ai as ai_lap
+from shared import telemetry
 
 
 class LaunchTests(unittest.TestCase):

@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from .catalog import ROOT, read_lap
+from shared.catalog import ROOT, read_lap
 from .live import Session
 
 EXAMPLE = ROOT / "ai_runs" / "ai_20261219_183913_142034"

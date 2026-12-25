@@ -3,7 +3,7 @@ import copy
 import math
 import unittest
 
-import ai_lap
+from bench import ai as ai_lap
 
 
 def turn(points, i):

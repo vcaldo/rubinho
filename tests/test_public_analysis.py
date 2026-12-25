@@ -13,7 +13,8 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from dashboard import catalog, track
+from shared import catalog
+from tracks import interlagos as track
 from web import analysis, server
 
 
@@ -25,6 +26,10 @@ class AnalysisTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for the action chart checks")
     def test_driver_actions(self):
         subprocess.run(["node", "tests/actions.js"], cwd=catalog.ROOT, check=True)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the lap details checks")
+    def test_lap_details(self):
+        subprocess.run(["node", "tests/lap.js"], cwd=catalog.ROOT, check=True)
 
     def setUp(self):
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "laps.db"

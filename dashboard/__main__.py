@@ -8,12 +8,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
-import lap_photo
-from .catalog import (ROOT, analyse, archive_file, candidates, folder_candidates,
+from beamng import lap_photo
+from shared.catalog import (ROOT, analyse, archive_file, candidates, folder_candidates,
                       has_track_exit, read_lap, summary)
 from .demo import demo
 from .feed import Feed
-from .track import DEFAULT_MOD, load_track
+from tracks.interlagos import DEFAULT_MOD, load_track, viewer_data
 
 PORT = 8765  # local HTTP port
 STATIC = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
@@ -150,7 +150,7 @@ def handler(track, root=ROOT, demo_path=None):
                 name, mime = STATIC[url.path]
                 return self.send(Path(__file__).with_name(name).read_bytes(), mime)
             if url.path == "/api/map":
-                return self.json(track.as_dict())
+                return self.json(viewer_data(track))
             if url.path == "/api/live":
                 try:
                     query = {key: values[0] for key, values in params.items()}
