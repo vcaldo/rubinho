@@ -105,8 +105,24 @@ async function checkCards() {
   assert.ok(cards()[0].children[1].textContent.includes("B"));
   assert.deepEqual(selection,["faster","standing"]);
 
+  // Only the sample panel can request a full image, even for selected laps.
+  recordingView.laps[0].photo={view:"external", upload:"uploaded"};
+  recordingView.laps[1].photo={view:"current", upload:"local"};
+  library();
+  const hasPhoto=n=>!!n.src || n.children.some(hasPhoto);
+  assert.equal(hasPhoto($("list")),false);
+  assert.equal($("photoContent").children.length,0);
+  $("lapPhotos").showModal=()=>{};
+  $("showPhotos").onclick();
+  const photos=$("photoContent").children;
+  assert.deepEqual(photos.map(f=>f.children[0].children[0].src),
+    ["/api/photo?id=faster","/api/photo?id=standing"]);
+  assert.match(photos[0].children[1].textContent,/A · .*Uploaded/);
+  assert.match(photos[1].children[1].textContent,/B · .*Driver view · Saved locally/);
+
   $("leaderboardTab").onclick();
   const board = $("results");
+  assert.equal(hasPhoto(board),false);
   assert.equal(board.children.length,3);
   assert.equal(board.children[0].children.length,1);
   assert.equal(board.children[2].children[2].hidden,true);

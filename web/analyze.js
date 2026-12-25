@@ -324,7 +324,7 @@ function card(lap,i) {
   box.style.setProperty("--lap",colors[i]);
   const link=element("a","lapLink");
   link.href="/laps/"+lap.id;
-  link.append(swatch(i),element("span","",letters[i]+" · "+lap.author+" / "+lap.vehicle+" · #"+lap.id+" ↗"));
+  link.append(swatch(i),element("span","",letters[i]+" · "+lap.author+" / "+lap.vehicle+" · #"+lap.id+"\u00a0↗"));
   const stats=element("div","lapStats");
   stats.append(element("strong","",clock(lap.time_s)),element("span","",measurement(lap)));
   const limits={clear:"No exit detected",exit:"Estimated track exit",unknown:"Limits unknown"};
@@ -336,6 +336,21 @@ function card(lap,i) {
   }
   speeds.append("km/h");
   box.append(link,stats,element("p","",lap.distance_m.toFixed(1)+" m · "+limits[lap.validity]),speeds);
+  if (lap.photo==="external" || lap.photo==="current") {
+    const shot=element("a","lapShot");
+    shot.href="/api/laps/"+lap.id+"/photo";
+    shot.target="_blank";
+    shot.rel="noopener";
+    shot.title="Open full-size finish photo in a new tab";
+    const image=element("img");
+    const view=lap.photo==="current" ? "Driver view" : "Finish photo";
+    image.alt=view+" · "+lap.vehicle+" · "+lap.author+" · #"+lap.id;
+    image.decoding="async";
+    image.onerror=()=>shot.remove();
+    shot.append(image);
+    box.append(shot);
+    image.src=shot.href;
+  }
   $("summary").append(box);
   $("inspectLap").add(new Option(letters[i],i));
   $("reference").add(new Option(letters[i]+" · "+lap.author+" · #"+lap.id,lap.id));
@@ -538,18 +553,23 @@ function tables() {
   }
 }
 
+async function loadLap(id) {
+  const lap=await request("/api/laps/"+id+"/analysis");
+  // A photo can arrive after the server has cached the telemetry.
+  const details=await request("/api/laps/"+id);
+  lap.original=lap.events;
+  lap.setup=details.setup;
+  lap.photo=details.photo;
+  return lap;
+}
+
 async function start() {
   if (!/^[1-9]\d{0,17}(,[1-9]\d{0,17}){0,3}$/.test(ids.join(",")) || new Set(ids).size!==ids.length) {
     return unavailable("Choose one to four different laps from the library.");
   }
   track=await request("/api/track");
   if (ids.length>1) comparison=await request("/api/compare?ids="+ids.join(","));
-  const recordings=await Promise.all(ids.map(async id=>{
-    const lap=await request("/api/laps/"+id+"/analysis");
-    lap.original=lap.events;
-    lap.setup=(await request("/api/laps/"+id)).setup;
-    return lap;
-  }));
+  const recordings=await Promise.all(ids.map(loadLap));
   const sameClock=recordings.every(l=>l.clock===recordings[0].clock);
   const sameGate=recordings.every(l=>measurement(l)===measurement(recordings[0]));
   $("warning").hidden=sameClock && sameGate;

@@ -34,29 +34,40 @@ function libraryLap(row,run) {
     actions.append(compare);
   }
   actions.append(link);
-  entry.append(button);
-  const photo = i >= 0 && recordingView?.laps[i]?.photo;
-  if (photo) {
-    const caption = element("div","muted","Photo capture failed");
-    if (photo.view !== "failed") {
-      const full = element("a","lapPhoto");
-      full.href = "/api/photo?id=" + encodeURIComponent(lap.id);
-      full.target = "_blank";
-      full.rel = "noopener";
-      const img = element("img");
-      img.alt = "Finish photo for " + title(lap);
-      img.onerror = () => { full.remove(); caption.textContent = "Photo unavailable"; };
-      img.src = full.href;
-      full.append(img);
-      entry.append(full);
-      caption.textContent = (photo.view === "current" ? "Driver view" : "Finish photo") + " · " +
-        ({local:"Saved locally", pending:"Upload pending", rejected:"Upload rejected", uploaded:"Uploaded"}[photo.upload] || "Saved");
-    }
-    entry.append(caption);
-  }
-  entry.append(actions);
+  entry.append(button,actions);
   return entry;
 }
+
+$("showPhotos").onclick=()=>{
+  const {laps}=recordingView;
+  const content=$("photoContent");
+  content.replaceChildren();
+  for (const [i,lap] of laps.entries()) {
+    const photo=lap.photo;
+    if (!photo) continue;
+    const frame=element("figure");
+    const label=letters[i]+" · "+title(lap)+" · ";
+    const caption=element("figcaption","muted",label+"Photo capture failed");
+    if (photo.view!=="failed") {
+      const full=element("a","lapPhoto");
+      full.href="/api/photo?id="+encodeURIComponent(lap.id);
+      full.target="_blank";
+      full.rel="noopener";
+      const img=element("img");
+      img.alt="Finish photo for "+title(lap);
+      img.onerror=()=>{ full.remove(); caption.textContent=label+"Photo unavailable"; };
+      img.src=full.href;
+      full.append(img);
+      frame.append(full);
+      caption.textContent=label+(photo.view==="current" ? "Driver view" : "Finish photo")+" · "+
+        ({local:"Saved locally", pending:"Upload pending", rejected:"Upload rejected", uploaded:"Uploaded"}[photo.upload] || "Saved");
+    }
+    frame.append(caption);
+    content.append(frame);
+  }
+  $("lapPhotos").showModal();
+};
+
 function library() {
   const list = $("list");
   list.replaceChildren();
@@ -105,6 +116,7 @@ async function refresh(openId, folders=archiveFolders) {
     if (!archive.length) {
       selection = [];
       recordingView = null;
+      $("showPhotos").hidden=true;
       if (!liveMode) showRecording();
       library();
       return message();
@@ -165,6 +177,7 @@ async function select(ids) {
     }
     selection = ids;
     recordingView = {laps:next, focus:0, index:0, camera:null};
+    $("showPhotos").hidden=!next.some(lap=>lap.photo);
     library();
     if (!liveMode) showRecording();
     message();

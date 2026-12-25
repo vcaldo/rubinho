@@ -60,10 +60,21 @@ class SharingTests(unittest.TestCase):
                 self.assertIn("<strong>Install Mod</strong>", page)
                 self.assertEqual('id="map"' in page, path.startswith("/analyze"))
                 self.assertNotIn('id="target"', page)
+                self.assertNotIn('id="showPhotos"', page)
+                self.assertNotIn('id="lapPhotos"', page)
         for path, mime in (("/site.js", "text/javascript"), ("/mark.svg", "image/svg+xml"),
                            ("/style.css", "text/css"), ("/analyze.css", "text/css")):
             with urlopen(self.url + path) as response:
                 self.assertEqual(response.headers.get_content_type(), mime)
+
+    def test_public_lap_rows_do_not_request_finish_photos(self):
+        for path in ("/", "/leaderboard"):
+            with urlopen(self.url + path) as response:
+                self.assertIn(b'src="/app.js"', response.read())
+        with urlopen(self.url + "/app.js") as response:
+            script = response.read()
+            self.assertNotIn(b"/photo", script)
+            self.assertNotIn(b"has_photo", script)
 
     def test_round_trip_and_duplicate(self):
         original = self.file.read_bytes()

@@ -88,6 +88,13 @@
       <div class="heading"><h2>Completed laps</h2><span id="completed">0</span></div>
       <div id="history"></div>
     </aside>
+    <dialog id="lapPhotos" aria-labelledby="photoTitle">
+      <form method="dialog" class="heading">
+        <h2 id="photoTitle">Finish photos</h2>
+        <button>Close</button>
+      </form>
+      <div id="photoContent"></div>
+    </dialog>
     <!-- viewer -->
     <section class="track card">
       <div class="heading">
@@ -114,7 +121,13 @@
       </div>
     </section>
     <aside class="detail card">
-      <div class="heading"><h2>Sample <span id="active" class="tag">A</span></h2><span id="atTime"></span></div>
+      <div class="heading">
+        <h2>Sample <span id="active" class="tag">A</span></h2>
+        <!-- local -->
+        <button id="showPhotos" aria-haspopup="dialog" aria-controls="lapPhotos" hidden>Finish photos</button>
+        <!-- local -->
+        <span id="atTime"></span>
+      </div>
       <div class="metrics">
         <div><strong id="speed">—</strong> km/h</div>
         <div><strong id="distance">—</strong> m</div>

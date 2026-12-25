@@ -45,7 +45,53 @@ async function render(lap) {
   }
 }
 
+async function analysisPhotos() {
+  const nodes = {}, calls = [];
+  function node(tag, className) {
+    return {tag, className, children: [], style: {setProperty() {}}, classList: {add() {}},
+      append(...items) { this.children.push(...items); }, add() {}, setAttribute() {},
+      remove() { this.removed = true; }};
+  }
+  const find = id => nodes[id] ??= node();
+  const states = ["external", "pending", "current", null, "failed"];
+  const context = {
+    $: find, viewer: {}, element: node, message() {}, clock: String, Option: class {},
+    window: {addEventListener() {}}, document: {addEventListener() {}, createElementNS: node},
+    URLSearchParams, location: {search: ""}, colors: [], letters: ["A", "B", "C", "D"],
+    chartDashes: [[], [6,4], [2,5], [12,4,2,4]],
+    request: async path => {
+      calls.push(path);
+      const id = Number(path.split("/")[3]);
+      return path.endsWith("/analysis") ? {id, distance_m: 4250, events: []}
+        : {photo: states[id-1], setup: {id}};
+    }
+  };
+  vm.runInNewContext(fs.readFileSync("web/analyze.js", "utf8"), context);
+  for (const [i, state] of states.entries()) {
+    const id = i+1, base = "/api/laps/"+id;
+    const lap = await context.loadLap(id);
+    assert.deepEqual(calls.splice(0), [base+"/analysis", base]);
+    assert.equal(lap.setup.id, id);
+    context.card(lap, i%4);
+    const card = find("summary").children.at(-1);
+    const shot = card.children.find(child => child.className === "lapShot");
+    if (state !== "external" && state !== "current") {
+      assert.equal(shot, undefined);
+      continue;
+    }
+    const [image] = shot.children;
+    assert.equal(shot.href, base+"/photo");
+    assert.equal(image.src, shot.href);
+    assert.equal(shot.target, "_blank");
+    assert.equal(shot.rel, "noopener");
+    image.onerror();
+    assert.equal(shot.removed, true);
+    assert.equal(card.children[0].href, "/laps/"+id);
+  }
+}
+
 async function test() {
+  await analysisPhotos();
   assert.match(html, /<figure id="finish" hidden>/);
   assert.match(html, /<a id="configuration"[^>]+download hidden>/);
   const fields = {time_s: 125, distance_m: 4250, top_speed_kmh: 200, setup: {}};

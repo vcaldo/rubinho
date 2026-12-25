@@ -14,7 +14,9 @@ try {
     try {
         & $Python -B -m PyInstaller --clean --log-level WARN --distpath $stage "$PSScriptRoot\recorder.spec" -- --single
         if ($LASTEXITCODE) { throw "PyInstaller build failed." }
-        & $Compiler /V2 setup.nsi
+        $version = (Get-Item -LiteralPath "$stage\Rubinho Lap Recorder.exe").VersionInfo.ProductVersion
+        if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Missing recorder version." }
+        & $Compiler /V2 "/DRUBINHO_VERSION=$version" setup.nsi
         if ($LASTEXITCODE) { throw "NSIS build failed." }
         Copy-Item -LiteralPath "$stage\Rubinho-Setup.exe" -Destination $dest
         if ($SignUpdate) {

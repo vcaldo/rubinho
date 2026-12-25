@@ -37,6 +37,11 @@ sys.meta_path.insert(0, Boundary())
     def test_bench_without_manager_or_site(self):
         self.isolated("from bench import ai\nassert ai.LAPLAB.is_file()", ("web", "manager", "installer", "recorder"))
 
+    def test_packaged_instructions_match_the_updater(self):
+        from manager.recorder_update import VERSION
+        first = (ROOT / "installer/START HERE.txt").read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn(f"Rubinho Lap Recorder {VERSION} ", first)
+
     def test_map_link_and_distribution(self):
         for file in ("web/header.html", "installer/setup.nsi", "installer/START HERE.txt", "README.md"):
             self.assertIn(interlagos.DISTRIBUTION, (ROOT / file).read_text(encoding="utf-8"))

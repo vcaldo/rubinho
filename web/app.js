@@ -75,14 +75,6 @@ function render() {
     row.className = 'row lap';
     row.innerHTML = '<div class="author"><i></i><strong></strong></div><div data-label="Lap time"></div><div data-label="Distance"></div><div data-label="Top speed"></div><div data-label="Uploaded"></div><div class="open"><a class="btn accent view"><svg class="icon"><use href="#i-chart"/></svg>Analyze Lap</a><a class="details">Details<svg class="icon"><use href="#i-right"/></svg></a></div>';
     row.querySelector('i').textContent = Array.from(lap.author)[0].toUpperCase();
-    if (lap.has_photo) {
-      const photo = document.createElement('img');
-      photo.loading = 'lazy';
-      photo.alt = 'Finish photo';
-      photo.src = '/api/laps/' + lap.id + '/photo';
-      photo.onerror = () => photo.remove();
-      row.querySelector('i').append(photo);
-    }
     row.querySelector('strong').textContent = lap.author;
     const vehicle = document.createElement('span');
     vehicle.className = 'clock';

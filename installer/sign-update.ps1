@@ -6,6 +6,7 @@ $version = [regex]::Match($source, '(?m)^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"').
 $public = [regex]::Match($source, '(?m)^PUBLIC_KEY = "([^"]+)"').Groups[1].Value
 if (!$version -or !$public) { throw 'Missing release version or key.' }
 $binary = Get-Item -LiteralPath (Join-Path $Output 'Rubinho-Recorder.exe')
+if ($binary.VersionInfo.ProductVersion -cne $version) { throw 'Recorder version mismatch.' }
 $sha = (Get-FileHash -LiteralPath $binary.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 $params = [Security.Cryptography.CspParameters]::new(24)
 $params.KeyContainerName = 'Rubinho.Update.Release.v1'

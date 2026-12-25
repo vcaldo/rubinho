@@ -1,4 +1,4 @@
-Rubinho Lap Recorder 1.6.1 for BeamNG.drive 0.41 (Steam, Windows x64)
+Rubinho Lap Recorder 1.6.2 for BeamNG.drive 0.41 (Steam, Windows x64)
 
 1. Close BeamNG and run Rubinho-Setup.exe. Setup installs the native mod
    in your BeamNG user folder. Keep your existing Gheo Interlagos.

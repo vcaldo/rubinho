@@ -5,6 +5,12 @@ RequestExecutionLevel user
 !include "Sections.nsh"
 Name "Rubinho Lap Recorder"
 OutFile "Rubinho-Setup.exe"
+VIProductVersion "${RUBINHO_VERSION}.0"
+VIAddVersionKey "ProductName" "Rubinho Lap Recorder"
+VIAddVersionKey "ProductVersion" "${RUBINHO_VERSION}"
+VIAddVersionKey "FileDescription" "Rubinho Lap Recorder Setup"
+VIAddVersionKey "FileVersion" "${RUBINHO_VERSION}"
+VIAddVersionKey "LegalCopyright" ""
 InstallDir "$LOCALAPPDATA\Programs\Rubinho"
 SetCompressor /FINAL zlib
 BrandingText "Rubinho | BeamNG.drive"
