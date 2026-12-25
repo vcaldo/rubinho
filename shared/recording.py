@@ -4,7 +4,7 @@ import json
 import math
 import re
 
-from tracks.interlagos import LEVEL
+from tracks import registry
 from . import packages
 from .telemetry import SCHEMA
 
@@ -35,11 +35,12 @@ def validate(raw):
     setup = set(lap) - {"info", "path"}
     simulation = lap.get("schema") == SCHEMA
     if simulation:
+        registry.identify(lap)
         if (lap["source"] != "human" or lap["clock"] != "simulation"
-                or not isinstance(lap["level"], str) or lap["level"].lower() != LEVEL
-                or lap["start"] != "rolling"):
+                or not isinstance(lap["level"], str)
+                or lap["start"] not in (("rolling", "standing") if "layout" in lap else ("rolling",))):
             raise ValueError
-        setup -= {"schema", "source", "clock", "level", "start", "run_id", "lap", "game",
+        setup -= {"schema", "source", "clock", "level", "layout", "map_version", "start", "run_id", "lap", "game",
                   "configuration", "transmission", "units", "reference", "gate", "entry", "driver",
                   "vehicle_dependencies"}
         packages.dependencies(lap)
@@ -69,6 +70,8 @@ def validate(raw):
         raise ValueError
     duration, length, peak = (number(info[k]) for k in ("time_s", "distance_m", "top_speed_kmh"))
     first = path[0]
+    if "layout" in lap and lap["start"] != ("rolling" if number(first["v"]) >= registry.ROLLING else "standing"):
+        raise ValueError("Inconsistent start type")
     for key in ("dir", "up"):
         if set(first[key]) != set("xyz"):
             raise ValueError

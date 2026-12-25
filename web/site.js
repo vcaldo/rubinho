@@ -1,5 +1,11 @@
 (() => {
   const el = selector => document.querySelector(selector);
+  const course = el('#course');
+  course.onchange = () => {
+    const page = location.pathname === '/leaderboard' ? '/leaderboard' : '/';
+    location.assign(page + '?' + course.value);
+  };
+  window.addEventListener('pageshow', () => { course.value = course.querySelector('[selected]').value; });
   el(location.pathname === "/leaderboard" ? "#ranking" : "#library").setAttribute(
     "aria-current", ["/", "/leaderboard"].includes(location.pathname) ? "page" : "location");
   const dialog = el('#downloads');

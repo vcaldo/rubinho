@@ -15,7 +15,7 @@ InstallDir "$LOCALAPPDATA\Programs\Rubinho"
 SetCompressor /FINAL zlib
 BrandingText "Rubinho | BeamNG.drive"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "Close BeamNG first. Setup installs the Rubinho mod in your active BeamNG user folder. Gheo Interlagos is required and available separately from GheoLei. Setup checks your map without changing it.$\r$\n$\r$\nRecord in single player with BeamNG alone. Open Rubinho later to import laps and photos."
+!define MUI_WELCOMEPAGE_TEXT "Close BeamNG first. Setup installs the Rubinho mod and verifies any installed Interlagos and Spa GP maps. Keep your original map ZIPs. You can install a local ZIP from Rubinho.$\r$\n$\r$\nRecord in single player with BeamNG alone. Open Rubinho later to import laps and photos."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_CUSTOMFUNCTION_PRE LoadPreferences
@@ -57,13 +57,14 @@ Section "Rubinho Lap Recorder and native mod"
   MessageBox MB_OK|MB_ICONEXCLAMATION "Rubinho is installed. The mod was left unchanged. Close BeamNG and its launcher, then open Rubinho and click Install Mod." /SD IDOK
   Goto shortcuts
   missing:
-  MessageBox MB_YESNO|MB_ICONINFORMATION "Recorder installed. Gheo Interlagos is missing. Put the ZIP in the active BeamNG user folder under mods, then open Rubinho to verify it. Open GheoLei's release page now?" /SD IDNO IDYES release
-  Goto shortcuts
+  MessageBox MB_OK|MB_ICONINFORMATION "Recorder installed. Select a track in Rubinho and use Install Map ZIP to add your original GheoLei map." /SD IDOK
+  Goto maps
   incompatible:
-  MessageBox MB_YESNO|MB_ICONEXCLAMATION "Recorder installed. Check the map status in Rubinho. Enable one compatible Gheo Interlagos release. Your files were left in place. Open GheoLei's release page now?" /SD IDNO IDYES release
-  Goto shortcuts
-  release:
-  ExecShell "open" "https://www.beamng.com/threads/interlagos-circuit-free.111694/"
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Recorder installed. Check the map status in Rubinho. Enable one compatible release per track. Your files were left in place." /SD IDOK
+  maps:
+  DetailPrint "Select a track and click Get Map in Rubinho for the original ZIP."
+  DetailPrint "Interlagos GP  https://www.beamng.com/threads/interlagos-circuit-free.111694/"
+  DetailPrint "Spa-Francorchamps GP  https://buymeacoffee.com/gheolei/e/570029"
   shortcuts:
   CreateShortcut "$SMPROGRAMS\Rubinho Lap Recorder.lnk" "$INSTDIR\Rubinho Lap Recorder.exe"
   CreateShortcut "$DESKTOP\Rubinho Lap Recorder.lnk" "$INSTDIR\Rubinho Lap Recorder.exe"

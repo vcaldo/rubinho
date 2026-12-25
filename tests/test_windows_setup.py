@@ -105,6 +105,8 @@ class SetupTests(unittest.TestCase):
             self.assertFalse(any(name.lower().endswith(".zip") for name in mod.namelist()))
             code = mod.read(native.FILES[0]).decode()
             spec = json.loads(code.split("[=[", 1)[1].split("]=]", 1)[0])
+            self.assertEqual([c["level"] for c in spec["courses"]], ["gheo_interlagos", "gheo_spa_2026"])
+            spec = spec["courses"][0]
             self.assertEqual(spec["level"], "gheo_interlagos")
             self.assertEqual(spec["reference"], "001-InterlagosGPTT/startNode/5")
             self.assertEqual((spec["halfWidth"], spec["radius"], len(spec["checkpoints"])), (17.5, 45, 11))
@@ -127,6 +129,7 @@ class SetupTests(unittest.TestCase):
         data["files"] = {"test": zlib.crc32(b"surface")}
         reference.write_text(json.dumps(data))
         self.enterContext(patch.object(interlagos, "REFERENCE", reference))
+        self.enterContext(patch.object(interlagos, "SIGNATURES", {}))
         path.parent.mkdir(parents=True, exist_ok=True)
         with ZipFile(path, "w") as archive:
             archive.writestr(interlagos.BASE + "test", surface)
@@ -144,6 +147,7 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(setup.run(False), 0)
         self.assertEqual(setup.run(True), 0)
         self.assertEqual(track.check(self.default), path)
+        self.assertEqual(track.default_mod(), path)
         self.assertEqual(interlagos.load_track(path).road[0][0], 1)
         self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), before)
         self.assertFalse((self.mods / interlagos.ARCHIVE).exists())
@@ -167,6 +171,7 @@ class SetupTests(unittest.TestCase):
         extra = self.mods / "Gheo_Interlagos_2.zip"
         extra.write_bytes(path.read_bytes())
         self.assertEqual(track.check(self.default), extra)
+        self.assertEqual(track.default_mod(), extra)
         database.write_text("{}")
         with self.assertRaisesRegex(ValueError, "Multiple"):
             track.check(self.default)

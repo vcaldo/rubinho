@@ -39,6 +39,22 @@ class PhotoTests(unittest.TestCase):
         image = photos.opaque(png(12, 4, alpha=True))
         self.assertEqual(photos.decode(image), photos.decode(png(12, 4)))
 
+    def test_proton_mcp_render_uses_selected_inbox_and_spa_gate(self):
+        from tracks import spa
+        folder = self.root / "screenshots" / "rubinho"
+        folder.mkdir(parents=True)
+        path = folder / "rubinho_steam.png"
+        path.write_bytes(png(6))
+        with patch.object(lap_photo.uuid, "uuid4", return_value=Mock(hex="steam")), \
+                patch.object(ai_lap.McpClient, "lua", return_value=str(lap_photo.PROTON_USER)) as lua:
+            self.assertEqual(lap_photo.take(12345, 99, time.monotonic(), spa.GP_GATE, self.root),
+                             ("external", png(6)))
+            self.assertIn(str(spa.GP_GATE["x"]), lua.call_args.args[0])
+            self.assertFalse(path.exists())
+            lua.return_value = "unavailable"
+            with self.assertRaises(ValueError):
+                lap_photo.capture(12345, 99, spa.GP_GATE, self.root)
+
     def test_partial_file_and_driver_fallback_are_scoped_to_one_request(self):
         folder = self.root / "screenshots" / "rubinho"
         folder.mkdir(parents=True)

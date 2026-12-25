@@ -1,15 +1,51 @@
-# Gheo Interlagos GP
+# GP course profiles
 
-Rubinho has one course. [interlagos.py](interlagos.py) defines its level ID, display name, author release page, accepted archive names, mission, GP gate, length, checkpoints, short start, BeamLap coverage test and corner groups. [interlagos.json](interlagos.json) holds the existing numeric calibration and file CRCs. It contains no mod archive.
+[registry.py](registry.py) lists the supported pairs of BeamNG level and layout. Each module supplies the GP timing plane, station order, version markers, scene rules, short start, sector names and a numeric calibration. No release contains either map archive.
 
-## Integration checklist for a future course
+| Property | [Interlagos](interlagos.py) | [Spa-Francorchamps](spa.py) |
+| --- | --- | --- |
+| Level and layout | `gheo_interlagos/gp` | `gheo_spa_2026/gp` |
+| Site query | `track=interlagos&layout=gp` | `track=spa&layout=gp` |
+| Accepted revision | 2026-11-18, last edit of the installed archive | V11122026 |
+| Time trial and start node | `001-InterlagosGPTT/startNode/5` | `001-SpaGPTT/startNode/5` |
+| Origin in BeamNG XYZ, metres | −479.4905, −272.3583, 137.0773 | 162.5976, −786.8907, 144.1126 |
+| Forward XY before normalization | 0.246827, −0.968592 | 0.533188, −0.845822 |
+| Gate half-width | 17.5 m | 8 m |
+| Painted midline length in XY | 4,309.945 m | 7,003.099 m |
+| Gate station on midline | 9.672 m | 15.100 m |
+| Ordered checks | 11 original section indices, radius 45 m | 20 fixed stations including all 9 GP splits, radius 12 m |
+| [Numeric calibration](registry.py) | [interlagos.json](interlagos.json) | [spa.json](spa.json) |
 
-1. Inspect the intended layout in the author's map. Supply its level identifier, distribution page, mod filenames, mission, map paths, road ordering and calibration files. [build_map.py](build_map.py) uses the current mesh names, material selections and world transforms. Recalibrate separately and review the stripes, pits and uncertainty flags. Never replace a calibration under old recordings without versioning their interpretation.
-2. Preserve forward winding. Interlagos road links run backwards. The road guide reverses `aiRoad` plus `aiRoadTen`. Neither the AI script nor the timing gate follows those one-way links. The calibrated reference is 4,309.945 m long. Reference station zero differs from the timing line.
-3. Supply the mission position and forward normal. Interlagos uses `001-InterlagosGPTT/startNode/5`, a horizontal normal and a 17.5 m half-width. [native_spec](interlagos.py) embeds 11 ordered stations with a 45 m radius in the installed Lua. Check the 1,080 m placement, the gate-facing camera in [lap_photo.py](../beamng/lap_photo.py), the BeamLap seam test and the corner boundaries. Confirm the results on the actual map.
-4. Keep general XY projection and the 0.35 m tyre allowance in [projection.py](../shared/projection.py). The shared [catalog](../shared/catalog.py) computes section crossings, wheel classifications and events. [web/analysis.py](../web/analysis.py) adds public corner stats and validity. Before supporting another track, define how to identify earlier uploads and keep leaderboards, comparisons and cache entries separate. Today the legacy fallback is always Interlagos.
-5. Update [installer/track.py](../installer/track.py) and [recorder/native.py](../recorder/native.py) if the archive or embedded fields change. Include the calibration in Docker and both PyInstaller builds. Update site copy, `web/track.svg`, manager and installer instructions. Test the map with and without its ZIP, both driving directions, incomplete laps, reset, photo and car-only download.
+## From game to archive
 
-## Measurement boundaries
+1. [The installer](../installer/track.py) looks in `mods` and `mods/repo`, including versioned filenames. It checks active copies, CRCs, file identities and the time trial node. Local installation stages outside `mods`, verifies again and checks for a running Windows or Proton game immediately before adding the ZIP. Existing maps are left in place.
+2. [The mod builder](../recorder/native.py) embeds the profiles, [scene and tyre rules](../recorder/course.lua) and the existing [human timing lab](../beamng/lapLab.lua). At runtime the HUD reads the current level, foreground mission and optional barrier groups. Freeroam initially hides all optional groups. The GP group may be shown. An active alternate group, an unrelated mission, missing geometry or a different calibrated member blocks recording. Release detection uses the VFS contents, independent of the ZIP name. It does not identify cosmetic replacements outside those files.
+3. [The native recorder](../recorder/mod/lua/ge/extensions/rubinhoRecorder.lua) saves `level`, `layout`, `map_version`, `reference`, `gate` and `start` with the original simulation telemetry. Each finish owns a fresh file ID, photo and snapshot of the session setup. [The manager](../manager/native_laps.py) verifies the ID and setup digest, imports all supported tracks and queues only recordings shared at capture and import. Retries reuse the validated lap and photo.
+4. [The server](../web/server.py) validates the submitted format and resolves its profile before saving. [Eligibility](../shared/eligibility.py) is recomputed from the samples independently of the HUD. [Analysis](../web/analysis.py) uses the profile's calibration and sectors. The server separates laps by level and layout before ranking, separates clock and start type for gaps, and rejects mixed-layout comparisons. [Page rendering](../web/courses.py) resolves old and new direct links by ID and draws the same centerline used for projection.
+5. The pre-layout archive only contained Interlagos. Legacy Interlagos readings keep their original clock and gate. The database migration updates searchable columns without editing the original JSON. A partial set of modern identity fields or a Spa recording without its layout is rejected. Historical limits, splits and original downloads remain available.
 
-Native and MCP GP recordings use the first simulation frame across the line. Native recording adds the ordered course check. A custom MCP reference uses its own gate. MotionSim retains its session line, pause handling and wall clock. The AI bench uses its script's first point, includes preparation in the standing lap and schedules the extra lap. Its peak speed and maximum damage include the approach. Its optional short start and the default two-lap protocol remain distinct. The independent Hirochi prototype `lapRec.lua` is outside this GP flow.
+## Capture and eligibility
+
+- The opening crossing must go from the negative to the nonnegative side of the normalized horizontal plane within the gate. The first sample across it is time zero. Preparation does not count. The closing crossing requires at least half the reference length integrated from speed and all checkpoints in order. Entry speed ≥0.5 m/s is rolling. Duration remains elapsed simulation time, recorded distance sums XYZ chords, and peak speed uses the saved samples.
+- **Continuous** retains the exact crossing sample, resets the checkpoint sequence and begins the next timed lap in place. A cut, reversed return, missed or out-of-order checkpoint, reset, teleport or timeout discards the active attempt. A fresh forward crossing is required to restart. Changing the car or layout ends recording. **One lap** requires rearming after a discard. Desktop MCP keeps the existing warning and save behavior. Ineligible uploads can still be inspected in the library.
+- The [shared projection](../shared/projection.py) finds the nearest local center segment in XY within 30 m. Spa also checks that the car is within 4 m vertically of the calibrated surface. Each loaded wheel is tested against both white stripes around that segment. Search extends four neighboring sections either way at Interlagos and eight at Spa, where the inner edge at La Source has 0.3 m segments. A tyre counts as outside only if its hub is past a stripe by more than **half the tyre width plus 0.35 m**. The stricter inside classification requires that clearance from both sides. A track exit requires all four loaded tyres outside in one saved sample. Kerb contact is a separate event. Painted edges govern even on asphalt runoff.
+- The site rechecks modern gate coordinates and heading, projection, ordered stations, forward winding, jump and gap limits, wheel telemetry, duration, distance and speed. A detected exit, incomplete lap, inconsistent telemetry or unsupported analysis cannot rank. Incomplete evidence for tyre clearance is displayed as **Unknown**. A complete lap with no proven exit remains eligible. The site does not provide driver authentication or continuous physical inspection between saved samples.
+- Interlagos keeps its historical uncertainty flags near the pit merge and split, roughly 743–957 m and 3,879–3,929 m. The road links run opposite the racing direction. Only the local elevation guide reverses the road data.
+- Spa follows the outside GP bend at Speakers. The bike time trial shares the finish but passes roughly 10 m beyond the GP paint at its ninth node. The endurance course uses a different line and the kart course has a separate route. At the GP pits a line bridges the entry opening and the exit boundary follows the separator before tapering into the downhill stripe. These joins are estimates across openings in the paint. They exclude the parallel lane at the finish. See [the in-game checks](../SPA_VALIDATION.md).
+
+## Rebuilding and extending
+
+Only the offline shape readers require Python 3.14 and its standard-library Zstandard decoder. Rebuild from a local authorized ZIP in a working copy when auditing a profile.
+
+```sh
+python3.14 -B -m tracks.build_map /path/to/Gheo_Interlagos.zip
+python3.14 -B -m tracks.build_spa /path/to/Gheo_Spa_2026V11122026.zip
+```
+
+[build_geometry.py](build_geometry.py) reads the pinned shape format, transforms the scene to world XYZ, chains edges and closes terrain polygons. [build_map.py](build_map.py) retains the original Interlagos geometry. [build_spa.py](build_spa.py) extracts the white bands from the GP decal UVs, pairs the two rails at approximately 1.5 m intervals, records heights and exports contextual outlines for grass, gravel, paving and kerbs.
+
+For a reproducible engine check, open the matching mod in single-player Freeroam, stop the car and leave recording off. With the local MCP server enabled, run `python -B -m tests.in_game_course` on that machine. It checks the mounted extension digest and active layout, then feeds fixed samples to a separate timing lab in the game VM. It compares the tyre decisions with Python, checks a skipped checkpoint and leaves the car, HUD and inbox untouched. This complements the full driving checks.
+
+To add a layout, supply a profile and its own calibration, register it in `COURSES`, and add a release link and tests. Keep distinct layout IDs for incompatible geometry. Check branch visibility and mission IDs in game. Verify road and paint transforms with static raycasts, direction, short start, adjacent lanes and a paired edge and cut passage. Exercise the same continuous and recovery protocol on both platforms. Review the [release checklist](../README.md#publish-a-recorder-update) and existing historical recordings before deployment.
+
+MotionSim retains wall time and its session line. A custom MCP reference uses its own gate. The Interlagos AI bench uses its first script point and extra route lap. The Hirochi prototype and optional racing-line study are independent.

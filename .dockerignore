@@ -11,9 +11,9 @@ shared/*
 !shared/*.py
 !tracks/
 tracks/*
-!tracks/__init__.py
-!tracks/interlagos.py
-!tracks/interlagos.json
+!tracks/*.py
+tracks/build_*.py
+!tracks/*.json
 !dashboard/
 dashboard/*
 !dashboard/viewer.js

@@ -6,6 +6,7 @@ import time
 from contextlib import closing
 
 from shared.catalog import EventLog, Trajectory
+from tracks import registry
 from .live import cache_path
 
 STALE_SECONDS = 2.0  # s without recorder signal
@@ -35,7 +36,10 @@ class Feed:
                 key = current, state["stream"]
                 if key != self.key:
                     self.key = key
-                    self.path_view = Trajectory(self.track, state["level"])
+                    course = next((c for c in registry.COURSES if c.LEVEL == state["level"].lower()
+                                   and c.LAYOUT == state.get("layout", "gp")), None)
+                    road = registry.calibration(course) if course and course is not registry.DEFAULT else self.track
+                    self.path_view = Trajectory(road, state["level"])
                     self.logs = {}
                 if session != current:
                     state["target"] = json.loads(db.execute("SELECT target FROM preview").fetchone()[0])

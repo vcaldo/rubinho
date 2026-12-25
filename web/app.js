@@ -1,16 +1,17 @@
 const el = selector => document.querySelector(selector);
 const laps = [];
 const ranking = location.pathname === '/leaderboard';
+const course = el('#course').value;
 const selected = new Set();
 const initial = Number(new URLSearchParams(location.search).get('compare'));
 let comparing = !!initial;
 const validity = {exit:'Track exit', clear:'No exit detected', unknown:'Unknown', null:'Pending'};
-const fields = {author:'Driver',vehicle:'Vehicle',setup:'Configuration',validity:'Track limits',clock:'Clock'};
+const fields = {author:'Driver',vehicle:'Vehicle',setup:'Configuration',validity:'Track limits',clock:'Clock',start:'Start'};
 
 if (ranking) {
   document.title = 'Leaderboard · Rubinho';
   el('h1').textContent = 'Leaderboard';
-  el('.hero p').textContent = 'Compare lap times, driver bests and gaps to the fastest lap in each clock group.';
+  el('.hero p').textContent = 'Compare lap times, driver bests and gaps to the fastest lap for each clock and start type.';
   el('#metric').textContent = 'To leader';
   el('#stamp').textContent = 'Track limits';
   el('#facets').hidden = el('#note').hidden = false;
@@ -35,7 +36,7 @@ el('#compare').onclick = () => {
 el('#cancel').onclick = () => {
   comparing = false;
   selected.clear();
-  history.replaceState(null,'',location.pathname);
+  history.replaceState(null,'',location.pathname+'?'+course);
   render();
 };
 function filters() {
@@ -65,7 +66,7 @@ function render() {
   const order = el('#sort').value;
   if (order === 'time') matches.sort((a,b) => a.time_s - b.time_s);
   if (order === 'speed') matches.sort((a,b) => b.top_speed_kmh - a.top_speed_kmh);
-  if (ranking) matches.sort((a,b)=>a.clock.localeCompare(b.clock) || a.time_s-b.time_s);
+  if (ranking) matches.sort((a,b)=>a.clock.localeCompare(b.clock) || a.start.localeCompare(b.start) || a.time_s-b.time_s);
   const leaders = new Map(), personal = new Map();
   let place=0, previous, rank;
   el('#count').textContent = matches.length;
@@ -84,7 +85,7 @@ function render() {
     row.children[1].textContent = formatTime(lap.time_s);
     const clock = document.createElement('span');
     clock.className = 'clock';
-    clock.textContent = lap.clock === 'simulation' ? 'Simulation' : 'Wall time';
+    clock.textContent = lap.clock === 'simulation' ? 'Simulation · ' + lap.start : 'Wall time';
     row.children[1].append(clock);
     row.children[2].textContent = lap.distance_m.toLocaleString('en-US') + ' m';
     row.children[3].textContent = lap.top_speed_kmh.toFixed(1) + ' km/h';
@@ -100,11 +101,12 @@ function render() {
       else location.assign(open.href);
     };
     if (ranking) {
-      if (!leaders.has(lap.clock)) {
-        leaders.set(lap.clock,lap.time_s);
+      const group = lap.clock+'/'+lap.start;
+      if (!leaders.has(group)) {
+        leaders.set(group,lap.time_s);
         place=0; previous=null;
       }
-      const key=lap.clock+'/'+lap.author;
+      const key=group+'/'+lap.author;
       place++;
       if (lap.time_s!==previous) rank=place;
       previous=lap.time_s;
@@ -117,12 +119,17 @@ function render() {
         row.querySelector('strong').append(best);
       }
       row.children[2].dataset.label='To leader';
-      row.children[2].textContent='+'+(lap.time_s-leaders.get(lap.clock)).toFixed(3)+' s';
+      row.children[2].textContent='+'+(lap.time_s-leaders.get(group)).toFixed(3)+' s';
       row.children[4].dataset.label='Track limits';
       const status=document.createElement('span');
       status.textContent=validity[lap.validity];
       status.className='validity '+lap.validity;
       row.children[4].replaceChildren(status);
+    } else if (lap.reason) {
+      const reason = document.createElement('span');
+      reason.className='clock excluded';
+      reason.textContent=lap.reason;
+      row.children[4].append(reason);
     }
     if (comparing) {
       const pick=document.createElement('input');
@@ -142,7 +149,8 @@ function render() {
   selection();
   el('#more').hidden = limit >= matches.length;
   el('#empty').hidden = matches.length > 0;
-  el('#empty').textContent = laps.length ? 'No matching recordings. Try a different search or clear the filters.' : 'No recordings yet. Share the first lap with the Rubinho recorder.';
+  el('#empty').textContent = laps.length ? 'No matching recordings. Try a different search or clear the filters.' :
+    ranking ? 'No eligible times on this layout yet.' : 'No recordings yet. Share the first lap with the Rubinho recorder.';
 }
 el('#reset').onclick = () => {
   el('#query').value = '';
@@ -154,14 +162,14 @@ el('#reset').onclick = () => {
 el('#more').onclick = () => { limit += 50; render(); };
 el('#query').oninput = el('#sort').onchange = () => { limit = 50; render(); };
 async function load() {
-  const endpoint = ranking ? '/api/leaderboard' : '/api/laps';
+  const endpoint = (ranking ? '/api/leaderboard' : '/api/laps') + '?' + course;
   let url = endpoint;
   while (url) {
     const response = await fetch(url);
     if (!response.ok) throw Error();
     const page = await response.json();
     laps.push(...page.laps);
-    url = page.next_before ? endpoint+'?before=' + page.next_before : null;
+    url = page.next_before ? endpoint+'&before=' + page.next_before : null;
   }
   if (laps.some(l=>l.id===initial)) selected.add(initial);
   else if (initial) comparing = false;

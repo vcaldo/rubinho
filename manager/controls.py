@@ -46,5 +46,5 @@ class Controls:
             if result != previous:
                 self.notify(("controls", result))
             # Identical consecutive button presses are still separate events.
-            previous = result if result is None else {"driver": result["driver"]}
+            previous = result if result is None else {k: v for k, v in result.items() if k != "action"}
             self.stop.wait(POLL if result else RETRY)

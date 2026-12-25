@@ -12,6 +12,7 @@ from beamng import lap_photo
 from shared import packages, photos, recording, telemetry
 
 from recorder.inbox import ROOT, preference
+from tracks import registry
 
 PHOTO_WAIT = 6  # seconds for BeamNG's asynchronous render
 ID = re.compile(r"[0-9]{8}_[0-9]{6}_[0-9]{6}")
@@ -104,7 +105,7 @@ def import_one(user, source, folder, fallback, worker):
         if not worker(data["driver"]).enqueue(folder / (share or file).name):
             raise OSError("Could not queue native lap")
     source.with_suffix(".imported").touch()
-    return f"Imported {file.name} · Photo {view}"
+    return f"Imported {file.name} · {registry.metadata(registry.identify(data))['label']} · Photo {view}"
 
 
 def pending(user):

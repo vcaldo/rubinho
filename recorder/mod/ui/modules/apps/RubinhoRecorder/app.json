@@ -1,8 +1,8 @@
 {
   "name": "Rubinho Lap Recorder",
-  "description": "Control the Rubinho recorder on Gheo Interlagos.",
+  "description": "Record a single GP lap or keep timing at every finish.",
   "author": "Rubinho",
-  "version": "1.2",
+  "version": "1.3",
   "directive": "rubinhoRecorder",
   "domElement": "<rubinho-recorder></rubinho-recorder>",
   "types": ["ui.apps.categories.vehicle_control"],

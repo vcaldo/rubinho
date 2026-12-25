@@ -1,8 +1,8 @@
-"""Choose a launch on the forward Gheo Interlagos course without moving a vehicle."""
+"""Locate a human GP approach or plan an Interlagos script launch without moving a vehicle."""
 import argparse
 import math
 
-from tracks import interlagos as track
+from tracks import interlagos as track, registry
 
 MAX_OFFSET = 30.0  # m either side of the requested station to find a usable script point
 MIN_CLEARANCE = 1.5  # m from the vehicle centre to each calibrated stripe at placement
@@ -24,15 +24,18 @@ def calibration():
     return track.calibration()
 
 
-def gp_guide(distance):
+def gp_guide(distance, profile=track):
     """The painted midline is in XY. Its station zero differs from the GP gate."""
-    course = calibration()
-    _, gate = course.locate(track.GP_GATE["x"], track.GP_GATE["y"])
+    course = registry.calibration(profile)
+    _, gate = course.locate(profile.GP_GATE["x"], profile.GP_GATE["y"])
     station = (gate - distance) % course.length
-    for x, y, dx, dy, length, start in course.segments:
+    for i, (x, y, dx, dy, length, start) in enumerate(course.segments):
         if start <= station < start + length:
-            return dict(x=x + dx * (station - start), y=y + dy * (station - start),
-                        dir=dict(x=dx, y=dy), distance_m=distance)
+            point = dict(x=x + dx * (station - start), y=y + dy * (station - start),
+                         dir=dict(x=dx, y=dy), distance_m=distance)
+            if course.heights:
+                point["z"] = course.heights[i]
+            return point
     raise ValueError("Invalid GP station")
 
 

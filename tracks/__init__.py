@@ -1,1 +1,1 @@
-"""Calibration and course rules for the supported GP layout."""
+"""Calibrated layouts shared by the recorder, manager and site."""

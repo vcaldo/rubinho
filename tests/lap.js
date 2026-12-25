@@ -9,17 +9,19 @@ function element() {
   return {hidden: true, textContent: "", lastChild: {}, append() {}, querySelector: element};
 }
 
-async function render(lap) {
-  const nodes = {};
+async function render(lap, updates = []) {
+  const nodes = {}, timers = [];
+  let current = lap;
   const find = name => nodes[name] ??= element();
   const url = "/laps/" + lap.id;
   const context = {
     document: {querySelector: find, createElement: element},
     navigator: {language: "en"},
     location: {pathname: url},
+    setTimeout: fn => timers.push(fn),
     fetch: async requested => {
       assert.equal(requested, "/api" + url);
-      return {ok: true, json: async () => lap};
+      return {ok: true, json: async () => current};
     }
   };
   find(".hero figure").hidden = false;
@@ -43,6 +45,18 @@ async function render(lap) {
     assert.equal(img.src, undefined);
     assert.equal(find("#photo-status").hidden, !lap.photo);
   }
+  for (const [update, expected] of updates) {
+    current = {...current, ...update};
+    assert.equal(timers.length, 1);
+    await timers.shift()();
+    assert.equal(find("#eligibility").textContent, expected);
+    if (current.photo === "external") {
+      img.onload();
+      assert.equal(find("#finish").hidden, false);
+      assert.equal(find("#photo-status").hidden, true);
+    }
+  }
+  if (updates.length) assert.equal(timers.length, 0);
 }
 
 async function analysisPhotos() {
@@ -67,6 +81,10 @@ async function analysisPhotos() {
     }
   };
   vm.runInNewContext(fs.readFileSync("web/analyze.js", "utf8"), context);
+  context.laps = [{clock:"simulation",start:"rolling"},{clock:"simulation",start:"standing"}];
+  assert.equal(context.difference(1,10,12), "—");
+  context.laps[1].start = "rolling";
+  assert.equal(context.difference(1,10,12).className, "gain");
   for (const [i, state] of states.entries()) {
     const id = i+1, base = "/api/laps/"+id;
     const lap = await context.loadLap(id);
@@ -95,6 +113,13 @@ async function test() {
   assert.match(html, /<figure id="finish" hidden>/);
   assert.match(html, /<a id="configuration"[^>]+download hidden>/);
   const fields = {time_s: 125, distance_m: 4250, top_speed_kmh: 200, setup: {}};
+  await render({...fields, id: 21, photo: "pending", eligible: null}, [
+    [{eligible: true, validity: "clear"}, "Ranked · No exit detected"],
+    [{photo: "external"}, "Ranked · No exit detected"]
+  ]);
+  await render({...fields, id: 22, eligible: null}, [
+    [{eligible: false, reason: "Track exit"}, "Track exit"]
+  ]);
   for (const [id, photo] of [null, "failed", "pending", "current", "external"].entries()) {
     await render({...fields, id: id + 1, photo, has_setup: id > 2});
   }

@@ -8,7 +8,11 @@ MARGIN = 0.35  # m beyond each tyre edge, conservative allowance for stripe and 
 
 
 class Track:
-    def __init__(self, sections, outlines=None, road=None):
+    def __init__(self, sections, outlines=None, road=None, *, level=None, layout=None,
+                 heights=None, edge_search=4):
+        self.level, self.layout = level, layout
+        self.edge_search = edge_search
+        self.heights = heights or []
         self.sections = sections
         self.outlines = outlines or {}
         self.road = road or []
@@ -64,7 +68,7 @@ class Track:
         rows = self.sections
         for edge in (0, 2):
             best, side = math.inf, None
-            for j in range(index - 4, index + 5):
+            for j in range(index - self.edge_search, index + self.edge_search + 1):
                 a, b = rows[j % len(rows)], rows[(j + 1) % len(rows)]
                 dx, dy = b[edge] - a[edge], b[edge + 1] - a[edge + 1]
                 wx, wy = x - a[edge], y - a[edge + 1]
@@ -76,7 +80,7 @@ class Track:
                 if distance < best:
                     best = distance
                     side = ((dx * wy - dy * wx) * (1 if edge == 0 else -1) / math.sqrt(length2)
-                            if a[4] and b[4] and abs(j - index) < 4 else None)
+                            if a[4] and b[4] and abs(j - index) < self.edge_search else None)
             if side is None:
                 return None
             clearance = min(clearance, side)

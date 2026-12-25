@@ -159,6 +159,7 @@ function sample(p) {
     const start = k * a.section;
     if (!aligned || p.s == null) note = "No shared reference here. Section times unavailable.";
     else if (a.clock !== b.clock) note = "Different clocks · wall and simulation times cannot be compared.";
+    else if (a.start !== b.start) note = "Different start types · compare the paths and speeds separately.";
     else if (a.splits[k] == null || b.splits[k] == null) note = "Incomplete crossing data for this section.";
     else {
       const delta = b.splits[k] - a.splits[k];

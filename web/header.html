@@ -11,11 +11,12 @@
 </svg>
 <header class="site">
   <nav aria-label="Main">
-    <a class="logo" href="/"><img src="/mark.svg" alt="">Rubinho</a>
+    <a class="logo" href="/?COURSE_QUERY"><img src="/mark.svg" alt="">Rubinho</a>
     <div class="tabs">
-      <a href="/" id="library"><svg class="icon"><use href="#i-library"/></svg>Library</a>
-      <a href="/leaderboard" id="ranking"><svg class="icon"><use href="#i-trophy"/></svg>Leaderboard</a>
+      <a href="/?COURSE_QUERY" id="library"><svg class="icon"><use href="#i-library"/></svg>Library</a>
+      <a href="/leaderboard?COURSE_QUERY" id="ranking"><svg class="icon"><use href="#i-trophy"/></svg>Leaderboard</a>
     </div>
+    <select id="course" aria-label="Track and layout"><!-- courses --></select>
     <button id="recorder" aria-haspopup="dialog" aria-controls="downloads" aria-label="Download Rubinho Recorder">
       <svg class="icon"><use href="#i-download"/></svg><span>Download <span class="wide">Rubinho </span>Recorder</span>
     </button>
@@ -25,23 +26,24 @@
 <div class="dialog-title">
 <button id="close" aria-label="Close" autofocus><svg class="icon"><use href="#i-close"/></svg></button>
 <small class="eyebrow">WINDOWS X64 &nbsp; / &nbsp; BEAMNG.DRIVE 0.41</small>
-<h2 id="download-title">Rubinho Lap Recorder 1.6.2</h2>
+<h2 id="download-title">Rubinho Lap Recorder 1.7.0</h2>
 </div>
 <p>Record GP laps and finish photos with BeamNG alone. Open Rubinho later to import, review and publish. The map is a separate download.</p>
-<a class="btn primary download" href="/downloads/Rubinho-Setup.exe" download><svg class="icon"><use href="#i-download"/></svg>Download installer <span>12.9 MiB</span></a>
+<a class="btn primary download" href="/downloads/Rubinho-Setup.exe" download><svg class="icon"><use href="#i-download"/></svg>Download installer <span>13.2 MiB</span></a>
 <ol>
 <li><h3>Check your map</h3>
-<p>Keep your installed Gheo Interlagos. If you need the track, open <a href="https://www.beamng.com/threads/interlagos-circuit-free.111694/" target="_blank" rel="noopener">GheoLei’s Interlagos release ↗</a>. Place the original ZIP in the active BeamNG user folder under <strong>mods</strong>. Enable one compatible version.</p></li>
+<p>Keep your installed maps if they match a supported release. To add one, get the original ZIP from GheoLei and use <strong>Install Map ZIP</strong> in Rubinho with BeamNG closed. Enable one compatible release per track.</p>
+<p><!-- map links --></p></li>
 <li><h3>Install the recorder and mod</h3>
 <p>Close BeamNG and run <strong>Rubinho-Setup.exe</strong>. Setup installs the native mod in the active user folder and checks the map without changing it. Open Rubinho to see the result. After an automatic update, close BeamNG and its launcher before clicking <strong>Install Mod</strong> in Rubinho. Existing matching files stay in place.</p></li>
 <li><h3>Open BeamNG.drive</h3>
-<p>Check your publishing preference and close Rubinho. Load <strong>Gheo Interlagos</strong> in single-player Freeroam and choose your car. No MCP connection is required.</p></li>
+<p>Check your publishing preference and close Rubinho. Load a supported GP circuit in single-player Freeroam and choose your car. No MCP connection is required.</p></li>
 <li><h3>Bind your wheel or joystick</h3>
 <p>Search for <strong>Rubinho</strong> under <strong>Options → Controls → Gameplay</strong>. Bind Record, Cancel and Restart. Add <strong>Rubinho Lap Recorder</strong> in UI Apps for an optional HUD that fades while driving. Hover to bring back the contrast.</p></li>
 <li><h3>Choose your driver name</h3>
 <p>Rubinho uses your BeamNG name by default. To change it for future laps, click the pencil in the HUD before recording, enter a name and click <strong>Save</strong>. Choose <strong>Auto</strong> to restore your BeamNG name.</p></li>
 <li><h3>Record your first lap</h3>
-<p>Press <strong>Record</strong>. Cross the yellow line in the racing direction and again after one full lap. <strong>Restart</strong> discards the attempt and arms again in place. Open Rubinho to import your laps and photos automatically.</p></li>
+<p>Press <strong>Record</strong>. Cross the yellow line in the racing direction and again after one full lap. Choose <strong>Continuous</strong> before recording to start the next lap at each finish. <strong>Restart</strong> discards the attempt and arms again in place. Open Rubinho to import your laps and photos automatically.</p></li>
 </ol>
 <details><summary>How recorder updates work</summary>
 <p>Automatic updates are optional. Rubinho checks for signed releases at startup and every six hours while idle. It downloads only the recorder and installs it when you close the app. Wait a few seconds before reopening. Your track, settings and laps stay in place.</p>
@@ -59,8 +61,8 @@
 </section>
 <details><summary>File details and installation paths</summary>
 <p>Find your active folder in the BeamNG launcher under <strong>Manage User Folder → Open in Explorer</strong>. Select the folder above <strong>mods</strong>.</p>
-<p>The installer contains the manager and the native recorder. Gheo Interlagos is required for recording and is distributed separately by GheoLei.</p>
-<p>Installer size 13,560,297 bytes &middot; SHA-256</p>
-<code>29603efe71d564b72e6a8a202584762420430bfbb23dc79f80143f3a72cbfdad</code>
+<p>The installer contains the manager and the native recorder. GheoLei distributes the maps separately.</p>
+<p>Installer size 13,883,183 bytes &middot; SHA-256</p>
+<code>d810c3e226969ce35222b7d8bbe81ccf6fc3908a5db6a95470ea10355e0121d6</code>
 </details>
 </dialog>

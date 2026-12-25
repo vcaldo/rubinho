@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from recorder import game, inbox, native
-from tracks.interlagos import DISTRIBUTION
+from tracks import registry
 from . import folders, track
 
 SETTINGS = Path.home() / ".rubinho" / "desktop.json"
@@ -20,7 +20,7 @@ def preferences():
     return {}
 
 
-def run(install, *, folder=None, report=None):
+def run(install, *, folder=None, report=None, course=None, archive=None):
     settings = preferences()
     try:
         folder = folder or folders.selected(settings) or folders.detect()
@@ -28,6 +28,10 @@ def run(install, *, folder=None, report=None):
             raise ValueError("BeamNG user folder not found. Specify the active user folder above mods.")
         if report:
             report(f"BeamNG user folder: {folder}")
+        if archive:
+            if not install or not course:
+                raise ValueError("Choose --install and a track for a local ZIP.")
+            track.install(folder, archive, course)
         if install:
             message = native.install(folder)
             if report:
@@ -39,12 +43,19 @@ def run(install, *, folder=None, report=None):
         if report:
             report(f"Recorder check failed. {exc}")
         return GAME_OPEN if isinstance(exc, game.GameOpenError) else FAILED
-    try:
-        path = track.check(folder)
-    except (ValueError, OSError) as exc:
-        if report:
-            report(f"{exc} {DISTRIBUTION}")
-        return MISSING if isinstance(exc, track.MissingTrack) else INCOMPATIBLE
-    if report:
-        report(f"Recorder and GP calibration verified. {path.name}")
-    return 0
+    ready = False
+    for selected in (course,) if course else registry.COURSES:
+        try:
+            path = track.check(folder, selected)
+        except track.MissingTrack as exc:
+            if report:
+                report(f"{exc} {selected.DISTRIBUTION}")
+        except (ValueError, OSError) as exc:
+            if report:
+                report(f"{exc} {selected.DISTRIBUTION}")
+            return INCOMPATIBLE
+        else:
+            ready = True
+            if report:
+                report(f"Recorder and GP calibration verified. {path.name} ({selected.MAP_VERSION})")
+    return 0 if ready else MISSING

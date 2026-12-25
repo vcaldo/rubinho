@@ -49,6 +49,7 @@ assert.deepEqual(rankLaps(ties,{})[0].others.map(row => row.lap.id), ["tie2"]);
 assert.deepEqual(rankLaps(rows,{})[2].others.map(row => row.lap.id), ["slower","standing"]);
 assert.deepEqual(rankLaps(rows,filters)[0].others.map(row => row.lap.id), ["slower"]);
 assert.equal(lapGap(rows[0],{clock:"Wall"}), "");
+assert.equal(lapGap(rows[0],{clock:"Simulation",start:"Standing"}), "");
 
 // Exercise the actual card buttons and selection code without rendering the track.
 function node() {
@@ -71,9 +72,15 @@ global.FormData = class { constructor() { return Object.entries(activeFilters); 
 vm.runInThisContext(fs.readFileSync("dashboard/viewer.js","utf8"));
 vm.runInThisContext(fs.readFileSync("dashboard/app.js","utf8"));
 showRecording = () => {};
-const catalog = laps.slice(0,6).map(lap => ({...lap,wheels:true,distance_m:4200,top_speed_kmh:200}));
+global.Option = class { constructor(text,value) { this.text=text; this.value=value; } };
+global.sessionStorage = {getItem(){},setItem(){}};
+const courses = [{label:"Interlagos GP",level:"gheo_interlagos",layout:"gp"},
+  {label:"Spa GP",level:"gheo_spa_2026",layout:"gp"}];
+const catalog = laps.slice(0,6).map(lap => ({...lap,course:courses[0].label,
+  wheels:true,distance_m:4200,top_speed_kmh:200}));
+const spaLap = {...catalog[3],course:courses[1].label,id:"spa",time_s:100};
 global.fetch = async path => ({
-  ok:true, json:async () => path === "/api/laps" ? {laps:catalog,skipped:[]} : {}
+  ok:true, json:async () => path === "/api/laps" ? {courses,laps:[...catalog,spaLap],skipped:[]} : {}
 });
 const cards = () => $("list").children.filter(node => node.className==="lap");
 
@@ -146,6 +153,20 @@ async function checkCards() {
   assert.equal(board.children.length,1);
   assert.equal(board.children[0].children.length,1);
   assert.match(board.children[0].textContent,/2:10.000/);
+  activeFilters={};
+  catalog[4].reason="Track exit";
+  await refresh();
+  assert.equal(board.children[1].children.length,1);
+  assert.match(cards()[2].children[2].textContent,/Track limits/);
+  $("filters").reset=()=>{};
+  $("course").value=courses[1].label;
+  await $("course").onchange();
+  assert.deepEqual(selection,["spa"]);
+  assert.equal(board.children.length,1);
+  assert.equal(cards().length,1);
+  $("course").value=courses[0].label;
+  await $("course").onchange();
+  assert.deepEqual(selection,["faster"]);
 }
 async function checkFolderForm() {
   const saved = new Map();
@@ -157,13 +178,13 @@ async function checkFolderForm() {
   const requests = [];
   global.fetch = async (path,options) => {
     if (path !== "/api/laps") return {ok:true,json:async()=>({})};
-    if (!options) return {ok:true,json:async()=>({laps:catalog,skipped:[]})};
+    if (!options) return {ok:true,json:async()=>({courses,laps:catalog,skipped:[]})};
     assert.equal(options.method,"POST");
     const folders = JSON.parse(options.body);
     requests.push(folders);
-    if (folders.ai === false) return {ok:true,json:async()=>({laps:[catalog[3]],skipped:[]})};
+    if (folders.ai === false) return {ok:true,json:async()=>({courses,laps:[catalog[3]],skipped:[]})};
     if (folders.ai === "missing") return {ok:false,json:async()=>({error:"AI folder could not be opened."})};
-    return {ok:true,json:async()=>({laps:[custom],skipped:[]})};
+    return {ok:true,json:async()=>({courses,laps:[custom],skipped:[]})};
   };
   $("humanFolder").value = "";
   $("aiFolder").value = " experiments ";

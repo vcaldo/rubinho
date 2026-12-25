@@ -28,11 +28,12 @@ from manager import lap_upload, native_laps, recorder_update as updater
 from manager.controls import Controls
 from recorder import game, native as recorder_mod
 from shared import telemetry
-from tracks import interlagos as track
+from tracks import registry
 
 REQUEST_TIMEOUT = 4  # wall seconds per game request
 UI_POLL = 100  # ms between worker message checks
 IMPORT_POLL = 5000  # ms between BeamNG inbox scans
+COURSE_LABELS = {registry.metadata(c)["label"]: c for c in registry.COURSES}
 STAGES = {
     "positioning": "Keep the car stopped. Rubinho is moving it to the short start.",
     "setup": "Keep holding the brake while Rubinho checks the position and saves your setup.",
@@ -132,7 +133,10 @@ def recordings_folder():
 
 
 class Attempt:
-    def __init__(self, notify, folder, mod=None, outbox=None, driver=None, *, vehicle_id=None, restart=False):
+    def __init__(self, notify, folder, mod=None, outbox=None, driver=None, *, vehicle_id=None,
+                 restart=False, profile=registry.DEFAULT, user=None):
+        self.profile = profile
+        self.user = user
         self.vehicle_id = vehicle_id
         self.restart = restart
         self.driver = driver
@@ -162,8 +166,8 @@ class Attempt:
         if state["status"] == "finished":
             # Start while the recorder fetches the completed trace on its own connection.
             if state.get("laps") and self.photo is None:
-                self.photo = self.worker.submit(lap_photo.take, lab.DEFAULT_PORT,
-                                                self.vehicle_id, time.monotonic())
+                self.photo = self.worker.submit(lap_photo.take, lab.DEFAULT_PORT, self.vehicle_id,
+                                                time.monotonic(), self.profile.GP_GATE, self.user)
             self.status("saving")
         elif state["status"] == "running" and state.get("cuts"):
             self.status("timing")
@@ -247,7 +251,7 @@ return jsonEncode({{pc = readHex({lab.lua_string(name)}),
                                    dir=self.folder)
             self.checkpoint()
             with ThreadPoolExecutor(max_workers=1) as self.worker:
-                record_telemetry.record(args, track.SHORT_START, desktop=self)
+                record_telemetry.record(args, self.profile.SHORT_START, desktop=self)
             message = self.result
         except Cancelled:
             message = "Recording cancelled. Stop the car before trying again."
@@ -261,7 +265,7 @@ return jsonEncode({{pc = readHex({lab.lua_string(name)}),
 def retry_message(error):
     detail = str(error)
     if "MCP server" in detail or "did not answer" in detail:
-        action = "Open Gheo Interlagos in single player, enable the MCP server and unpause."
+        action = "Open the selected track in single player, enable the MCP server and unpause."
     elif "calibrated Gheo" in detail:
         action = "Check the map and your BeamNG user folder. Use Get Map for the release page."
     elif "active" in detail or "other Rubinho" in detail:
@@ -269,11 +273,13 @@ def retry_message(error):
     elif isinstance(error, OSError):
         action = "Check that the recordings folder is writable and the drive has free space."
     else:
-        action = "Load Gheo Interlagos, choose your car, unpause and hold the brake before retrying."
+        action = "Load the selected track, choose your car, unpause and hold the brake before retrying."
     return f"{action}\n\n{detail}"
 
 
 class RecorderWindow:
+    profile = registry.DEFAULT
+
     def __init__(self, root):
         self.root = root
         self.inbox = queue.SimpleQueue()
@@ -295,6 +301,13 @@ class RecorderWindow:
         self.mod_status = "idle"
         self.game_status = tk.StringVar()
         self.track_status = tk.StringVar()
+        self.profile = next((c for c in registry.COURSES
+                             if settings.get("course") == [c.LEVEL, c.LAYOUT]), registry.DEFAULT)
+        if detected and not settings.get("course"):
+            self.profile = next((c for c in registry.COURSES
+                                 if any(track_install.candidates(Path(detected), c))), self.profile)
+        self.selection = tk.StringVar(value=registry.metadata(self.profile)["label"])
+        self.selection.trace_add("write", self.select_course)
         self.user.trace_add("write", self.check_mod)
         self.check_mod()
         root.title(f"Rubinho Lap Recorder {updater.VERSION}")
@@ -303,11 +316,19 @@ class RecorderWindow:
 
         panel = ttk.Frame(root, padding=22)
         panel.pack(fill="both", expand=True)
-        ttk.Label(panel, text="Gheo Interlagos · GP lap", font=("Segoe UI", 16, "bold")).pack(anchor="w")
+        course = ttk.Frame(panel)
+        course.pack(fill="x")
+        ttk.Label(course, text="Track", font=("Segoe UI", 15, "bold")).pack(side="left")
+        self.selector = ttk.Combobox(course, textvariable=self.selection, values=list(COURSE_LABELS),
+                                     state="readonly", width=28)
+        self.selector.pack(side="left", padx=12)
+        self.map_button = ttk.Button(course, text="Get Map", command=lambda: webbrowser.open(self.profile.DISTRIBUTION))
+        self.map_button.pack(side="left")
+        self.zip_button = ttk.Button(course, text="Install Map ZIP…", command=self.install_map)
+        self.zip_button.pack(side="left", padx=5)
         ttk.Label(panel, wraplength=565, text=(
-            "Load Gheo Interlagos in single player and choose your car and setup.\n"
-            "Use the mod alone to record from your current position. Open Rubinho to import.\n"
-            "For desktop short starts, enable MCP in BeamNG, stop and hold the brake."
+            "Use the mod alone in single player. Rubinho imports laps from all supported tracks.\n"
+            "For desktop short starts, select the loaded track, enable MCP and hold the brake."
         )).pack(anchor="w", pady=(8, 16))
 
         ttk.Label(panel, text="Active BeamNG user folder (above mods)").pack(anchor="w")
@@ -316,8 +337,6 @@ class RecorderWindow:
         ttk.Entry(location, textvariable=self.user, state="readonly").pack(side="left", fill="x", expand=True)
         self.browse = ttk.Button(location, text="Browse...", command=self.choose)
         self.browse.pack(side="left", padx=5)
-        self.map_button = ttk.Button(location, text="Get Map", command=lambda: webbrowser.open(track.DISTRIBUTION))
-        self.map_button.pack(side="left")
         self.mod_button = ttk.Button(location, text="Install Mod", command=self.install_mod)
         self.mod_button.pack(side="left", padx=5)
         ttk.Label(panel, textvariable=self.track_status, wraplength=565).pack(anchor="w")
@@ -486,7 +505,7 @@ class RecorderWindow:
         self.authors = driver_names(self.author.get(), self.authors)
         self.name.configure(values=self.authors)
         data = dict(author=self.author.get().strip(), authors=self.authors, upload=self.upload.get(),
-                    folder=self.user.get() if self.manual else "")
+                    folder=self.user.get() if self.manual else "", course=[self.profile.LEVEL, self.profile.LAYOUT])
         tmp = setup.SETTINGS.with_suffix(".tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
         tmp.replace(setup.SETTINGS)
@@ -501,11 +520,31 @@ class RecorderWindow:
             self.user.set(str(path.parent if path.name.lower() == "mods" else path))
             self.manual = True
 
+    def select_course(self, *_):
+        self.profile = COURSE_LABELS[self.selection.get()]
+        self.check_mod()
+
+    def install_map(self):
+        if not self.user.get():
+            self.choose()
+        if not self.user.get():
+            return
+        path = filedialog.askopenfilename(title=f"Choose the original {self.profile.NAME} ZIP",
+                                          filetypes=[("BeamNG map ZIP", "*.zip")])
+        if path:
+            try:
+                target = track_install.install(Path(self.user.get()), Path(path), self.profile)
+                self.message.set(f"Map verified at {target}.")
+                self.check_mod()
+            except (OSError, ValueError, game.GameOpenError) as error:
+                self.message.set(str(error))
+                messagebox.showwarning("Install Map", str(error), parent=self.root)
+
     def check_mod(self, *_):
         if self.user.get():
             try:
-                path = track_install.check(Path(self.user.get()))
-                self.track_status.set(f"GP calibration verified · {path.name} by GheoLei")
+                path = track_install.check(Path(self.user.get()), self.profile)
+                self.track_status.set(f"Verified {self.profile.MAP_VERSION} · {path.name} by GheoLei")
             except (OSError, ValueError) as error:
                 self.track_status.set(f"{error} Use Get Map for the release page.")
         else:
@@ -544,7 +583,8 @@ class RecorderWindow:
         return self.workers[author]
 
     def busy(self, active):
-        for control in (self.record_button, self.map_button, self.mod_button, self.browse, self.name, self.share,
+        for control in (self.record_button, self.map_button, self.zip_button, self.selector,
+                        self.mod_button, self.browse, self.name, self.share,
                         self.cleanup_button, self.batch):
             control.state(["disabled" if active else "!disabled"])
 
@@ -584,6 +624,18 @@ class RecorderWindow:
             self.game_status.set("Native recording needs no MCP. Enable MCP for desktop controls.")
             return
         self.game_status.set("BeamNG connected • Driver: " + (self.game_driver or "using fallback"))
+        if request.get("problem"):
+            self.game_status.set(request["problem"])
+            if request.get("action") != "cancel":
+                return
+        if request.get("level") and not self.attempt:
+            try:
+                profile = registry.resolve(request["level"], request.get("layout"))
+            except ValueError:
+                self.game_status.set("Unsupported track or layout.")
+                return
+            if self.profile is not profile:
+                self.selection.set(registry.metadata(profile)["label"])
         action = request.get("action")
         if not action or self.closing:
             return
@@ -617,7 +669,7 @@ class RecorderWindow:
         if not self.user.get():
             return
         try:
-            mod = track_install.check(Path(self.user.get()))
+            mod = track_install.check(Path(self.user.get()), self.profile)
         except (OSError, ValueError) as error:
             self.mod_status = "error"
             self.message.set(f"{error} Use Get Map for the release page.")
@@ -633,7 +685,8 @@ class RecorderWindow:
         self.cancel_button.state(["!disabled"])
         self.attempt = Attempt(self.inbox.put, self.folder, mod,
                                self.worker(author) if self.upload.get() else None, author,
-                               vehicle_id=request["vehicle"] if request else None, restart=restart)
+                               vehicle_id=request["vehicle"] if request else None, restart=restart,
+                               profile=self.profile, user=Path(self.user.get()))
         threading.Thread(target=self.attempt.run).start()
 
     def cancel(self):

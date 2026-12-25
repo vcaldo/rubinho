@@ -4,9 +4,11 @@ Use [the quick start](../README.md#local-telemetry-dashboard) for recording and 
 
 ## Recordings
 
+Select the circuit and layout above the library. Each choice filters recordings, leaderboard entries and comparisons together. Native GP recordings identify their level, layout and calibrated release. Legacy recordings default to Interlagos. See the [course profiles](../tracks/README.md) for gates, limits and eligibility.
+
 Select **Skip AI laps** to skip scanning the AI archive and any configured AI folder. The tab remembers this choice across refreshes. Clear it to restore the previous AI folder.
 
-The **Track limits** badge marks a lap with at least one sample showing all four tyres outside the calibrated lines. This estimate uses the default four-wheel rule even when the **Exit** control is set to fewer wheels. It does not change rankings. Missing wheel data or calibration can prevent detection.
+The **Track limits** badge marks a lap with at least one sample showing all four tyres outside the calibrated lines. Detected exits and failed GP checks exclude laps from the leaderboard. The **Exit** control only changes the events shown during inspection. Missing wheel data or calibration can prevent detection.
 
 ## Live telemetry
 
@@ -174,7 +176,7 @@ The human recorder was armed and stopped in BeamNG. Completing a manually driven
 
 ## Map and uncertainty
 
-The server checks the installed ZIP before enabling the bundled calibration. On a shape revision mismatch only the reversed `aiRoad` and `aiRoadTen` guide is available. Nominal widths of 14 and 10 m are never used for legality. Without the ZIP, track limits and reference-based splits are unavailable.
+For Interlagos the server checks the installed ZIP before enabling the calibration. On a shape revision mismatch only the reversed `aiRoad` and `aiRoadTen` guide is available. Nominal widths of 14 and 10 m are never used for legality. Use `--mod PATH` for a custom archive. Spa uses its versioned [numeric calibration](../tracks/spa.json) directly. Neither viewer needs to unpack the original map.
 
 [interlagos.json](../tracks/interlagos.json) is numeric calibration for this mod revision. `build_map.py` documents the extraction. The regular server does not decompress CDAE bodies. To regenerate with Python 3.14 or newer (standard-library Zstandard), run the following command from the root.
 

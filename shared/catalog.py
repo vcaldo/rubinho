@@ -85,7 +85,7 @@ def read_lap(path, *, data=None, legacy=False):
 
 
 def summary(data, key):
-    fields = ("source", "level", "vehicle", "lap", "run_id", "clock", "start", "reference",
+    fields = ("source", "level", "layout", "map_version", "vehicle", "lap", "run_id", "clock", "start", "reference",
               "configuration", "transmission", "driver_name", "driver", "outlap", "entry")
     return {**{k: data.get(k) for k in fields}, "id": key, **data["info"],
             "wheels": any(p.get("wheels") for p in data["path"])}
@@ -102,10 +102,11 @@ def crossings_at(points, length, gates):
             y += length
         if not 0 < y - x < 20:
             continue
-        gate = gates[bisect_right(gates, x)] if x < length else length
         if x == 0:
             crossings[0] = a["t"]
-        if gate <= y:
+        # A single frame can cross the last section and the seam at Spa.
+        for i in range(bisect_right(gates, x), bisect_right(gates, y)):
+            gate = gates[i]
             key = 0 if gate == length else gate
             crossings[key] = a["t"] + (b["t"] - a["t"]) * (gate - x) / (y - x)
     return crossings
@@ -184,7 +185,8 @@ def wheel_limit(track, point, wheel, projection):
 
 def has_track_exit(data, track):
     """Short-circuit the default four-wheel exit check without building a trajectory."""
-    if not track.sections or data["level"].lower() != LEVEL:
+    if (not track.sections or data["level"].lower() != (track.level or LEVEL)
+            or track.layout and data.get("layout", track.layout) != track.layout):
         return False
     for point in data["path"]:
         wheels = point.get("wheels", {})
@@ -198,7 +200,7 @@ def has_track_exit(data, track):
 
 class Trajectory:
     def __init__(self, track, level):
-        self.track = track if track.sections and level.lower() == LEVEL else None
+        self.track = track if track.sections and level.lower() == (track.level or LEVEL) else None
         self.points = []
         self.previous = None
         self.length = 0.0

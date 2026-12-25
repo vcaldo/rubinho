@@ -103,7 +103,7 @@ function runCard(run, view) {
 }
 
 function lapGap(row, best) {
-  if (row.clock!==best.clock || row.clock==="Unknown") return "";
+  if (row.clock!==best.clock || row.start!==best.start || row.clock==="Unknown") return "";
   return "+"+(row.lap.time_s-best.lap.time_s).toFixed(3)+" s";
 }
 
@@ -131,7 +131,7 @@ function rankedLap(row, run) {
 
 function renderLeaderboard() {
   const filters = Object.fromEntries(new FormData($("filters")));
-  const rows = rankLaps(standings,filters);
+  const rows = rankLaps(standings.filter(row=>!row.lap.reason),filters);
   const count = rows.length, totalRuns = libraryRuns.length;
   $("resultCount").textContent = (count === totalRuns ? "" : count + " of ") +
     totalRuns + (totalRuns === 1 ? " run" : " runs");

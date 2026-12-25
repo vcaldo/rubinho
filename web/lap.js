@@ -1,5 +1,7 @@
 const el = selector => document.querySelector(selector);
 const base = '/api' + location.pathname;
+const refreshDelay = 5000; // ms, the server's idle analysis interval
+const refreshCount = 12; // keep checking new uploads for up to a minute
 
 function showPhoto(lap) {
   const status = el('#photo-status');
@@ -12,7 +14,9 @@ function showPhoto(lap) {
   const picture = el('#finish img');
   picture.alt = 'Finish photo for lap #' + lap.id;
   picture.onload = () => {
+    status.hidden = true;
     el('.hero figure').hidden = true;
+    el('.lap-course img').hidden = false;
     el('#finish').hidden = false;
   };
   picture.onerror = () => {
@@ -21,6 +25,24 @@ function showPhoto(lap) {
   };
   el('#finish figcaption').textContent = lap.photo === 'current' ? 'Finish · Driver view' : 'Finish · External view';
   picture.src = el('#finish a').href = base + '/photo';
+}
+
+function showResult(lap, remaining = refreshCount) {
+  const limits = {exit:'Track exit', clear:'No exit detected', unknown:'Limits unknown'};
+  const result = el('#eligibility');
+  result.textContent = lap.reason || (lap.eligible ? 'Ranked · ' + limits[lap.validity] : 'Analysis pending');
+  result.className = lap.reason ? 'invalid' : '';
+  if (!remaining || (lap.eligible !== null && lap.photo !== 'pending')) return;
+  // The recorder can open a share link before either background job is done.
+  setTimeout(async () => {
+    let update = lap;
+    try {
+      const response = await fetch(base);
+      if (response.ok) update = await response.json();
+    } catch { /* Keep the loaded page and retry within the same budget. */ }
+    if (update.photo !== lap.photo) showPhoto(update);
+    showResult(update, remaining - 1);
+  }, refreshDelay);
 }
 
 function list(selector, values) {
@@ -84,7 +106,11 @@ async function loadLap() {
   const lap = await response.json();
   const setup = lap.setup;
   document.title = lap.author + ' · Rubinho lap #' + lap.id;
-  el('#identity').textContent = 'LAP #' + lap.id + (lap.clock === 'simulation' ? ' / SIMULATION' : ' / WALL TIME');
+  const course = el('#course').value;
+  el('#identity').textContent = [lap.track_name, lap.layout?.toUpperCase(), 'Lap #' + lap.id].filter(Boolean).join(' / ');
+  showResult(lap);
+  el('#telemetry').textContent = [lap.map_version, lap.clock === 'simulation' ? 'Simulation' : 'Wall time',
+    lap.start, lap.points + ' samples'].filter(Boolean).join(' · ');
   const ms = Math.round(lap.time_s * 1000);
   el('#time').textContent = Math.floor(ms / 60000) + ':' + ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
   el('#driver').textContent = lap.author;
@@ -98,7 +124,7 @@ async function loadLap() {
   const preset = setup.dependencies?.config_label || original;
   el('#config').textContent = [...new Set([preset, setup.name || setup.path].filter(Boolean))].join(' · ') || 'Configuration unavailable';
   el('#open').href = '/analyze?ids=' + lap.id;
-  el('#compare').href = '/?compare=' + lap.id;
+  el('#compare').href = '/?compare=' + lap.id + '&' + course;
   el('#json').href = base + '/download';
   if (lap.has_setup) {
     if (navigator.language.startsWith('pt')) {
@@ -129,7 +155,7 @@ async function loadLap() {
 loadLap().catch(() => {
   const back=document.createElement('a');
   back.className='btn accent';
-  back.href='/';
+  back.href='/?' + el('#course').value;
   back.textContent='Back to library';
   el('#status').replaceChildren('Recording unavailable.',back);
 });

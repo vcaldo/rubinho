@@ -22,6 +22,7 @@ function switchTab(live) {
   epoch++;
   dragging = null;
   liveMode = live;
+  useMap(live && watch.map || archiveMap);
   document.body.classList.toggle("live",live);
   document.body.classList.remove("alert");
   $("recordingsTab").setAttribute("aria-pressed",!live);
@@ -186,6 +187,12 @@ async function poll(version) {
     if (!response.ok) throw Error("Live unavailable");
     const data=await response.json();
     if (version!==epoch) return;
+    if (data.level && (data.level.toLowerCase()!==track.level || (data.layout || "gp")!==track.layout)) {
+      const map=await courseMap(data.level,data.layout);
+      if (version!==epoch) return;
+      watch.map=map;
+      useMap(map);
+    }
     updateLive(data,filter);
     if (!data.session || data.status==="finished" || data.status==="cancelled") delay=500;
   } catch(e) {
@@ -203,8 +210,4 @@ $("follow").onclick=()=>{
 };
 $("recordingsTab").onclick=()=>switchTab(false);
 $("liveTab").onclick=()=>switchTab(true);
-request("/api/map").then(map=>{
-  track=map;
-  $("lines").disabled=$("paving").disabled=!track.length;
-  loadRecordingFolders();
-}).catch(e=>message(e.message));
+loadRecordingFolders();

@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from tracks import interlagos
+from tracks import registry
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,9 +43,16 @@ sys.meta_path.insert(0, Boundary())
         self.assertIn(f"Rubinho Lap Recorder {VERSION} ", first)
 
     def test_map_link_and_distribution(self):
-        for file in ("web/header.html", "installer/setup.nsi", "installer/START HERE.txt", "README.md"):
-            self.assertIn(interlagos.DISTRIBUTION, (ROOT / file).read_text(encoding="utf-8"))
+        from web import courses
+        header = courses.page((ROOT / "web/header.html").read_bytes(), registry.DEFAULT).decode()
+        for course in registry.COURSES:
+            self.assertIn(course.DISTRIBUTION, header)
+            self.assertIn(course.MAP_VERSION, header)
+        for file in ("installer/setup.nsi", "installer/START HERE.txt", "README.md"):
+            for course in registry.COURSES:
+                self.assertIn(course.DISTRIBUTION, (ROOT / file).read_text(encoding="utf-8"))
         for file in ("installer/build.ps1", "installer/setup.ps1", "installer/setup.nsi", "installer/recorder.spec"):
             text = (ROOT / file).read_text(encoding="utf-8")
-            self.assertNotIn(interlagos.ARCHIVE.lower(), text.lower())
+            for course in registry.COURSES:
+                self.assertNotIn(course.ARCHIVE.lower(), text.lower())
             self.assertNotIn("experiments", text)

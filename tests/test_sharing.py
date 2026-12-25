@@ -133,7 +133,8 @@ class SharingTests(unittest.TestCase):
 
     def test_desktop_finish_photo_with_private_package_and_folder_upload(self):
         lap, pc = self.package()
-        recorder = rubinho_recorder.Attempt(print, self.root, driver=self.args.author, vehicle_id=9)
+        recorder = rubinho_recorder.Attempt(print, self.root, driver=self.args.author, vehicle_id=9,
+                                             user=self.root / "current")
         recorder.dependencies = dict(mods={}, unresolved=[])
         recorder.files = {lap["vehicle_config_path"]: pc}
         file = self.root / "human_test.json"
@@ -143,7 +144,8 @@ class SharingTests(unittest.TestCase):
             capture.assert_not_called()
             recorder.observe(dict(status="finished", laps=[1]))
             recorder.publish(file, lap)
-            capture.assert_called_once_with(rubinho_recorder.lab.DEFAULT_PORT, 9)
+            capture.assert_called_once_with(rubinho_recorder.lab.DEFAULT_PORT, 9, recorder.profile.GP_GATE,
+                                            self.root / "current")
         self.assertEqual(json.loads(self.get())["total"], 0)
         self.assertEqual(lap_photo.read(file)[1], png())
         package = self.root / "human_test_share.zip"

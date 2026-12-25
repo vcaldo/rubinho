@@ -27,9 +27,31 @@ be = {getPlayerVehicleID = function() return 7 end}
 function getPlayerVehicle() return {} end
 function getCurrentLevelIdentifier() return "Gheo_Interlagos" end
 
-nativeSpec = {level = "gheo_interlagos", name = "Gheo Interlagos"}
+nativeSpec = {courses = {{level = "gheo_interlagos", label = "Gheo Interlagos · GP",
+  groups = {}, signatures = {}}}}
+courseRules = dofile("recorder/course.lua")
 local source = "recorder/mod/lua/ge/extensions/rubinhoRecorder.lua"
 local mod = dofile(source)
+local course = nativeSpec.courses[1]
+local hide = true
+scenetree = {findObject = function() return {isHidden = function() return hide end} end}
+course.groups = {"gp", "alternative"}
+course.signatures = {["levels/demo/info.json"] = "release"}
+FS = {hashFileSHA1 = function() return "changed" end}
+mod.command("record")
+assert(hud.label == "Unsupported map version" and not mod.isRecording())
+FS.hashFileSHA1 = function() return "release" end
+courseRules.reset()
+hide = false
+mod.command("record")
+assert(hud.label == "Unsupported track or layout" and not mod.isRecording())
+hide = true
+course.mission = "gameplay/missions/gp/race.race.json"
+gameplay_missions_missionManager = {getForegroundMissionId = function() return "bike" end}
+assert(not courseRules.current())
+gameplay_missions_missionManager.getForegroundMissionId = function() return "GP" end
+assert(courseRules.current() == course)
+gameplay_missions_missionManager = nil
 local function poll() return mod.poll("one", "idle", false) end
 assert(not poll().action)
 name = "Player 1"
@@ -58,6 +80,9 @@ mod.onUpdate(4)
 assert(hud.status == "offline" and not mod.poll("two", "idle", false).action)
 
 assert(mod.setDriver("  José O'Neil  ") == "ok" and hud.custom)
+assert(mod.setContinuous(true) == "ok" and hud.continuous)
+assert(dofile(source).state().continuous)
+assert(mod.setContinuous(false) == "ok" and not hud.continuous)
 assert(saved.driver == "José O'Neil" and hud.driver == saved.driver)
 mod = dofile(source)
 assert(poll().driver == saved.driver and hud.editable)

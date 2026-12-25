@@ -1,6 +1,6 @@
 # Rubinho
 
-Record, share and compare GP laps on **Gheo Interlagos** in BeamNG.drive 0.41. The native recorder runs with the game alone. The Windows manager imports its files later. The AI bench can drive an existing line at the game AI's own speeds.
+Record, share and compare GP laps on **Gheo Interlagos** and **Spa-Francorchamps 2026** in BeamNG.drive 0.41. Drive in single player with the game alone. The Windows or SteamOS manager imports the native recordings, photos and car setups afterwards. The AI bench and racing-line study remain Interlagos projects.
 
 ## Components and entry points
 
@@ -15,20 +15,20 @@ Run Python commands from the repository root. The runtime uses Python 3.12 and t
 | BeamNG AI bench | `python -B ai_lap.py --lap FILE` | [bench/ai.py](bench/ai.py), [beamng/lapLab.lua](beamng/lapLab.lua) and single-player MCP. See [launch checks](LAUNCH.md). |
 | Local viewer and other recorders | `python -B -m dashboard`, `python -B record_lap.py` and `python -B record_telemetry.py` | [Dashboard](dashboard/README.md), MotionSim UDP or single-player MCP, respectively. |
 
-[shared/](shared/) owns telemetry, lap validation, the package and photo formats, projection and comparable metrics. [beamng/](beamng/) owns MCP, vehicle snapshots, route handling, capture and the simulation clock. [tracks/](tracks/README.md) documents the only supported GP and what a future track integration must supply. The [experimental optimizer](experiments/README.md) is a separate consumer. No release step runs or installs it.
+[shared/](shared/) owns telemetry, lap validation, the package and photo formats, projection and comparable metrics. [beamng/](beamng/) owns MCP, vehicle snapshots, route handling, capture and the simulation clock. [tracks/](tracks/README.md) defines each GP layout and explains how to calibrate another one. The [experimental optimizer](experiments/README.md) is a separate consumer. No release step runs or installs it.
 
 Run `python -B -m unittest discover -s tests -v` for the main offline suite. Use a Lua 5.1 VM for the queue and mod checks. Install Node to include the chart, lap details and leaderboard checks in that command.
 
 ## Public lap library
 
-Visit [rubinho.dibre.fun](https://rubinho.dibre.fun) to search by driver or vehicle. Open a row to see the lap, car, selected parts, tuning and available downloads. The website is read-only. Publish from Rubinho Lap Recorder or `record_lap.py` with a public driver name. No account is needed. Names are self-reported. Desktop packages include the original vehicle save. Older JSON-only recordings remain available with their original data.
+Select [Interlagos GP](https://rubinho.dibre.fun/?track=interlagos&layout=gp) or [Spa GP](https://rubinho.dibre.fun/?track=spa&layout=gp) in the top navigation. Search by driver or vehicle. A direct link such as `/laps/84` selects the recorded layout automatically, including for historical Interlagos links. Open a row to see the lap, car, selected parts, tuning and available downloads. The website is read-only. Publish from Rubinho Lap Recorder or `record_lap.py` with a public driver name. No account is needed. Names are self-reported. Desktop packages include the original vehicle save. Older JSON-only recordings remain available with their original data.
 
 ### Analyze public laps
 
-Choose **Analyze Lap** in the [library](https://rubinho.dibre.fun/) or [leaderboard](https://rubinho.dibre.fun/leaderboard). Choose **Compare Laps**, check two to four recordings, then press the button again. Drivers, vehicles and setups can differ. The first selection is A. Change **Reference** to move another lap to A. **Copy link** shares the ordered selection at `/analyze?ids=ID,ID`. One ID opens an individual lap.
+Choose **Analyze Lap** in the [library](https://rubinho.dibre.fun/) or [leaderboard](https://rubinho.dibre.fun/leaderboard). Choose **Compare Laps**, check two to four recordings from the same layout, then press the button again. Drivers, vehicles and setups can differ. The first selection is A. Change **Reference** to move another lap to A. **Copy link** shares the ordered selection at `/analyze?ids=ID,ID`. One ID opens an individual lap.
 
 - Hover over any chart or the map, then click or tap to pin. Use the arrow buttons or Left/Right with a canvas focused. Unpin or press Escape to resume inspection. Drag the map, zoom with +/− or the wheel, and use Fit. Chart zoom centers on the sample. Use the slider to pan and Full lap to reset.
-- **Map** defaults to **Fastest by section** for two to four laps with the same clock, **Lap color** for mixed clocks and **Speed** for a single lap. In **Fastest by section**, each stretch of the reference line takes the color of the quickest lap in the corresponding **Corner groups** row, including any straight in that group. Hover or tap to see each time and the gap to the runner-up. White marks a tie at the displayed millisecond precision. Gray means at least one time is missing. Neither counts as a win.
+- **Map** defaults to **Fastest by section** for two to four laps with the same clock and start type, **Lap color** for mixed clocks or starts and **Speed** for a single lap. In **Fastest by section**, each stretch of the reference line takes the color of the quickest lap in the corresponding **Corner groups** row, including any straight in that group. Hover or tap to see each time and the gap to the runner-up. White marks a tie at the displayed millisecond precision. Gray means at least one time is missing. Neither counts as a win.
 - The charts start with **Speed**, **Cumulative Δ vs A** for comparable laps, **Driver actions**, **Engine RPM** and **Gear**. **Steering**, **Pedals** and **G-forces** follow. Charts without data are hidden.
 - Hover over, focus or tap the **?** beside a chart title for a quick explanation. Select **Chart guide** next to the map controls to jump to **How to read the charts** below the lap breakdown.
 - **Driver actions** shows one strip per lap. Select a strip to inspect that lap at that distance. In comparisons, the turn labels use the fastest lap’s color when there is a winner. Switch **Pedals** between **Applied** and **Driver input** to change both charts. Clutch use appears in **Driver actions** only.
@@ -37,17 +37,18 @@ Choose **Analyze Lap** in the [library](https://rubinho.dibre.fun/) or [leaderbo
 - Speed is in km/h. The average is recorded distance divided by lap duration. Map coloring uses recorded speed, longitudinal G or pedal application when available. Each lap keeps its color and line pattern across the comparison charts. Select a speed in the toolbar to highlight that lap on the charts and map. Select it again to restore all laps. Pedals and G-forces are split by channel so the values for each lap are visible together. Select channels, switch between applied and input pedals, inspect wheel contact and jump to estimated exits or kerbs. A dash means unavailable.
 - Individual charts use driven distance. Comparisons use the same projected circuit distance and interpolated forward crossings as the local dashboard. Sections start at reference zero, which can differ from the recording gate. The accumulated delta sums the displayed 100 m section times (including the short last section), stops at the first missing split and can differ slightly from the total due to rounding. Green means faster than A. Wall time and simulation time have separate rankings and no cross-clock deltas. Slow motion affects wall time. Legacy start lines can differ.
 - Corner groups use the project's informal boundaries. Entry and exit are the first and last speeds inside the group with a measured boundary crossing. Estimated apex speed uses a sample within 3 m of the strongest reference bend, measured using directions five segments before and after it. This is a geometric estimate for the group. Minimum speed and its gear are separate. Brake is the first applied reading ≥10% and power the first ≥90% at or after minimum speed. Positions are reference metres.
-- Rankings include all submitted laps by default. Filter by driver, vehicle, configuration, clock or track limits. Positions, driver bests and leader gaps reflect the filtered results. **Track exit** uses the unchanged four-wheel rule and 0.35 m allowance. **No exit detected** requires every section, no sample gap over 0.15 s and at least one definitely inside tyre at each sample. Otherwise the result is **Unknown** unless an exit was detected. **Pending** means analysis is queued. These are estimates, not official validation. Changing the event threshold only affects inspection.
-- The server uses the repository calibration directly, assuming the published Gheo Interlagos layout. No game files or local installation are needed for analysis. Unlike the local dashboard it cannot verify an uploader's mod against the calibration CRCs.
+- Each track and layout has its own library and leaderboard. The leaderboard only includes analyzed laps that complete the course in the racing direction and pass the server checks. Times, personal bests and gaps are grouped by clock and start type. Filter by driver, vehicle, configuration, clock, start or track limits. Rankings reflect the current filters. Switch layouts to clear the comparison and filters.
+- **Track exit** uses the four-wheel rule and 0.35 m allowance. **No exit detected** requires every section, no sample gap over 0.15 s and at least one definitely inside tyre at each sample. **Unknown** means incomplete evidence, for example in an uncertain Interlagos section. These laps remain eligible if they pass the course checks and have no detected exit. **Pending** laps stay out of the ranking until checked. Changing the event threshold only affects inspection.
+- The server verifies the declared level, layout, map revision and gate, then checks the trajectory and tyre data against the bundled calibration. It cannot authenticate the player's installation. [Course rules](tracks/README.md) describe the checks, legacy fallback and limitations.
 
 
 ### Windows installer
 
-Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.exe) and run it as your Windows user. Gheo Interlagos is distributed separately. Keep your installed copy. If missing, use [GheoLei’s Interlagos release on BeamNG](https://www.beamng.com/threads/interlagos-circuit-free.111694/) and put the original ZIP in the active user folder under **mods**. Keep one compatible release enabled. The manager’s **Get Map** button opens the same page.
+Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.exe) and run it as your Windows user. Keep your installed maps. To add a track, select it in Rubinho and use **Get Map** for [GheoLei’s Interlagos](https://www.beamng.com/threads/interlagos-circuit-free.111694/) or [Spa-Francorchamps V11122026](https://buymeacoffee.com/gheolei/e/570029). With BeamNG closed, click **Install Map ZIP** and pick the original download. Rubinho checks it before copying it into the active user folder. Enable one compatible release per track. Both can coexist.
 
-1. Close BeamNG. Setup 1.6.2 installs the native recorder and checks the map. If detection fails, click **Browse** in Rubinho, select the directory shown under **Manage User Folder → Open in Explorer** in the launcher and click **Install Mod**. The map status reports missing, disabled, ambiguous or incompatible releases. Check it again by reopening Rubinho. Existing map ZIPs are never replaced or removed.
+1. Close BeamNG. Setup 1.7.0 installs the native recorder and checks the maps. If detection fails, click **Browse** in Rubinho, select the directory shown under **Manage User Folder → Open in Explorer** in the launcher and click **Install Mod**. The map status reports missing, disabled, ambiguous or incompatible releases. Check it again by reopening Rubinho. Existing map ZIPs are never replaced or removed.
 2. Check the publishing preference in Rubinho and close it. Native attempts use the last saved preference, initially private without a saved choice. The desktop checkbox defaults to enabled. Turn it off before closing for private laps. Automatic publication requires sharing both at capture and at import.
-3. Open only BeamNG and follow the [in-game controls](#beamng-controls-and-hud) or [START HERE.txt](installer/START%20HERE.txt). Open Rubinho later to import finished laps automatically. Use **Open recordings folder** to see them.
+3. Open only BeamNG and follow the [in-game controls](#beamng-controls-and-hud) or [START HERE.txt](installer/START%20HERE.txt). Open Rubinho later to import finished laps from all supported layouts automatically. Use **Open recordings folder** to see them.
 4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
 
 Before **Install Mod**, close the game and its launcher. Rubinho checks the running processes independently of MCP before changing the ZIP. A matching installation stays in place. If an earlier version reported a Lua error in `ui/apps.lua` after a live update, exit and restart BeamNG to remount the ZIP. Use `python -B -m installer --verify` to check the files without writing.
@@ -61,7 +62,16 @@ python3 -B -m installer --install
 python3 -B -m installer --verify
 ```
 
-The default folder is `~/.local/share/Steam/steamapps/compatdata/284160/pfx/drive_c/users/steamuser/AppData/Local/BeamNG/BeamNG.drive/current`. For a different library set `STEAM_COMPAT_DATA_PATH` to that library's `compatdata/284160` directory. To target a custom folder directly, add `--user-folder "/absolute/path/to/current"` to both commands. The installer places only `RubinhoRecorder.zip` in `mods/`. It checks the separately installed map. Exit codes are 0 for a matching recorder and map, 1 for an installation or folder problem, 2 for a missing map, 3 for a disabled, ambiguous or incompatible map and 4 if the game is running or its state could not be verified.
+When a map is missing, use a local ZIP on the same device. Keep the original file. For example, with the game closed, run
+
+```sh
+python3 -B -m installer --install --track gheo_spa_2026/gp --map-zip ~/Downloads/Gheo_Spa_2026V11122026.zip
+python3 -B -m installer --verify --track gheo_spa_2026/gp
+```
+
+Use `gheo_interlagos/gp` for Interlagos. Without a track argument Rubinho checks all installed profiles and needs at least one compatible map.
+
+The default folder is `~/.local/share/Steam/steamapps/compatdata/284160/pfx/drive_c/users/steamuser/AppData/Local/BeamNG/BeamNG.drive/current`. For a different library set `STEAM_COMPAT_DATA_PATH` to that library's `compatdata/284160` directory. To target a custom folder directly, add `--user-folder "/absolute/path/to/current"` to both commands. Without `--map-zip` the installer places only `RubinhoRecorder.zip` in `mods/`. Exit codes are 0 for a matching recorder and map, 1 for an installation or folder problem, 2 for a missing map, 3 for a disabled, ambiguous or incompatible map and 4 if the game is running or its state could not be verified.
 
 Restart BeamNG, check that Rubinho is enabled in Mod Manager and bind the Gameplay controls or add the Rubinho UI app. Close the manager, record a full GP lap and check `settings/rubinho/laps/` and `screenshots/rubinho/` under the same prefix. On the Deck in Desktop Mode with Tk, run `python3 -B rubinho_recorder.py` to import them. The signed executable and its updater target Windows. Refresh the Deck mod with the commands above when its source changes.
 
@@ -77,11 +87,13 @@ Capture and upload run in the background. The original recording is saved even i
 
 ### BeamNG controls and HUD
 
-**Native mode** runs entirely in single-player BeamNG. With the manager closed, press **Record** anywhere on Gheo Interlagos. Drive through the yellow line, complete the GP in the racing direction and cross again. **Restart** discards the attempt and arms again in place. **Cancel** discards it. No placement, MCP server or external process is required. To install from source or refresh after an executable-only update, launch `python -B rubinho_recorder.py` and click **Install Mod**. This creates `mods/RubinhoRecorder.zip` in the selected user folder. Remove that ZIP with the game closed to uninstall the mod.
+**Native mode** runs entirely in single-player BeamNG. With the manager closed, press **Record** anywhere on either supported GP layout. Drive through the yellow line, complete the GP in the racing direction and cross again. **Restart** discards the attempt and arms again in place. **Cancel** discards it. No placement, MCP server or external process is required. To install from source or refresh after an executable-only update, launch `python -B rubinho_recorder.py` and click **Install Mod**. This creates `mods/RubinhoRecorder.zip` in the selected user folder. Remove that ZIP with the game closed to uninstall the mod.
 
-The mod embeds a private instance of the human recorder in `beamng/lapLab.lua`. It keeps the GP time trial start node 5, forward horizontal normal, 17.5 m half-width and first sample across the line on the simulation clock. The Hirochi-only `lapRec.lua` uses a different line and file format. Native attempts also require 11 ordered checkpoints within 45 m of the calibrated centerline stations. A reverse return, missing checkpoint, reset, car switch, jump or 30-minute simulation timeout discards the attempt. This is a course check, independent of track limits. The existing MCP short start retains its live tyre warnings.
+The native recorder uses the first simulation frame across the GP time trial's start node 5. The approach is untimed. A forward crossing opens a lap. The next forward crossing after a full circuit closes it. The HUD defaults to **One lap**. Choose **Continuous** before arming to start a new lap on the very same sample, with no reset or placement. The recorder tags entry speed ≥0.5 m/s as `rolling` and lower speeds as `standing`. Duration, distance and top speed retain their original definitions.
 
-The active user folder holds `settings/rubinho/laps/ID.json` (human telemetry with `clock`, `gate`, `reference` and a `human_native_` run ID), an optional matching `.setup` snapshot and a `.publish` marker for shared attempts. Images use `screenshots/rubinho/rubinho_ID.png` or `rubinho_ID_current.png`. Import retains the originals, marks completed IDs with `.imported` and uses the existing desktop photo metadata and retry queue. A missing setup leaves a JSON-only lap. MotionSim still uses elapsed wall time and its session-specific line. The comparison page identifies both methods and suppresses time differences across clocks.
+Interlagos retains its 17.5 m gate half-width and 11 ordered checkpoints of radius 45 m. Spa uses 8 m and 20 checkpoints of radius 12 m. A reverse return, missing or out-of-order checkpoint, detected four-wheel exit, jump, reset, car switch or 30-minute simulation timeout discards the attempt. Kerb contact alone is allowed. In Continuous the timer clears after an invalidation and starts fresh at the next forward crossing. A car or layout change ends the session. A one-lap attempt needs another **Record**. See [measurements and limitations](tracks/README.md).
+
+The active user folder holds `settings/rubinho/laps/ID.json` (human telemetry with `level`, `layout`, `map_version`, `start`, `clock`, `gate`, `reference` and a `human_native_` run ID), an optional matching `.setup` snapshot and a `.publish` marker for shared attempts. Images use `screenshots/rubinho/rubinho_ID.png` or `rubinho_ID_current.png`. Import retains the originals, marks completed IDs with `.imported` and uses the existing desktop photo metadata and retry queue. A missing setup leaves a JSON-only lap. MotionSim still uses elapsed wall time and its session-specific line. The comparison page identifies both methods and suppresses time differences across clocks.
 
 1. In single-player Freeroam, select your vehicle and configuration. The mod uses player one's custom display name, then the online player name BeamNG provides. If neither is usable, enter a **Fallback driver** in the manager.
 2. Under **Options → Controls → Gameplay**, search for **Rubinho**. Bind each action to a wheel, joystick or keyboard button. The mod assigns no default keys.
@@ -89,7 +101,7 @@ The active user folder holds `settings/rubinho/laps/ID.json` (human telemetry wi
 
 Click the pencil next to the driver in the HUD before recording, enter a name and choose **Save**. **Auto** restores the BeamNG name. The override stays in `settings/rubinhoRecorder.json` and only applies to new laps.
 
-**Desktop short start** remains available. Keep the manager open and enable **Options → Advanced → Enable MCP server**. When the manager shows **BeamNG connected**, the controls work as follows.
+**Desktop short start** remains available. Select **One lap**, keep the manager open and enable **Options → Advanced → Enable MCP server**. When the manager shows **BeamNG connected**, the controls work as follows.
 
 | Action | Effect |
 |---|---|
@@ -100,6 +112,8 @@ Click the pencil next to the driver in the HUD before recording, enter a name an
 The first forward crossing starts the simulation clock. The next valid crossing saves one lap. Restart repeats the position, speed, heading and setup checks. An ordinary vehicle reset, switch or teleport still invalidates the run. The same driver is used in the JSON, share ZIP and upload queue even if the profile later changes.
 
 ### Native validation on BeamNG 0.41
+
+See [Spa and Interlagos release validation](SPA_VALIDATION.md) for the 1.7.0 matrix. The following earlier tests predate the continuous mode and native exit check.
 
 On 2026-12-25 the Steam build recorded two AI-driven single-player laps using the native controls with the desktop manager closed. MCP launched the AI and triggered the controls. Both native durations matched the independent bench run to the displayed millisecond. These were integration tests, with estimated track exits on both laps.
 
@@ -173,14 +187,18 @@ The usual recording and MCP requirements still apply during capture. Each comple
 
 All paths are relative to https://rubinho.dibre.fun. Responses are JSON except for attachments. The public API has no client authentication. Any HTTP client can submit a valid recording with a driver name. Use `/laps/ID` for a shareable web page.
 
+The library, leaderboard and track endpoints accept `?track=spa&layout=gp` or `?track=interlagos&layout=gp`. Interlagos GP is the default for existing clients. Append `&before=ID` to the same query when paging. A missing or incompatible course on a modern upload is an error.
+
 | Method and path | Request and result |
 | --- | --- |
-| `GET /api/leaderboard` | Same newest-first pagination as the library. Each row adds position, gap_s and driver_best within its clock, configuration, setup_hash and validity (exit, clear, unknown or null while pending). The browser reranks filtered rows. No samples. |
+| `GET /api/tracks` | Supported track slugs, level IDs, layouts, release IDs and display names. |
+| `GET /api/leaderboard` | Eligible laps only, fastest first within each clock and start type. Each row adds position, gap_s, driver_best, configuration, setup_hash and validity. Continue with the previous next_before ID. The browser reranks filtered rows. |
 | `GET /api/track` | Calibrated sections, terrain outlines, reference length and tyre allowance in metres. |
 | `GET /api/laps/ID/analysis` | Human summary, points (v in km/h, t in seconds, d driven and s projected metres), wheel limits, events, alternate exit thresholds, splits, corner groups, minimum and average speeds. Use the existing metadata endpoint for setup data. Supports gzip. |
-| `GET /api/compare?ids=A,B` | Two to four distinct numeric IDs, reference first. Returns ids, section length and delta_s arrays in the same order, starting at zero. Empty arrays indicate incompatible clocks. Fetch individual analyses for overlays. |
+| `GET /api/compare?ids=A,B` | Two to four distinct numeric IDs on one layout, reference first. Returns ids, section length and delta_s arrays in the same order, starting at zero. Empty arrays indicate incompatible clocks or starts. Fetch individual analyses for overlays. |
 | `GET /api/laps` | Returns `{total, laps, next_before}` with up to 50 metadata rows, newest first. Pass `?before=ID` using the previous `next_before` until it is null. |
-| `GET /api/laps/ID` | Returns `id`, `author`, `uploaded_at` (UTC), `time_s`, `distance_m`, `top_speed_kmh`, `points`, `vehicle`, `has_setup`, `clock` (`wall` or `simulation`) and `setup` with available configuration details, dependencies, selected parts, saved overrides and effective tuning. |
+| `GET /api/laps/ID` | Lap, driver, time, speed, distance, vehicle, clock, start, course identity and setup details. Includes `validity`, `eligible` (null while pending), and any exclusion `reason`. |
+| `GET /api/laps/ID/configuration` | Vehicle-only ZIP with the saved .pc and optional companion info JSON. |
 | `GET /api/laps/ID/download` | Returns the exact original bytes as a JSON attachment named `lap_ID.json`. |
 | `GET /api/laps/ID/photo` | Returns the finish photo as `image/png`, or 404 when unavailable. The lap detail, submission and fingerprint check return `photo` as `external`, `current`, `pending`, `failed` or null. |
 | `POST /api/laps/ID/photo` | Send the raw PNG with `Content-Type: image/png` and the same `X-Author` as the original lap. A matching retry returns HTTP 200. A conflicting submission returns HTTP 409. |
@@ -192,7 +210,7 @@ The first `POST /api/laps` can include `X-Rubinho-Photo: external/SHA256` or `cu
 
 ZIP upload accepts one top-level lap JSON, its exact `vehicles/MODEL/NAME.pc` and optional sibling `info_NAME.json`. Limits are 24 MiB per request, 48 MiB for expanded lap JSON and 1 MiB per setup file. The API checks the recorded SHA-256 and model and rebuilds the ZIP with approved entries only. An identical JSON recording under the same name can gain its missing setup. A conflicting package for an existing trajectory returns HTTP 409. No upload replaces the first driver's files.
 
-The server accepts MotionSim and human Interlagos telemetry (`rubinho.telemetry/1`) files up to 24 MiB with `info` and `path`, including legacy and current vehicle metadata. It checks finite numbers, first-point orientation, point count, chronological times and summary values against the samples with rounding tolerances. The ordered x, y, z, t and v samples identify duplicates regardless of filename, whitespace or author. These checks do not prove a lap was driven in the game. Compare times only for compatible routes and starts.
+The server accepts legacy Interlagos MotionSim and supported human telemetry (`rubinho.telemetry/1`) files up to 24 MiB with `info` and `path`, including legacy and current vehicle metadata. It checks finite numbers, first-point orientation, point count, chronological times and summary values against the samples with rounding tolerances. The ordered x, y, z, t and v samples identify duplicates regardless of filename, whitespace or author. These checks do not prove a lap was driven in the game. Compare times only for compatible routes and starts.
 
 Errors include 400 for invalid input, 404 for missing laps, 413 for oversized files, 415 for the wrong content type, 429 for busy uploads or over 60 requests per IP per minute, and 503 for unavailable storage. The proxy may return its own error body.
 
@@ -289,12 +307,12 @@ If MCP is unavailable, the player has no car or the save cannot be verified, rec
 
 The desktop recorder and `record_telemetry.py` show **TRACK LIMITS EXCEEDED** in the upper left and turn the in-game timer yellow for the rest of the lap and its result. The warning uses the dashboard's four-wheel estimate, including the 0.35 m allowance. It needs a matching calibrated track and wheel samples. No warning does not prove a clean lap. Timing, recording and publishing continue unchanged.
 
-1. Load **Gheo Interlagos in single player** on BeamNG.drive 0.41. Enable **Options → Advanced → Enable MCP server**. Use Grid Start or the [manual short start](#experimental-short-start) and face the normal racing direction. Keep the game unpaused. Run only one recorder or AI experiment at a time.
+1. Load **Interlagos GP or Spa GP in single player** on BeamNG.drive 0.41. Enable **Options → Advanced → Enable MCP server**. Use Grid Start or the [manual short start](#experimental-short-start) and face the normal racing direction. Keep the game unpaused. Run only one recorder or AI experiment at a time.
 2. Apply your setup and run `python -B record_telemetry.py` from the repository root. The recorder [saves the car](#save-the-car-with-a-human-recording) before arming the gate. The default yellow line is the GP time trial start/finish gate. No previous lap or data folder is required. To match a previous recording, use `python -B record_telemetry.py --reference laps/FILE_NAME.json` with an existing lap.
 3. Drive through the yellow line. The first forward crossing starts the recording. Each subsequent valid crossing saves a JSON file under `human_runs/` and starts the next lap. Stop with Ctrl+C or use `--laps 1` for a single lap. A reset, teleport, vehicle change or timeout (default 900 seconds per crossing) ends the session. Completed files are kept.
-4. Refresh the dashboard and select the human recording. To use the same geometry for the AI, pass the saved file to `python -B ai_lap.py --lap human_runs/FILE_NAME.json`.
+4. Refresh the dashboard and select the human recording. For Interlagos only, pass the saved file to `python -B ai_lap.py --lap human_runs/FILE_NAME.json`.
 
-**Timing change.** The default gate is pinned to startNode 5 in the mod's `gameplay/missions/gheo_interlagos/timeTrial/001-InterlagosGPTT/race.race.json` at (-479.4905, -272.3583, 137.0773) m. Its horizontal normal points along the racing direction, opposite the road links. Grid Start is the spawn before the line. The GP gate is about 9.7 m past the dashboard distance origin. The 35 m gate and half-lap distance check use the existing crossing rules with a 4,309.945 m GP centreline. Earlier sessions used a recorded lap's gate. Match gates and clocks before comparing times. MotionSim and AI timing are unchanged.
+**Interlagos timing.** The default gate is pinned to startNode 5 in the mod's `gameplay/missions/gheo_interlagos/timeTrial/001-InterlagosGPTT/race.race.json` at (-479.4905, -272.3583, 137.0773) m. Its horizontal normal points along the racing direction, opposite the road links. Grid Start is the spawn before the line. The GP gate is about 9.7 m past the dashboard distance origin. The 35 m gate and half-lap distance check use the existing crossing rules with a 4,309.945 m GP centreline. Earlier sessions used a recorded lap's gate. Match gates and clocks before comparing times. MotionSim and AI timing are unchanged.
 
 This recorder uses the repository copy of `beamng/lapLab.lua` through MCP, leaves vehicle controls alone and needs no MotionSim setup. It supports `--port`, `--request-timeout`, `--timeout` and `--dir` like the AI script. The default timeout is 900 wall seconds. Custom directories are outside the default dashboard archive. BeamMP disables MCP in multiplayer.
 
@@ -315,7 +333,7 @@ The build needs no map or game installation. It writes `Rubinho-Setup.exe` in `R
 
 Run the installed executable with `--install-mod` to install and verify, or `--verify-install` for a read-only check. Exit 0 confirms both the installed recorder and GP calibration. Exit 1 indicates an unavailable user folder or mod problem. Exit 2 means the map is missing. Exit 3 means it is disabled, ambiguous, unreadable or incompatible. Setup can install the recorder before the track is present.
 
-For **human telemetry**, stop your car in single player on Gheo Interlagos with MCP enabled and the game unpaused. Hold the brake. Use one of these commands to reset and place the current car facing forward. The first stops after placement. The second also arms the recorder for one lap after checking position, speed and heading.
+For **human telemetry**, stop your car in single player on either GP track with MCP enabled and the game unpaused. Hold the brake. Use one of these commands to reset and place the current car facing forward. The first stops after placement. The second also arms the recorder for one lap after checking position, speed and heading.
 
 ```powershell
 python -B record_telemetry.py --spawn-start 1080

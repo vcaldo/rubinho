@@ -5,7 +5,7 @@
     "ctx": "tlua",
     "onDown": "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder.command('record')",
     "title": "Rubinho: Record lap",
-    "desc": "Record a GP lap from the next forward crossing. Desktop mode uses the short start."
+    "desc": "Start timing at the next forward GP crossing. Select Continuous in the Rubinho app to keep recording."
   },
   "rubinho_cancel": {
     "cat": "gameplay",

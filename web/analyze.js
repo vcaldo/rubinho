@@ -335,7 +335,8 @@ function card(lap,i) {
     speeds.append(item);
   }
   speeds.append("km/h");
-  box.append(link,stats,element("p","",lap.distance_m.toFixed(1)+" m · "+limits[lap.validity]),speeds);
+  box.append(link,stats,element("p","",lap.distance_m.toFixed(1)+" m · "+
+    (lap.reason || limits[lap.validity]) + (lap.start ? " · " + lap.start : "")),speeds);
   if (lap.photo==="external" || lap.photo==="current") {
     const shot=element("a","lapShot");
     shot.href="/api/laps/"+lap.id+"/photo";
@@ -508,7 +509,8 @@ function go(label,i,s) {
   return button;
 }
 function difference(i,v,base) {
-  if (!i || !Number.isFinite(v) || !Number.isFinite(base) || laps[i].clock!==laps[0].clock) return "—";
+  if (!i || !Number.isFinite(v) || !Number.isFinite(base) ||
+      laps[i].clock!==laps[0].clock || laps[i].start!==laps[0].start) return "—";
   const delta=v-base;
   return element(Math.abs(delta)>=.1?"strong":"span",delta<0?"gain":delta>0?"loss":"",signed(delta));
 }
@@ -567,14 +569,18 @@ async function start() {
   if (!/^[1-9]\d{0,17}(,[1-9]\d{0,17}){0,3}$/.test(ids.join(",")) || new Set(ids).size!==ids.length) {
     return unavailable("Choose one to four different laps from the library.");
   }
-  track=await request("/api/track");
+  track=await request("/api/track?"+$("course").value);
   if (ids.length>1) comparison=await request("/api/compare?ids="+ids.join(","));
   const recordings=await Promise.all(ids.map(loadLap));
   const sameClock=recordings.every(l=>l.clock===recordings[0].clock);
+  const sameStart=recordings.every(l=>l.start===recordings[0].start);
   const sameGate=recordings.every(l=>measurement(l)===measurement(recordings[0]));
-  $("warning").hidden=sameClock && sameGate;
-  if (!sameGate) $("warning").textContent=(sameClock ? "" : "Wall and simulation times are not directly comparable. Time differences across clocks are unavailable. ")+
-    "Finish lines differ. Compare corresponding sections by distance.";
+  $("warning").hidden=sameClock && sameStart && sameGate;
+  $("warning").textContent=[
+    sameClock ? "" : "Wall and simulation clocks differ. Cross-clock deltas are unavailable.",
+    sameStart ? "" : "Start types differ. Compare speeds and paths separately.",
+    sameGate ? "" : "Finish lines differ. Compare corresponding sections by distance."
+  ].filter(Boolean).join(" ");
   $("referenceLabel").hidden=$("inspectLap").hidden=ids.length===1;
   $("inspectLap").onchange=()=>{
     const i=Number($("inspectLap").value);
@@ -585,7 +591,7 @@ async function start() {
       message("No nearby sample for that lap.");
     }
   };
-  $("add").href="/?compare="+ids[0];
+  $("add").href="/?compare="+ids[0]+"&"+$("course").value;
   if (ids.length>1) {
     $("pageTitle").textContent="Lap comparison";
     document.querySelector(".tip").textContent="Select a speed below to highlight a lap. Tap a point to pin it.";
@@ -606,7 +612,7 @@ async function start() {
   for (const option of [...$("paint").options].slice(2)) {
     if (!recordings.some(l=>l.points.some(p=>Number.isFinite(p[option.value])))) option.remove();
   }
-  if (comparison && sameClock) {
+  if (comparison && sameClock && sameStart) {
     sections=fastestSections(recordings,track.sections);
     $("paint").add(new Option("Fastest by section","sections"),1);
   }

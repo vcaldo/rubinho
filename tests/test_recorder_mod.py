@@ -103,7 +103,7 @@ class RecorderModTests(unittest.TestCase):
         window.user.get.return_value = str(self.folder)
         self.archive.parent.mkdir()
         self.enterContext(patch.object(app.track_install, "check",
-                                       return_value=self.archive.parent / app.track.ARCHIVE))
+                                       return_value=self.archive.parent / app.registry.DEFAULT.ARCHIVE))
         window.track_status = Mock()
         window.author.get.return_value = "Fallback"
         window.upload.get.return_value = False

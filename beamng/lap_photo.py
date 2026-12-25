@@ -6,7 +6,7 @@ import tempfile
 import time
 import uuid
 from contextlib import suppress
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from beamng import mcp
 from shared import photos
@@ -17,10 +17,11 @@ WRITE_TIMEOUT = 4  # wall seconds for the asynchronous PNG
 POLL = 0.05  # seconds between file checks
 MAX_DELAY = 1  # seconds before a queued finish is too old to photograph
 LOG = logging.getLogger("rubinho")
+PROTON_USER = PureWindowsPath("C:/users/steamuser/AppData/Local/BeamNG/BeamNG.drive/current")
 
 # Use our own render target. The built-in thumbnail helper also hides the player's
 # UI and changes anti-aliasing. Let the game dispose of the view even on a lost reply.
-RENDER = """
+RENDER_TEMPLATE = """
 local veh = getPlayerVehicle(0)
 if (MPCoreNetwork and MPCoreNetwork.isMPSession()) or not veh or veh:getID() ~= %(vehicle)d then
   return 'unavailable'
@@ -45,10 +46,13 @@ local function render(job)
     local gate = vec3(GATE_X, GATE_Y, GATE_Z)
     local side = (gate - center):dot(right) < 0 and -1 or 1
     local offset = forward * 0.85 + right * (0.53 * side) + up * 0.32
-    local distance = math.max(5, box:getHalfExtents():length() * 2.8)
+    -- One render frame elapses before saveToDisk. Leave room for rolling finishes.
+    local velocity = car:getVelocity()
+    local lead = velocity * math.min(0.03, 2 / math.max(velocity:length(), 1))
+    local distance = math.max(5, box:getHalfExtents():length() * 3.2)
     local q = quatFromDir(-offset, up)
     local mat = QuatF(q.x, q.y, q.z, q.w):getMatrix()
-    mat:setPosition(center + offset * distance)
+    mat:setPosition(center + lead + offset * distance)
     local manager = RenderViewManagerInstance
     view = manager:getOrCreateView(name)
     view.luaOwned = true
@@ -76,15 +80,25 @@ else
 end
 return FS:getUserPath()
 """
-for axis in "xyz":
-    RENDER = RENDER.replace("GATE_" + axis.upper(), str(GP_GATE[axis]))
 
 
-def capture(port, vehicle_id):
+def render_script(gate):
+    render = RENDER_TEMPLATE
+    for axis in "xyz":
+        render = render.replace("GATE_" + axis.upper(), str(gate[axis]))
+    return render
+
+
+RENDER = render_script(GP_GATE)
+
+
+def capture(port, vehicle_id, gate=GP_GATE, user=None):
     name = uuid.uuid4().hex
     client = mcp.McpClient(f"http://127.0.0.1:{port}/mcp", REQUEST_TIMEOUT)
     # The recorder already initialized BeamNG's MCP server before timing started.
-    root = Path(client.lua(RENDER % dict(name=name, vehicle=vehicle_id)))
+    reply = client.lua(render_script(gate) % dict(name=name, vehicle=vehicle_id))
+    # Proton reports a Windows path. Use the same host folder as the manager's inbox.
+    root = user if user and PureWindowsPath(reply) == PROTON_USER else Path(reply)
     if not root.is_absolute():
         raise ValueError("Player vehicle unavailable")
     folder = root / "screenshots" / "rubinho"
@@ -111,11 +125,11 @@ def capture(port, vehicle_id):
                 path.unlink()
 
 
-def take(port, vehicle_id, requested):
+def take(port, vehicle_id, requested, gate=None, user=None):
     try:
         if time.monotonic() - requested > MAX_DELAY:
             raise TimeoutError("Photo request expired")
-        return capture(port, vehicle_id)
+        return capture(port, vehicle_id, gate, user) if gate else capture(port, vehicle_id)
     except Exception as error:
         # A renderer, MCP or filesystem error must never interrupt a recording.
         LOG.warning("Photo capture failed: %s", error)

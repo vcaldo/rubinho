@@ -673,6 +673,14 @@ local function accept(id, t, frame)
     local point = native.checkpoints[nextIndex]
     if point and (pos.x - point[1])^2 + (pos.y - point[2])^2 < native.radius^2 then
       run.nextCheckpoint = nextIndex + 1
+    elseif point then
+      for i = nextIndex + 1, #native.checkpoints do
+        local later = native.checkpoints[i]
+        if (pos.x - later[1])^2 + (pos.y - later[2])^2 < native.radius^2 then
+          run.status = 'Checkpoint out of order'
+          return
+        end
+      end
     end
     if lateral < gate.halfWidth and (run.lastSide >= 0) ~= (side >= 0) then
       if side < 0 or not crossed or point then
@@ -682,6 +690,10 @@ local function accept(id, t, frame)
     end
   end
   if crossed or ((run.lapStart or run.opts.startIndex) and t >= (run.nextSample or 0)) then
+    if native and native.invalid then
+      local reason = native.invalid(frame)
+      if reason then run.status = reason; return end
+    end
     frame.t = t
     run.trace[#run.trace + 1] = frame
     run.nextSample = math.max(t, (run.nextSample or t) + TRACE_PERIOD)
@@ -703,7 +715,7 @@ local function accept(id, t, frame)
     else
       displayTime(0, 1)
     end
-    run.lapStart, run.lapDist = t, 0
+    run.lapStart, run.lapDist, run.nextCheckpoint = t, 0, nil
   end
   run.lastSide = side
 end

@@ -14,14 +14,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 if __package__:
-    from . import analysis, downloads
+    from . import analysis, courses, downloads
 else:
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from web import analysis, downloads
+    from web import analysis, courses, downloads
 
 from shared import packages, photos
 from shared.recording import parse, validate
+from tracks import registry
 
 ROOT = Path(__file__).parent
 DASH = ROOT.resolve().parent / "dashboard"
@@ -31,7 +32,8 @@ MAX_SIZE = 24 * 1024**2  # bytes per recording
 RESERVE = 5 * 1024**3  # free bytes reserved for other stacks
 PAGE = 50  # laps per page
 UPLOAD_LIMIT = 60  # requests per IP per minute
-COLUMNS = "id,author,uploaded_at,time_s,distance_m,top_speed_kmh,points,clock,vehicle,has_setup"
+COLUMNS = ("id,author,uploaded_at,time_s,distance_m,top_speed_kmh,points,clock,vehicle,has_setup,"
+           "level,layout,map_version,start")
 uploads = threading.BoundedSemaphore(1)
 rates = {}
 rate_lock = threading.Lock()
@@ -67,6 +69,18 @@ def initialize():
                 for key, raw in db.execute("SELECT id,original FROM laps"):
                     details = downloads.describe(json.loads(raw))
                     db.execute("UPDATE laps SET details=? WHERE id=?", (json.dumps(details), key))
+        if "layout" not in {row[1] for row in db.execute("PRAGMA table_info(laps)")}:
+            # Interlagos was the only accepted course before this migration.
+            with db:
+                db.execute("BEGIN")
+                db.execute("ALTER TABLE laps ADD COLUMN level TEXT")
+                db.execute("ALTER TABLE laps ADD COLUMN layout TEXT")
+                db.execute("ALTER TABLE laps ADD COLUMN map_version TEXT")
+                db.execute("ALTER TABLE laps ADD COLUMN start TEXT")
+                db.execute("""UPDATE laps SET level=?,layout=?,
+                           start=CASE clock WHEN 'simulation' THEN 'rolling' ELSE 'recorded' END""",
+                           (registry.DEFAULT.LEVEL, registry.DEFAULT.LAYOUT))
+                db.execute("CREATE INDEX lap_course ON laps(level, layout, id)")
 
 
 def photo_status(db, key):
@@ -82,14 +96,21 @@ def save(db, author, raw, package=False, photo=None):
     else:
         data = parse(raw)
     fingerprint, *stats = validate(data)
+    course = registry.identify(data)
     if "driver" in data and data["driver"] != author:
         raise ValueError
     with db:
         cursor = db.execute("""INSERT INTO laps
-            (fingerprint,author,time_s,distance_m,top_speed_kmh,points,clock,original,vehicle)
-            VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(fingerprint) DO NOTHING""",
-                            (fingerprint, author, *stats, raw, data.get("vehicle")))
+            (fingerprint,author,time_s,distance_m,top_speed_kmh,points,clock,original,vehicle,
+             level,layout,map_version,start)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(fingerprint) DO NOTHING""",
+                            (fingerprint, author, *stats, raw, data.get("vehicle"), course.LEVEL,
+                             course.LAYOUT, data.get("map_version"), data.get("start", "recorded")))
         created = cursor.rowcount == 1
+        if not created:
+            existing = db.execute("SELECT level,layout FROM laps WHERE fingerprint=?", (fingerprint,)).fetchone()
+            if tuple(existing) != (course.LEVEL, course.LAYOUT):
+                return 409, None
         if created:
             key = cursor.lastrowid
             # Only the original submission may reserve a photo. A public lap ID
@@ -212,22 +233,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(429, {"error": "Busy. Try again shortly."})
         try:
             if url.path == "/api/track":
-                return self.reply(200, analysis.track.viewer_data(analysis.TRACK))
+                return self.reply(200, registry.viewer_data(courses.select(url)))
             if url.path == "/api/leaderboard":
-                before = int(parse_qs(url.query).get("before", [2**63-1])[0])
+                course = courses.select(url)
+                before = int(parse_qs(url.query).get("before", [0])[0])
                 # The container has no writable temporary directory for window sorts.
                 db.execute("PRAGMA temp_store=MEMORY")
                 rows = db.execute(f"""WITH ranked AS (
-                    SELECT {COLUMNS},
-                        rank() OVER (PARTITION BY clock ORDER BY time_s) AS position,
-                        time_s - min(time_s) OVER (PARTITION BY clock) AS gap_s,
-                        time_s = min(time_s) OVER (PARTITION BY clock,author) AS driver_best
-                    FROM laps)
-                    SELECT ranked.*, validity,
+                    SELECT {COLUMNS}, validity, eligible,
+                        rank() OVER (PARTITION BY clock,start ORDER BY time_s) AS position,
+                        time_s - min(time_s) OVER (PARTITION BY clock,start) AS gap_s,
+                        time_s = min(time_s) OVER (PARTITION BY clock,start,author) AS driver_best,
+                        row_number() OVER (ORDER BY clock,start,time_s,id) AS ordinal,
                         substr(coalesce(json_extract(details,'$.configuration'),json_extract(details,'$.path')),1,200)
                         AS configuration, json_extract(details,'$.sha256') AS setup_hash
-                    FROM ranked JOIN laps USING(id) LEFT JOIN analyses ON id=lap_id AND version=?
-                    WHERE id < ? ORDER BY id DESC LIMIT ?""", (analysis.VERSION, before, PAGE + 1)).fetchall()
+                    FROM laps JOIN analyses ON id=lap_id AND version=?
+                    WHERE level=? AND layout=? AND eligible=1)
+                    SELECT * FROM ranked WHERE ordinal > COALESCE(
+                        (SELECT ordinal FROM ranked WHERE id=?), 0)
+                    ORDER BY ordinal LIMIT ?""",
+                    (analysis.VERSION, course.LEVEL, course.LAYOUT, before, PAGE + 1)).fetchall()
                 return self.reply(200, dict(laps=list(map(dict, rows[:PAGE])),
                                             next_before=rows[PAGE-1]["id"] if len(rows)>PAGE else None))
             if url.path == "/api/compare":
@@ -282,6 +307,10 @@ class Handler(BaseHTTPRequestHandler):
                                      (match[1],)).fetchone()
                     lap = dict(row, photo=photo_status(db, row["id"])) if row else None
                     return self.reply(200, {"lap": lap})
+                elif url.path == "/api/tracks":
+                    return self.reply(200, [dict(registry.metadata(c), track=c.SLUG) for c in registry.COURSES])
+                elif url.path == "/track.svg":
+                    return self.reply(200, courses.outline(courses.select(url)), "image/svg+xml")
                 elif (url.path in ("/api/track", "/api/compare", "/api/leaderboard")
                       or re.fullmatch(r"/api/laps/[1-9][0-9]{0,17}/analysis", url.path)):
                     return self.telemetry(db, url)
@@ -293,23 +322,26 @@ class Handler(BaseHTTPRequestHandler):
                         viewer = b"".join(shared.split(b"<!-- viewer -->")[1].split(b"<!-- local -->")[::2])
                         template = template.replace(b"<!-- viewer -->", viewer)
                     page = template.replace(b"<!-- header -->", (ROOT / "header.html").read_bytes())
-                    return self.reply(200, page, "text/html; charset=utf-8")
+                    return self.reply(200, courses.page(page, courses.select(url, db)), "text/html; charset=utf-8")
                 elif url.path in ("/viewer.js", "/signals.js", "/viewer.css"):
                     file = DASH / ("style.css" if url.path == "/viewer.css" else url.path[1:])
                     return self.reply(200, file.read_bytes(), "text/css" if file.suffix == ".css" else "text/javascript")
                 elif url.path in ("/app.js", "/analyze.js", "/analyze.css", "/lap.js", "/style.css",
-                                  "/sections.js", "/actions.js", "/site.js", "/track.svg", "/mark.svg"):
+                                  "/sections.js", "/actions.js", "/site.js", "/mark.svg"):
                     file = ROOT / url.path[1:]
                     mime = {".html":"text/html; charset=utf-8", ".css":"text/css",
                             ".js":"text/javascript", ".svg":"image/svg+xml"}[file.suffix]
                     return self.reply(200, file.read_bytes(), mime)
                 elif url.path == "/api/laps":
+                    course = courses.select(url)
                     before = int(parse_qs(url.query).get("before", [2**63-1])[0])
-                    rows = db.execute(f"""SELECT {COLUMNS},
+                    rows = db.execute(f"""SELECT {COLUMNS},validity,eligible,reason,
                                       EXISTS(SELECT 1 FROM photos WHERE lap_id=id AND png IS NOT NULL) AS has_photo
-                                      FROM laps WHERE id < ? ORDER BY id DESC LIMIT ?""",
-                                      (before, PAGE + 1)).fetchall()
-                    total = db.execute("SELECT COUNT(*) FROM laps").fetchone()[0]
+                                      FROM laps LEFT JOIN analyses ON id=lap_id AND version=?
+                                      WHERE level=? AND layout=? AND id < ? ORDER BY id DESC LIMIT ?""",
+                                      (analysis.VERSION, course.LEVEL, course.LAYOUT, before, PAGE + 1)).fetchall()
+                    total = db.execute("SELECT COUNT(*) FROM laps WHERE level=? AND layout=?",
+                                       (course.LEVEL, course.LAYOUT)).fetchone()[0]
                     return self.reply(200, dict(total=total, laps=list(map(dict, rows[:PAGE])),
                                                 next_before=rows[PAGE-1]["id"] if len(rows)>PAGE else None))
                 elif match := re.fullmatch(r"/api/laps/([0-9]+)(/download|/setup|/package|/configuration|/photo)?", url.path):
@@ -335,9 +367,15 @@ class Handler(BaseHTTPRequestHandler):
                     if row and match[2]:
                         return self.reply(200, row[0], filename=f"lap_{key}.json")
                     if row:
+                        course = registry.resolve(row["level"], row["layout"])
+                        result = analysis.cached(db, key, "validity,eligible,reason")
                         details = json.loads(db.execute("SELECT details FROM laps WHERE id=?", (key,)).fetchone()[0])
                         downloads.link_mods(details["dependencies"])
-                        return self.reply(200, dict(row, setup=details, photo=photo_status(db, key)))
+                        return self.reply(200, dict(row, setup=details, photo=photo_status(db, key),
+                                                   track_name=course.NAME, track=course.SLUG,
+                                                   validity=result and result["validity"],
+                                                   eligible=result and bool(result["eligible"]),
+                                                   reason=result and result["reason"]))
             self.reply(404, {"error":"Not found"})
         except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
             self.reply(400, {"error":"Invalid request or inconsistent Rubinho data"})

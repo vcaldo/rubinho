@@ -9,11 +9,14 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 from beamng import lap_photo
+from installer.track import default_mod
+from shared import eligibility
 from shared.catalog import (ROOT, analyse, archive_file, candidates, folder_candidates,
                       has_track_exit, read_lap, summary)
 from .demo import demo
 from .feed import Feed
-from tracks.interlagos import DEFAULT_MOD, load_track, viewer_data
+from tracks import registry
+from tracks.interlagos import load_track
 
 PORT = 8765  # local HTTP port
 STATIC = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"),
@@ -43,6 +46,9 @@ def handler(track, root=ROOT, demo_path=None):
     feed = Feed(track, root, demo_path)
     tokens, folders = {}, {}
     exits = {}
+
+    def reference(course):
+        return track if course is registry.DEFAULT else registry.calibration(course)
 
     class Dashboard(BaseHTTPRequestHandler):
         def log_request(self, *args):
@@ -83,12 +89,19 @@ def handler(track, root=ROOT, demo_path=None):
                     data = folder_lap(path, source) if source else read_lap(path)
                     if data is None or (skip_ai and data["source"] == "ai"):
                         continue
-                    item = summary(data, key)
-                    previous, flagged = exits.get(path, (None, False))
+                    course = registry.identify(data)
+                    road = reference(course)
+                    item = dict(summary(data, key), course=registry.metadata(course)["label"])
+                    previous, flagged, reason = exits.get(path, (None, False, None))
                     if previous != stamp:
-                        flagged = item["wheels"] and has_track_exit(data, track)
-                        exits[path] = stamp, flagged
-                    item["track_exit"] = flagged
+                        flagged = item["wheels"] and has_track_exit(data, road)
+                        reason = "Track exit" if flagged else None
+                        if "layout" in data and not flagged:
+                            view = analyse(data, registry.calibration(course))
+                            reason = eligibility.reason(data, course, view["points"],
+                                                        any(e["kind"] == "exit" for e in view["events"]))
+                        exits[path] = stamp, flagged, reason
+                    item.update(track_exit=flagged, reason=reason)
                     if source:
                         item["file"] = path.relative_to(boundary).as_posix()
                     if item["source"] == "ai":
@@ -101,7 +114,8 @@ def handler(track, root=ROOT, demo_path=None):
                     laps.append(item)
                 except LAP_ERRORS:
                     skipped.append(path.relative_to(boundary).as_posix())
-            self.json(dict(laps=laps, skipped=skipped))
+            self.json(dict(laps=laps, skipped=skipped,
+                           courses=[registry.metadata(c) for c in registry.COURSES]))
 
         def do_POST(self):
             if self.path != "/api/laps":
@@ -150,7 +164,13 @@ def handler(track, root=ROOT, demo_path=None):
                 name, mime = STATIC[url.path]
                 return self.send(Path(__file__).with_name(name).read_bytes(), mime)
             if url.path == "/api/map":
-                return self.json(viewer_data(track))
+                try:
+                    level = params.get("level", [registry.DEFAULT.LEVEL])[0]
+                    course = registry.resolve(level.lower(), params.get("layout", ["gp"])[0])
+                except ValueError:
+                    return self.send_error(400, "Unsupported track or layout")
+                return self.json(dict(reference(course).as_dict(), **registry.metadata(course),
+                                      gateHalfWidth=course.GATE_HALF_WIDTH))
             if url.path == "/api/live":
                 try:
                     query = {key: values[0] for key, values in params.items()}
@@ -196,7 +216,7 @@ def handler(track, root=ROOT, demo_path=None):
                     if not png:
                         return self.send_error(404)
                     return self.send(png, "image/png")
-                view = analyse(data, track, threshold)
+                view = analyse(data, reference(registry.identify(data)), threshold)
                 if photo:
                     view["photo"] = dict(view=photo["view"], upload=photo.get("upload"))
                 target = path.with_name("target.json")
@@ -212,7 +232,7 @@ def handler(track, root=ROOT, demo_path=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=PORT)
-    parser.add_argument("--mod", type=Path, default=DEFAULT_MOD)
+    parser.add_argument("--mod", type=Path, default=default_mod())
     parser.add_argument("--demo", action="store_true", help="replay the bundled AI example in Live")
     args = parser.parse_args()
     with demo() if args.demo else nullcontext() as path, ThreadingHTTPServer(

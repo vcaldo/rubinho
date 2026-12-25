@@ -400,6 +400,43 @@ pass(117, 1, 0)
 assert(lab.state().status == 'finished' and lab.state().laps[1] == 114)
 lab.stop()
 
+-- A forwarded native crossing owns both sides of the seam. Every lap must visit
+-- the same stations in order. A pit-lane crossing cannot start timing.
+local rules = {id='session', radius=5, checkpoints={{x+27,y+12},{x+48.5,y+22}}}
+local function continuous()
+  assert(lab.arm(0, nil, rules) == 'ok')
+  pass(1, -8, 24)
+  pass(2, 1, 24)
+  assert(#lab.state().cuts == 0)
+  pass(3, -1, 0)
+  pass(4, 1, 0)
+  assert(#lab.state().cuts == 1 and #lab.state().laps == 0)
+end
+continuous()
+pass(104, -22, 54)
+assert(lab.state().status == 'Checkpoint out of order')
+continuous()
+for n = 1, 2 do
+  local t = 4+(n-1)*114
+  pass(t+60, -12, 30)
+  pass(t+100, -22, 54)
+  pass(t+113, -1, 0)
+  pass(t+114, 1, 0)
+  local state = lab.state()
+  assert(state.status == 'running' and #state.laps == n and state.laps[n] == 114)
+  assert(#state.cuts == n+1)
+  lab.discardBefore(state.cuts[n+1])
+end
+pass(342, -12, 40)
+pass(345, -1, 0)
+pass(346, 1, 0)
+assert(lab.state().status == 'incomplete or reversed lap' and #lab.state().laps == 2)
+continuous()
+rules.invalid = function() return 'Track exit' end
+pass(5, 1, 5)
+assert(lab.state().status == 'Track exit' and #lab.state().laps == 0)
+lab.stop()
+
 -- Use the actual queued vehicle sampler for human frames, including a delayed crossing.
 function mt.__add(a, b) return vec3(a.x+b.x, a.y+b.y, a.z+b.z) end
 function mt:cross(b)

@@ -3,16 +3,17 @@ import json
 import tempfile
 import zlib
 from pathlib import Path
-from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+from zipfile import BadZipFile, ZipFile, ZipInfo
 
 from beamng.lab import LAPLAB
 from beamng import lap_photo
 from shared import telemetry
 from beamng import vehicle_config
-from tracks import interlagos as track
+from tracks import registry
 from . import game
 
 SOURCE = Path(__file__).resolve().parent / "mod"
+COURSE = SOURCE.parent / "course.lua"
 NAME = "RubinhoRecorder.zip"
 FILES = (
     "lua/ge/extensions/rubinhoRecorder.lua",
@@ -23,12 +24,32 @@ FILES = (
 MARKER = b"Rubinho Lap Recorder"
 
 
+def layout_guard(course):
+    """Run the same VFS and scene checks before moving a car from the desktop."""
+    spec = json.dumps(dict(courses=[registry.identity(course)]), separators=(",", ":"), ensure_ascii=False)
+    return f"""
+local nativeSpec = jsonDecode([=[{spec}]=])
+local courseRules = (function()
+{COURSE.read_text(encoding="utf-8")}
+end)()
+local verified, problem = courseRules.current()
+if not verified then return problem end
+"""
+
+
 def native_source():
     """Bundle the same measurement, setup and render code used by the desktop."""
-    settings = dict(track.native_spec(), units=telemetry.HUMAN_UNITS, schema=telemetry.SCHEMA)
-    render = lap_photo.RENDER.replace("%(vehicle)d", "vehicle").replace("'rubinho_%(name)s'", "'rubinho_' .. id")
+    settings = dict(courses=[registry.native_spec(c) for c in registry.COURSES], rolling=registry.ROLLING,
+                    units=telemetry.HUMAN_UNITS, schema=telemetry.SCHEMA)
+    render = lap_photo.RENDER_TEMPLATE.replace("%(vehicle)d", "vehicle").replace(
+        "'rubinho_%(name)s'", "'rubinho_' .. id")
+    for axis in "xyz":
+        render = render.replace("GATE_" + axis.upper(), "gate." + axis)
     return f"""
-local nativeSpec = jsonDecode([=[{json.dumps(settings)}]=])
+local nativeSpec = jsonDecode([=[{json.dumps(settings, separators=(",", ":"), sort_keys=True, ensure_ascii=False)}]=])
+local courseRules = (function()
+{COURSE.read_text(encoding="utf-8")}
+end)()
 local function newLab()
 {LAPLAB.read_text(encoding="utf-8")}
 end
@@ -39,7 +60,7 @@ end
 local function inventory()
 {vehicle_config.PART_SOURCES}
 end
-local function photograph(vehicle, id)
+local function photograph(vehicle, id, gate)
 {render}
 end
 """.encode()
@@ -86,10 +107,14 @@ def install(folder):
     mods.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=folder, prefix=".rubinho-") as stage:
         archive = Path(stage) / NAME
-        with ZipFile(archive, "w", ZIP_DEFLATED) as package:
+        # Fixed entries and stored bytes give both platforms the same release digest.
+        with ZipFile(archive, "w") as package:
             package.comment = MARKER
             for name, content in files.items():
-                package.writestr(name, content)
+                entry = ZipInfo(name)
+                entry.create_system = 0
+                package.writestr(entry, content)
+        game.require_closed()
         if update:
             archive.replace(target)
         else:

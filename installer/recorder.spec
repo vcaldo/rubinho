@@ -7,9 +7,9 @@ from PyInstaller.utils.win32 import versioninfo as vi
 root = Path(SPECPATH).parent
 sys.path.insert(0, str(root))
 from manager.recorder_update import VERSION
-from recorder.native import FILES, SOURCE
+from recorder.native import COURSE, FILES, SOURCE
 from beamng.lab import LAPLAB
-from tracks.interlagos import REFERENCE
+from tracks.registry import COURSES
 
 name = "Rubinho Lap Recorder"
 single = "--single" in sys.argv
@@ -28,7 +28,7 @@ version = vi.VSVersionInfo(
         vi.VarFileInfo([vi.VarStruct("Translation", [1033, 1200])]),
     ],
 )
-assets = [LAPLAB, REFERENCE, *(SOURCE / filename for filename in FILES)]
+assets = [LAPLAB, COURSE, *(course.REFERENCE for course in COURSES), *(SOURCE / filename for filename in FILES)]
 analysis = Analysis([str(root / "rubinho_recorder.py")], pathex=[str(root)],
                     datas=[(str(p), str(p.parent.relative_to(root))) for p in assets])
 code = PYZ(analysis.pure)

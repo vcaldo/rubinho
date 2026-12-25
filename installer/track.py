@@ -1,22 +1,29 @@
-"""Read-only checks for the player's separately installed course."""
+"""Check installed courses and add a verified local archive without replacing a mod."""
 import json
+import os
+import shutil
+import tempfile
 import zlib
+from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-from tracks import interlagos as track
+from recorder import game
+from tracks import registry
+from . import folders
 
 
 class MissingTrack(ValueError):
     pass
 
 
-def candidates(folder):
+def candidates(folder, course=registry.DEFAULT):
     """Support release and hotfix filenames in the local and repository mod folders."""
     mods = folder / "mods"
     for directory in (mods, mods / "repo"):
         if directory.is_dir():
             for path in sorted(directory.iterdir()):
-                if path.suffix.lower() == ".zip" and track.is_archive(path.name) and path.is_file():
+                name = path.name.lower().replace("-", "_").replace(" ", "_")
+                if path.suffix.lower() == ".zip" and name.startswith(course.PREFIX) and path.is_file():
                     yield path
 
 
@@ -28,24 +35,58 @@ def disabled(folder):
         return set()
 
 
-def verify(path):
-    """A calibration match is about the course and gate, independent of ZIP compression."""
+def enabled(folder, found):
+    inactive = disabled(folder)
+    return [p for p in found if "/" + p.relative_to(folder).as_posix().lower() not in inactive]
+
+
+def default_mod():
+    """Find the legacy elevation guide on Windows or inside the Proton prefix."""
+    folder = folders.detect()
+    if folder:
+        active = enabled(folder, candidates(folder))
+        if len(active) == 1:
+            return active[0]
+    return registry.DEFAULT.DEFAULT_MOD
+
+
+def verify(path, course=registry.DEFAULT):
     try:
         with ZipFile(path) as archive:
-            track.verify_layout(archive)
-    except (BadZipFile, EOFError, zlib.error, KeyError, TypeError, AttributeError, RuntimeError, ValueError, OSError) as exc:
-        raise ValueError(f"{path.name} is unreadable or incompatible with the GP calibration.") from exc
+            registry.verify_layout(archive, course)
+    except (BadZipFile, EOFError, zlib.error, KeyError, TypeError, AttributeError, RuntimeError,
+            ValueError, OSError) as exc:
+        raise ValueError(f"{path.name} is unreadable or incompatible with {course.NAME} GP.") from exc
 
 
-def check(folder):
-    found = list(candidates(folder))
+def check(folder, course=registry.DEFAULT):
+    found = list(candidates(folder, course))
     if not found:
-        raise MissingTrack(f"{track.NAME} is missing. Get the map from GheoLei and put the ZIP in {folder / 'mods'}.")
-    inactive = disabled(folder)
-    active = [p for p in found if "/" + p.relative_to(folder).as_posix().lower() not in inactive]
+        raise MissingTrack(f"{course.NAME} is missing. Install the original ZIP from GheoLei.")
+    active = enabled(folder, found)
     if not active:
-        raise ValueError(f"Enable {track.NAME} in BeamNG's Mod Manager.")
+        raise ValueError(f"Enable {course.NAME} in BeamNG's Mod Manager.")
     if len(active) != 1:
-        raise ValueError(f"Multiple {track.NAME} ZIPs found. Enable only the calibrated release.")
-    verify(active[0])
+        raise ValueError(f"Multiple {course.NAME} ZIPs found. Enable only the calibrated release.")
+    verify(active[0], course)
     return active[0]
+
+
+def install(folder, source, course):
+    """Stage outside mods. A concurrent file creation must never clobber another ZIP."""
+    if not folder.is_dir() or folder.name.lower() == "mods":
+        raise ValueError("Select the active BeamNG user folder above mods.")
+    verify(source, course)
+    if list(candidates(folder, course)):
+        return check(folder, course)
+    game.require_closed()
+    target = folder / "mods" / course.ARCHIVE
+    target.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=folder, prefix=".rubinho-map-") as stage:
+        copy = shutil.copyfile(source, Path(stage) / target.name)
+        verify(copy, course)
+        if list(candidates(folder, course)):
+            return check(folder, course)
+        game.require_closed()
+        os.link(copy, target)
+    return target

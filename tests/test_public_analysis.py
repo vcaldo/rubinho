@@ -96,9 +96,11 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(get("compare?ids=1,2")["delta_s"][1], [])
         self.assertFalse(get("laps/1/analysis")["driverTelemetry"])
         self.assertEqual(get("laps/2/analysis")["points"][0]["rpm"], 1800)
-        for row in get("leaderboard")["laps"]:
+        self.assertEqual(get("leaderboard")["laps"], [])
+        for row in get("laps")["laps"]:
             self.assertEqual(row["validity"], "unknown")
-            self.assertEqual(row["position"], 1)
+            self.assertFalse(row["eligible"])
+            self.assertIn("course", row["reason"])
             self.assertNotIn("path", row)
         for ids in ("1,1", "1", "1,2,3,4,5", "1,-1", "1,x"):
             with self.assertRaises(HTTPError) as caught:
@@ -106,5 +108,6 @@ class AnalysisTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 400)
             caught.exception.close()
         with patch.object(analysis, "VERSION", "changed"):
-            self.assertIsNone(get("leaderboard")["laps"][0]["validity"])
+            self.assertEqual(get("leaderboard")["laps"], [])
+            self.assertIsNone(get("laps")["laps"][0]["validity"])
             self.assertEqual(get("laps/1/analysis")["validity"], "unknown")

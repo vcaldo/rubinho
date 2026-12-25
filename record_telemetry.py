@@ -1,4 +1,4 @@
-"""Record human laps between forward crossings of the Gheo Interlagos GP timing line."""
+"""Record human laps between forward crossings of a supported GP timing line."""
 import argparse
 import math
 import sys
@@ -12,9 +12,10 @@ from beamng import lab
 from beamng import outlap
 from shared import telemetry
 from shared import catalog
-from tracks import interlagos as track
+from tracks import interlagos as track, registry
+from recorder import native
+from installer.track import default_mod
 from dashboard.live import Session
-from tracks.interlagos import GP_GATE, GP_LENGTH, GP_REFERENCE
 from beamng.vehicle_config import save_vehicle_config
 
 SPAWN_TOLERANCE = 4.0  # m, reject a safe teleport displaced by obstacles
@@ -45,7 +46,8 @@ class TrackWarnings:
                 continue
             try:
                 point = telemetry.sample(batch[i - first], 0, False)
-                if not catalog.has_track_exit(dict(level=track.LEVEL, path=[point]), self.course):
+                if not catalog.has_track_exit(dict(level=self.course.level or track.LEVEL,
+                                                   path=[point]), self.course):
                     continue
             except (KeyError, TypeError, AttributeError, ValueError):
                 continue
@@ -64,9 +66,9 @@ class TrackWarnings:
             self.preview.saved(file, number)
 
 
-def start_point(distance, points=None):
+def start_point(distance, points=None, profile=track):
     if points is None:
-        return outlap.gp_guide(distance)
+        return outlap.gp_guide(distance, profile)
     plan = outlap.plan(points, distance)
     return dict(plan["point"], dir=plan["dir"], distance_m=plan["distance_m"])
 
@@ -81,14 +83,14 @@ def show_start(distance, reference):
           f"forward XY ({direction['x']:.3f}, {direction['y']:.3f}).")
 
 
-def spawn_start(client, check, point, desktop=None):
+def spawn_start(client, check, point, desktop=None, guard=""):
     """Move only the current player car. BeamNG settles the vehicle on the surface."""
     x, y = point["x"], point["y"]
     dx, dy = point["dir"]["x"], point["dir"]["y"]
     z = point.get("z")
     if z is None:
         mod = getattr(desktop, "mod", None)
-        course = track.load_track(mod) if mod else track.load_track()
+        course = track.load_track(mod or default_mod())
         if not course.sections or not course.road:
             raise ValueError("Install the calibrated Gheo Interlagos mod for automatic placement")
         # Road links run backwards. Use only a nearby elevation for the ground search.
@@ -110,7 +112,7 @@ if veh:getDirectionVector():dot(dir) < {SPAWN_DOT} then return 'unexpected headi
     # Only an explicit restart of an active lap can reset a moving car.
     if not desktop or not desktop.restart:
         pose += stopped
-    answer = client.lua(pose + """
+    answer = client.lua(guard + pose + """
 spawn.safeTeleport(veh, pos, quatFromDir(dir), false, nil, false)
 return 'ok'
 """)
@@ -133,8 +135,10 @@ def record(args, spawn_distance=None, desktop=None):
     if args.reference is not None:
         name, lap = lab.load_lap(args.reference)
     client, check = lab.connect(args.port, args.request_timeout)
-    if check["level"].lower() != track.LEVEL:
-        raise lab.McpError("load Gheo Interlagos in single player")
+    profile = (desktop.profile if desktop else
+               registry.resolve(check["level"].lower(), "gp") if args.reference is None else track)
+    if check["level"].lower() != profile.LEVEL:
+        raise lab.McpError(f"Load {profile.NAME} in single player")
     points = lab.prepare_lap(lap, check) if args.reference is not None else None
     with ExitStack() as cleanup:
         if desktop:
@@ -145,7 +149,7 @@ def record(args, spawn_distance=None, desktop=None):
             cleanup.callback(stop_desktop, client, desktop.token)
             lab.install_extension(client)
         record_session(args, spawn_distance, client, check, points,
-                       name if args.reference is not None else GP_REFERENCE, desktop)
+                       name if args.reference is not None else profile.GP_REFERENCE, desktop, profile)
 
 
 def stop_desktop(client, token):
@@ -154,22 +158,25 @@ def stop_desktop(client, token):
         client.lua(f"if extensions.lapLab then return extensions.lapLab.stopHuman({token}) end")
 
 
-def record_session(args, spawn_distance, client, check, points, name, desktop):
+def record_session(args, spawn_distance, client, check, points, name, desktop, profile):
     verify = ""
+    guard = native.layout_guard(profile) if args.reference is None else ""
     if spawn_distance is not None:
         if desktop:
             desktop.status("positioning")
-        verify = spawn_start(client, check, start_point(spawn_distance, points), desktop)
+        verify = spawn_start(client, check, start_point(spawn_distance, points, profile), desktop, guard)
+        guard = ""
         if args.laps is None:
             print("Recorder off. Use --laps to record after placement.")
             return
     if args.reference is None:
-        gate = GP_GATE
+        gate = profile.GP_GATE
         if not desktop:
             lab.install_extension(client)
         direction = gate["dir"]
-        answer = client.lua(f"return extensions.lapLab.setHumanGate({gate['x']}, {gate['y']}, "
-                            f"{gate['z']}, {direction['x']}, {direction['y']}, {GP_LENGTH}, {track.GATE_HALF_WIDTH})")
+        answer = client.lua(guard + f"return extensions.lapLab.setHumanGate({gate['x']}, {gate['y']}, "
+                            f"{gate['z']}, {direction['x']}, {direction['y']}, "
+                            f"{profile.GP_LENGTH}, {profile.GATE_HALF_WIDTH})")
         if answer != "ok":
             raise lab.McpError(f"could not set GP gate: {answer}")
     else:
@@ -191,7 +198,9 @@ def record_session(args, spawn_distance, client, check, points, name, desktop):
 
 
 def capture(args, name, client, check, gate, preview, vehicle, *, desktop=None, verify=""):
-    course = track.load_track(getattr(desktop, "mod", None) or track.DEFAULT_MOD)
+    profile = registry.resolve(check["level"].lower(), "gp")
+    course = (track.load_track(getattr(desktop, "mod", None) or default_mod())
+              if profile is track else registry.calibration(profile))
     if course.sections:
         preview = TrackWarnings(client, course, desktop.token if desktop else "nil", preview)
     token = f", {desktop.token}" if desktop else ""
@@ -216,6 +225,9 @@ return result
             trace = telemetry.read_trace(client, state, first, last, checkpoint=checkpoint)
             lap = dict(cuts=[1, len(trace)], laps=[state["laps"][index]])
             data, = telemetry.split_laps(trace, lap, check, "human", run_id, name, gate)
+            if name == profile.GP_REFERENCE:
+                data.update(level=profile.LEVEL, layout=profile.LAYOUT, map_version=profile.MAP_VERSION,
+                            start="rolling" if trace[0]["v"] >= registry.ROLLING else "standing")
             data.update(vehicle, lap=index + 1, entry=outlap.crossing(trace[0]))
             args.dir.mkdir(parents=True, exist_ok=True)
             suffix = f"_lap_{index + 1:03d}" if index else ""

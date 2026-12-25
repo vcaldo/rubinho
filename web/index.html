@@ -13,10 +13,10 @@
 <!-- header -->
 <main>
 <section class="hero">
-<div><small class="eyebrow">BEAMNG.DRIVE &nbsp; / &nbsp; GHEO INTERLAGOS</small>
+<div><small class="eyebrow">BEAMNG.DRIVE &nbsp; / &nbsp; <!-- course --></small>
 <h1>Lap library</h1>
 <p>Explore community laps, compare telemetry and download vehicle setups.</p></div>
-<figure><img src="/track.svg" alt="Interlagos circuit outline"></figure>
+<figure><img src="/track.svg?COURSE_QUERY" alt="<!-- course --> circuit outline"></figure>
 </section>
 <section class="toolbar" aria-label="Recordings">
   <h2>Recordings <span id="count" class="count" aria-live="polite">–</span></h2>
@@ -34,13 +34,13 @@
   <p id="guide" hidden role="status"></p>
 </section>
 <div id="facets" hidden></div>
-<p id="note" hidden>Ranked separately by clock. Wall and simulation times are not directly comparable. Track limits are estimates. Unknown laps are unverified.</p>
+<p id="note" hidden>Ranked by clock and start type. Incomplete laps and detected exits are excluded. Unknown limits indicate incomplete evidence.</p>
 <div class="panel">
 <div class="row heading"><div>Driver / vehicle</div><div>Lap time</div><div id="metric">Distance</div><div>Top speed</div><div id="stamp">Uploaded</div><div>Actions</div></div>
 <div id="rows"></div>
 <div id="empty" role="status">Loading recordings…</div>
 </div>
 <button id="more" hidden>Show more</button>
-<footer>Rubinho &nbsp; / &nbsp; Lap archive <a href="/api/laps">JSON API ↗</a></footer>
+<footer>Rubinho &nbsp; / &nbsp; Lap archive <a href="/api/laps?COURSE_QUERY">JSON API ↗</a></footer>
 </main>
 </body></html>

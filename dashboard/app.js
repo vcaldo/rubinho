@@ -1,5 +1,17 @@
 "use strict";
 
+let archiveMap;
+const maps = new Map();
+async function courseMap(level,layout="gp") {
+  const key = new URLSearchParams({level:level.toLowerCase(),layout}).toString();
+  if (!maps.has(key)) maps.set(key,await request("/api/map?"+key));
+  return maps.get(key);
+}
+function useMap(map) {
+  track=map;
+  $("lines").disabled=$("paving").disabled=!track.length;
+}
+
 function recordingStamp(lap) {
   const id = lap.run_id || lap.id;
   const date = id.match(/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)/);
@@ -15,6 +27,7 @@ function libraryLap(row,run) {
   if (run.others.length) time.append(element("small","",row===run ? "Best" : lapGap(row,run)));
   button.append(heading,time);
   markExit(button,lap);
+  if (lap.reason && !lap.track_exit) button.append(element("span","trackExit",lap.reason));
   if (row===run) {
     button.append(element("span","muted",recordingStamp(lap)+" · "+lap.clock+" time"));
     if (lap.label) button.append(element("span","muted",lap.label));
@@ -110,7 +123,19 @@ async function refresh(openId, folders=archiveFolders) {
       archiveFolders = folders;
       sessionStorage.setItem(folderStorage, JSON.stringify(folders));
     }
-    archive = data.laps;
+    const field = $("course");
+    const requested = data.laps.find(l=>l.id===openId)?.course || field.value ||
+      sessionStorage.getItem("rubinho-course");
+    field.replaceChildren(...data.courses.map(c=>new Option(c.label,c.label)));
+    const course = data.courses.find(c=>c.label===requested) ||
+      data.courses.find(c=>data.laps.some(l=>l.course===c.label)) || data.courses[0];
+    field.value = course.label;
+    sessionStorage.setItem("rubinho-course",course.label);
+    const map = await courseMap(course.level,course.layout);
+    if (version !== archiveRevision) return;
+    archiveMap = map;
+    if (!liveMode) useMap(map);
+    archive = data.laps.filter(l=>l.course===course.label);
     loadLeaderboard(archive);
     $("skipped").textContent = data.skipped.length ? "Skipped invalid files · " + data.skipped.join(", ") : "";
     if (!archive.length) {
@@ -185,6 +210,11 @@ async function select(ids) {
 }
 $("threshold").onchange=()=>{if (!liveMode) select(selection);};
 $("refresh").onclick=()=>refresh();
+$("course").onchange=()=>{
+  $("filters").reset();
+  selection=[];
+  return refresh();
+};
 $("libraryTab").onclick=()=>showLeaderboard(false);
 $("leaderboardTab").onclick=()=>showLeaderboard(true);
 $("filters").onchange=renderLeaderboard;

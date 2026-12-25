@@ -24,6 +24,7 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
         .rubinho-hud.driving:not(:hover) button { background:transparent; border-color:#ffffff30 }
         .rubinho-hud button:disabled { cursor:default; opacity:.65 }
         .rubinho-hud button.rh-record { color:#ffca76; border-color:#ffbf5780 }
+        .rubinho-hud button.rh-mode { flex:0 0 auto; padding:2px 6px; font-size:11px }
         .rubinho-hud button:not(:disabled):hover { background:#ffffff30 }
         .rubinho-hud button.rh-driver {
           text-transform:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
@@ -37,12 +38,16 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
       <div class="rubinho-hud" ng-class="{driving: lap.status === 'ready' || lap.status === 'timing', editing: editing}">
         <div ng-show="!editing">
           <div class="rh-row rh-title">
-            <b>RUBINHO</b>
+            <b>{{lap.course || 'RUBINHO'}}</b>
             <span>{{lap.publish ? 'AUTO UPLOAD' : 'PRIVATE'}}</span>
           </div>
           <div class="rh-row">
             <button class="rh-driver" ng-click="edit()" ng-disabled="!lap.editable" title="Edit driver name">
               <span ng-if="lap.editable">✎</span> {{lap.driver || 'Set driver name'}}
+            </button>
+            <button class="rh-mode" ng-click="toggle()" ng-disabled="!lap.editable"
+              title="Continue timing at each finish" aria-pressed="{{lap.continuous}}">
+              {{lap.continuous ? '↻ Continuous' : 'One lap'}}
             </button>
           </div>
           <div class="rh-status"><span ng-if="lap.status === 'timing'">●</span>{{lap.label}}</div>
@@ -66,6 +71,11 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
       const input = element[0].querySelector('input')
       scope.lap = { status: 'offline', label: 'Native recorder ready' }
       scope.actions = ['record', 'cancel', 'restart']
+      scope.toggle = () => {
+        bngApi.engineLua(load + 'setContinuous(' + !scope.lap.continuous + ')', result => {
+          if (result !== 'ok') scope.$evalAsync(() => { scope.lap.label = result || 'Could not change mode' })
+        })
+      }
       scope.run = action => {
         if (scope.actions.includes(action)) bngApi.engineLua(load + "command('" + action + "')")
       }

@@ -16,16 +16,23 @@
 <article hidden>
 <section class="hero">
 <div><small class="eyebrow" id="identity"></small><h1 id="time"></h1><h2 id="driver"></h2><p id="stats"></p><p id="date"></p>
+<p id="eligibility" role="status"></p>
 <p id="photo-status" role="status" hidden></p>
 <div class="actions">
   <a id="open" class="btn primary"><svg class="icon"><use href="#i-chart"/></svg>Analyze Lap</a>
   <a id="compare" class="btn"><svg class="icon"><use href="#i-compare"/></svg>Compare Laps</a>
 </div></div>
-<figure><img src="/track.svg" alt="Interlagos circuit outline"></figure>
+<figure class="outline"><img src="/track.svg?COURSE_QUERY" alt="<!-- course --> circuit outline"></figure>
 <figure id="finish" hidden>
   <a target="_blank" rel="noopener"><img alt="Finish photo" /></a>
   <figcaption></figcaption>
 </figure>
+</section>
+<section class="panel setup lap-course">
+<div><small class="eyebrow">Track and layout</small>
+<h2><!-- course --></h2><p id="telemetry"></p>
+<a href="/leaderboard?COURSE_QUERY">Track leaderboard ↗</a></div>
+<img src="/track.svg?COURSE_QUERY" alt="<!-- course --> circuit outline" hidden>
 </section>
 <section class="panel setup">
 <small class="eyebrow">VEHICLE SETUP</small>
