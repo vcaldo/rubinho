@@ -58,13 +58,17 @@ function navigate(canvas) {
     jump(focus,index+(e.key==="ArrowLeft" ? -1 : 1));
   };
   const down=canvas.onpointerdown;
+  const seek=e=>{
+    const row=canvas.id==="actions" ? actionRow(e.offsetY) : focus;
+    inspect(e,!map,!map && canvas.id!=="chart",row);
+  };
   canvas.onpointerdown=e=>{
     if (down) down(e);
-    else inspect(e,true,true);
+    else seek(e);
     hold(true);
   };
   canvas.onpointermove=e=>{
-    if (!pinned || e.buttons) inspect(e,!map,!map && canvas.id!=="chart");
+    if (!pinned || e.buttons) seek(e);
   };
 }
 $("pin").onclick=()=>hold(!pinned);
@@ -265,7 +269,7 @@ function card(lap,i) {
   $("reference").add(new Option(letters[i]+" · "+lap.author+" · #"+lap.id,lap.id));
 }
 
-function channel(name,id,series) {
+function chartPanel(name,id,before=$("split")) {
   const heading=element("label","signalHeading");
   const toggle=element("input");
   toggle.type="checkbox";
@@ -280,8 +284,12 @@ function channel(name,id,series) {
   canvas.id=id;
   canvas.setAttribute("aria-label",name);
   graph.append(canvas);
-  $("split").before(heading,graph);
+  before.before(heading,graph);
   toggle.onchange=()=>{graph.hidden=!toggle.checked; redraw();};
+  return {canvas,graph,output,readings,id,heading};
+}
+
+function channel(name,id,series) {
   let min=0,max=0;
   for (const rows of series) for (const [,v] of rows) {
     if (Number.isFinite(v)) { min=Math.min(min,v); max=Math.max(max,v); }
@@ -291,14 +299,18 @@ function channel(name,id,series) {
   const step=Math.max(id==="delta" ? .0001 : 1,tickStep(target));
   const low=Math.floor(min/step), high=Math.ceil(max/step);
   const ticks=Array.from({length:Math.max(1,high-low)+1},(_,k)=>(low+k)*step);
-  extra.push({canvas,graph,series,output,readings,ticks,id});
+  extra.push({...chartPanel(name,id),series,ticks});
 }
 viewer.charts=()=>{
   for (const plot of extra) {
     if (plot.graph.hidden) continue;
     const {ticks,id}=plot;
-    const min=ticks[0],max=ticks.at(-1);
     plot.base=buffer(plot.canvas);
+    if (id==="actions") {
+      drawActions(plot,sections);
+      continue;
+    }
+    const min=ticks[0],max=ticks.at(-1);
     const {c,h}=plot.base;
     const {x,width}=chartArea;
     const y=v=>12+(h-36)*(max-v)/(max-min);
@@ -351,6 +363,10 @@ viewer.sample=(p,map,chart)=>{
     if (visibleX(x)) line(c,[x,12],[x,plot.base.h-24],"#ffffffaa");
     const k=p.s==null ? -1 : Math.floor(p.s/laps[0].section);
     matches.forEach((q,i)=>{
+      if (plot.id==="actions") {
+        plot.readings[i].lastChild.textContent=letters[i]+" "+(driverAction(q,plot.mode)?.name ?? "—");
+        return;
+      }
       const value=plot.id==="delta" ? signed(comparison.delta_s[i][k]) : format(q?.[plot.id==="rpmPlot"?"rpm":"gear"],0);
       plot.readings[i].lastChild.textContent=letters[i]+" "+value;
     });
@@ -497,6 +513,8 @@ async function start() {
   $("paint").value=ids.length===1?"speed":"lap";
   recordingView={laps:recordings,focus:0,index:0,camera:null};
   showRecording();
+  const actions=actionPanel();
+  if (actions) extra.push(actions);
   if (comparison?.delta_s.some((d,i)=>i && d.length>1)) {
     channel("Cumulative Δ vs A (s) · section start","delta",
       comparison.delta_s.map(series=>series.map((v,k)=>[Math.min(track.length,k*comparison.section),v,0])));

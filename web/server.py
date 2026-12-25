@@ -228,7 +228,7 @@ class Handler(BaseHTTPRequestHandler):
                     file = analysis.DASH / ("style.css" if url.path == "/viewer.css" else url.path[1:])
                     return self.reply(200, file.read_bytes(), "text/css" if file.suffix == ".css" else "text/javascript")
                 elif url.path in ("/app.js", "/analyze.js", "/analyze.css", "/lap.js", "/style.css",
-                                  "/sections.js", "/site.js", "/track.svg", "/mark.svg"):
+                                  "/sections.js", "/actions.js", "/site.js", "/track.svg", "/mark.svg"):
                     file = ROOT / url.path[1:]
                     mime = {".html":"text/html; charset=utf-8", ".css":"text/css",
                             ".js":"text/javascript", ".svg":"image/svg+xml"}[file.suffix]

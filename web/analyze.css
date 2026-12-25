@@ -100,6 +100,14 @@
 #lab .speed .heading { padding-block:14px 6px }
 #lab .graph { height:158px; flex:none }
 #lab .graph:has(#chart) { height:192px }
+#lab .graph:has(#actions) { height:auto }
+#actions { position:static }
+.actionKey {
+  display:flex; flex-wrap:wrap; justify-content:center; gap:5px 16px;
+  padding:4px 12px 12px; color:var(--soft); font-size:12px;
+}
+.actionKey span { display:inline-flex; align-items:center; gap:6px; white-space:nowrap }
+.actionKey span::before { content:""; width:11px; height:11px; border-radius:3px; background:var(--state) }
 #lab .graph canvas { touch-action:pan-y }
 #lab canvas:focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
 .signalHeading { flex-wrap:wrap; padding:10px 16px 3px; gap:6px 10px }
@@ -211,6 +219,8 @@ body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:n
   .rowTitle,.signalHeading>output { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px }
   .rowTitle strong { grid-column:1/-1 }
   .signalHeading>output { flex-basis:100% }
+  .signalHeading:has([aria-controls="actions"]) .dash { display:none }
+  .signalHeading:has([aria-controls="actions"]) .lapValue { font-size:11px; white-space:normal }
   #paintKey .ramp { width:72px }
   .page-title .actions { width:100% }
   .page-title .actions>* { flex:auto; padding-inline:8px; font-size:13px }

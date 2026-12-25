@@ -507,7 +507,7 @@ function reveal(p) {
     camera.x=p.x; camera.y=p.y; drawMap();
   }
 }
-function inspect(event,chart,signals=false) {
+function inspect(event,chart,signals=false,signalLap=focus) {
   if (!laps.length) return;
   const x=event.offsetX, y=event.offsetY;
   if (dragging && !chart) {
@@ -520,7 +520,7 @@ function inspect(event,chart,signals=false) {
   // On the shared distance axis, use speed only to distinguish overlapping laps.
   const yWeight = !chart ? 1 : !signals && (liveMode || laps.length>1) ? .002 : 0;
   laps.forEach((lap,i)=>{
-    if (signals && i!==focus) return;
+    if (signals && i!==signalLap) return;
     lap.points.forEach((p,j)=>{
       const q=chart ? chartPoint(p) : project(p.x,p.y);
       if (!q || (chart && viewer.span && !visibleX(q[0]))) return;

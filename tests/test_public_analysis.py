@@ -22,6 +22,10 @@ class AnalysisTests(unittest.TestCase):
     def test_section_map(self):
         subprocess.run(["node", "tests/sections.js"], cwd=catalog.ROOT, check=True)
 
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the action chart checks")
+    def test_driver_actions(self):
+        subprocess.run(["node", "tests/actions.js"], cwd=catalog.ROOT, check=True)
+
     def setUp(self):
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "laps.db"
         self.enterContext(patch.object(server, "DB", path))
@@ -76,8 +80,9 @@ class AnalysisTests(unittest.TestCase):
         threading.Thread(target=http.serve_forever, args=(.02,), daemon=True).start()
         self.addCleanup(http.shutdown)
 
-        with urlopen(f"http://127.0.0.1:{http.server_port}/sections.js") as response:
-            self.assertEqual(response.headers.get_content_type(), "text/javascript")
+        for script in ("sections.js", "actions.js"):
+            with urlopen(f"http://127.0.0.1:{http.server_port}/" + script) as response:
+                self.assertEqual(response.headers.get_content_type(), "text/javascript")
 
         def get(route):
             with urlopen(f"http://127.0.0.1:{http.server_port}/api/" + route) as response:
