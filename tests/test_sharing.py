@@ -230,6 +230,75 @@ class SharingTests(unittest.TestCase):
             self.assertEqual(caught.exception.code, 404)
             caught.exception.close()
 
+    def test_map_only_at_the_unlisted_address(self):
+        maps = self.root / "maps"
+        self.enterContext(patch.object(server.downloads, "MAPS", maps))
+        key = "aB" * 10 + "_-"
+        name = "Gheo_Interlagos.zip"
+        path = maps / key / name
+        path.parent.mkdir(parents=True)
+        route = f"/maps/{key}/{name}"
+        wrong = f"/maps/{'x' * 22}/{name}"
+
+        def missing(url, method="GET"):
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(Request(self.url + url, method=method))
+            self.assertEqual(caught.exception.code, 404)
+            caught.exception.close()
+
+        with patch.object(server.Handler, "log_message") as log:
+            missing(route)
+            self.assertTrue(log.called)
+            self.assertNotIn(key, str(log.call_args_list))
+        path.write_bytes(b"map fixture")
+        (path.parent / "other.zip").write_bytes(b"unlisted file")
+        for url in ("/maps/", "/maps/" + name, f"/maps/{key}/", wrong, f"/maps/{key}/other.zip",
+                    f"/maps/{key}/../{name}", f"/maps/{key}/%2e%2e/{name}", "/downloads/" + name,
+                    "/downloads/maps/" + key + "/" + name):
+            missing(url)
+        missing(route, "POST")
+        for method in ("HEAD", "GET"):
+            with urlopen(Request(self.url + route, method=method)) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get_filename(), name)
+                self.assertEqual(response.headers.get_content_type(), "application/zip")
+                self.assertIn("noindex", response.headers["X-Robots-Tag"])
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                self.assertEqual(response.headers["Accept-Ranges"], "bytes")
+                self.assertEqual(int(response.headers["Content-Length"]), path.stat().st_size)
+                self.assertEqual(response.read(), b"" if method == "HEAD" else path.read_bytes())
+        for page in ("/", "/leaderboard", "/analyze", "/laps/12", "/api/track", "/api/laps"):
+            with urlopen(self.url + page) as response:
+                raw = response.read()
+                self.assertNotIn(key.encode(), raw)
+                self.assertNotIn(b"/maps/", raw)
+        path.unlink()
+        missing(route)
+
+    def test_map_download_can_resume(self):
+        key = "a" * 22
+        path = self.root / key / "Gheo_Interlagos.zip"
+        path.parent.mkdir()
+        path.write_bytes(b"0123456789")
+        self.enterContext(patch.object(server.downloads, "MAPS", self.root))
+        url = f"{self.url}/maps/{key}/{path.name}"
+        for span, expected, data in [("2-4", "2-4", b"234"), ("7-", "7-9", b"789"),
+                                     ("8-999", "8-9", b"89"), ("-2", "8-9", b"89")]:
+            with urlopen(Request(url, headers={"Range": "bytes=" + span})) as response:
+                self.assertEqual(response.status, 206)
+                self.assertEqual(response.headers["Content-Range"], f"bytes {expected}/10")
+                self.assertEqual(int(response.headers["Content-Length"]), len(data))
+                self.assertEqual(response.read(), data)
+        for span in ("10-", "3-1", "-0"):
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(Request(url, headers={"Range": "bytes=" + span}))
+            self.assertEqual(caught.exception.code, 416)
+            self.assertEqual(caught.exception.headers["Content-Range"], "bytes */10")
+            caught.exception.close()
+        with urlopen(Request(url, headers={"Range": "bytes=4-", "If-Range": '"stale"'})) as response:
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.read(), path.read_bytes())
+
     def test_release_routes_are_separate_from_the_install_bundle(self):
         manifest = self.root / "latest.json"
         recorder = self.root / "Rubinho-Recorder.exe"

@@ -162,20 +162,50 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def attachment(self, path):
+    def log_request(self, code="-", size="-"):
+        # Keep the unlisted URL out of routine support logs.
+        if getattr(self, "path", "").startswith("/maps/"):
+            return self.log_message('"%s /maps/[unlisted]" %s %s', self.command, code, size)
+        super().log_request(code, size)
+
+    def attachment(self, path, *, course=False):
         try:
             file = path.open("rb")
         except FileNotFoundError:
-            return self.reply(404, {"error":"Installer unavailable"})
+            return self.reply(404, {"error": "Not found" if course else "Installer unavailable"})
         with file:
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
+            size = os.fstat(file.fileno()).st_size
+            interval = None
+            if course and self.command == "GET" and "If-Range" not in self.headers:
+                try:
+                    interval = downloads.byte_range(self.headers.get("Range", ""), size)
+                except ValueError:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+            start, end = interval or (0, size - 1)
+            self.send_response(206 if interval else 200)
+            if course:
+                self.send_header("X-Robots-Tag", "noindex, nofollow, noarchive")
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("Accept-Ranges", "bytes")
+                if interval:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Content-Type", "application/zip" if course else "application/octet-stream")
             self.send_header("Content-Disposition", f'attachment; filename="{path.name}"')
-            self.send_header("Content-Length", str(os.fstat(file.fileno()).st_size))
+            self.send_header("Content-Length", str(end - start + 1))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             if self.command != "HEAD":
-                shutil.copyfileobj(file, self.wfile, length=256 * 1024)
+                try:
+                    if interval:
+                        self.connection.sendfile(file, offset=start, count=end - start + 1)
+                    else:
+                        shutil.copyfileobj(file, self.wfile, length=256 * 1024)
+                except (ConnectionError, TimeoutError):
+                    self.close_connection = True
 
     def telemetry(self, db, url):
         if not analysis.requests.acquire(False):
@@ -220,6 +250,12 @@ class Handler(BaseHTTPRequestHandler):
     def dispatch(self):
         try:
             url = urlsplit(self.path)
+            if url.path.startswith("/maps/"):
+                if self.command in ("HEAD", "GET"):
+                    path = downloads.map_file(url.path)
+                    if path:
+                        return self.attachment(path, course=True)
+                return self.reply(404, {"error": "Not found"})
             if self.command in ("HEAD", "GET") and url.path == "/downloads/Rubinho-Setup.exe":
                 return self.attachment(INSTALLER)
             if self.command in ("HEAD", "GET") and url.path == "/downloads/latest.json":

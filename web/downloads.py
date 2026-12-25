@@ -1,4 +1,4 @@
-"""Public configuration downloads and operator-approved vehicle mod links."""
+"""Configuration downloads, vehicle mod links and the separate unlisted map."""
 import hashlib
 import io
 import json
@@ -8,8 +8,33 @@ from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
 from shared import packages
+from tracks import interlagos
 
 MODS = Path("/downloads/mods")
+MAPS = Path("/downloads/maps")
+MAP_ROUTE = re.compile(r"/maps/([A-Za-z0-9_-]{22})/" + re.escape(interlagos.ARCHIVE))
+
+
+def map_file(url):
+    """Only serve the operator's original ZIP at a single unlisted address."""
+    match = MAP_ROUTE.fullmatch(url)
+    if match:
+        path = MAPS / match[1] / interlagos.ARCHIVE
+        if not path.parent.is_symlink() and not path.is_symlink() and path.is_file():
+            return path
+
+
+def byte_range(value, size):
+    """Return one inclusive interval. Ignore unsupported units and multipart requests."""
+    match = re.fullmatch(r"bytes=([0-9]{0,20})-([0-9]{0,20})", value, re.I)
+    if not match or not any(match.groups()):
+        return None
+    first, last = match.groups()
+    start = int(first) if first else max(0, size - int(last))
+    end = min(size - 1, int(last)) if first and last else size - 1
+    if start > end:
+        raise ValueError("Unsatisfiable range")
+    return start, end
 
 
 @lru_cache(maxsize=128)
