@@ -31,7 +31,7 @@ function actionPanel() {
     if (!available("Input")) return null;
     $("pedalMode").value="Input";
   }
-  const plot=chartPanel("Driver actions","actions",$("pedalMode").parentElement);
+  const plot=chartPanel("Driver actions","actions");
   plot.canvas.style.height=(actionTop+actionHeight*laps.length+24)+"px";
   plot.legend=element("div","actionKey");
   plot.graph.append(plot.legend);

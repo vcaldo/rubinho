@@ -269,7 +269,7 @@ function card(lap,i) {
   $("reference").add(new Option(letters[i]+" · "+lap.author+" · #"+lap.id,lap.id));
 }
 
-function chartPanel(name,id,before=$("split")) {
+function chartPanel(name,id) {
   const heading=element("label","signalHeading");
   const toggle=element("input");
   toggle.type="checkbox";
@@ -284,7 +284,7 @@ function chartPanel(name,id,before=$("split")) {
   canvas.id=id;
   canvas.setAttribute("aria-label",name);
   graph.append(canvas);
-  before.before(heading,graph);
+  $("split").before(heading,graph);
   toggle.onchange=()=>{graph.hidden=!toggle.checked; redraw();};
   return {canvas,graph,output,readings,id,heading};
 }
@@ -513,19 +513,22 @@ async function start() {
   $("paint").value=ids.length===1?"speed":"lap";
   recordingView={laps:recordings,focus:0,index:0,camera:null};
   showRecording();
-  const actions=actionPanel();
-  if (actions) extra.push(actions);
   if (comparison?.delta_s.some((d,i)=>i && d.length>1)) {
     channel("Cumulative Δ vs A (s) · section start","delta",
       comparison.delta_s.map(series=>series.map((v,k)=>[Math.min(track.length,k*comparison.section),v,0])));
   }
-  for (const [name,id,key] of [["Gear","gears","gear"],["Engine RPM","rpmPlot","rpm"]]) {
+  const actions=actionPanel();
+  if (actions) extra.push(actions);
+  for (const [name,id,key] of [["Engine RPM","rpmPlot","rpm"],["Gear","gears","gear"]]) {
     if (laps.some(l=>l.points.some(p=>Number.isFinite(p[key])))) {
       channel(name,id,laps.map(l=>l.points.map(p=>[getX(p),p[key],p.t])));
     }
   }
-  for (const plot of plots) {
-    const graph=$(plot.id).parentElement, heading=graph.previousElementSibling;
+  // Keep the shared dashboard panels after the primary charts in keyboard order too.
+  for (const id of ["steering","pedals","forces"]) {
+    const plot=plots.find(p=>p.id===id);
+    const graph=$(id).parentElement, heading=graph.previousElementSibling;
+    $("split").before(heading,graph);
     if (!laps.some(l=>l.points.some(p=>plot.series.some(s=>Number.isFinite(p[s.key]) ||
         (plot.id==="pedals" && Number.isFinite(p[s.key+"Input"])))))) {
       heading.hidden=graph.hidden=true;

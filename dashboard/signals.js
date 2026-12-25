@@ -44,7 +44,9 @@ function updateSignals() {
 
 $("chart").onkeydown=stepSample;
 $("pedalMode").onchange=updateSignals;
+const excludedSignal=document.currentScript?.dataset.exclude;
 for (const plot of plots) {
+  if (excludedSignal) plot.series=plot.series.filter(s=>s.key!==excludedSignal);
   const canvas=$(plot.id);
   canvas.tabIndex=0;
   canvas.onkeydown=stepSample;
