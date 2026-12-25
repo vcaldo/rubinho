@@ -268,25 +268,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, file.read_bytes(), mime)
                 elif url.path == "/api/laps":
                     before = int(parse_qs(url.query).get("before", [2**63-1])[0])
-                    rows = db.execute(f"SELECT {COLUMNS} FROM laps WHERE id < ? ORDER BY id DESC LIMIT ?",
+                    rows = db.execute(f"""SELECT {COLUMNS},
+                                      EXISTS(SELECT 1 FROM photos WHERE lap_id=id AND png IS NOT NULL) AS has_photo
+                                      FROM laps WHERE id < ? ORDER BY id DESC LIMIT ?""",
                                       (before, PAGE + 1)).fetchall()
                     total = db.execute("SELECT COUNT(*) FROM laps").fetchone()[0]
                     return self.reply(200, dict(total=total, laps=list(map(dict, rows[:PAGE])),
                                                 next_before=rows[PAGE-1]["id"] if len(rows)>PAGE else None))
-                elif match := re.fullmatch(r"/api/laps/([0-9]+)(/download|/setup|/package|/photo)?", url.path):
+                elif match := re.fullmatch(r"/api/laps/([0-9]+)(/download|/setup|/package|/configuration|/photo)?", url.path):
                     key = int(match[1])
                     if match[2] == "/photo":
                         row = db.execute("SELECT png FROM photos WHERE lap_id=?", (key,)).fetchone()
                         if not row or not row[0]:
                             return self.reply(404, {"error":"No photo for this lap"})
                         return self.reply(200, row[0], "image/png")
-                    if match[2] in ("/setup", "/package"):
+                    if match[2] in ("/setup", "/package", "/configuration"):
                         field = "pc" if match[2] == "/setup" else "package"
                         row = db.execute(f"SELECT {field},filename FROM setups WHERE lap_id=?", (key,)).fetchone()
                         if not row:
                             return self.reply(404, {"error":"No setup for this lap"})
                         if field == "pc":
                             return self.reply(200, row[0], "application/octet-stream", row[1])
+                        if match[2] == "/configuration":
+                            return self.reply(200, packages.configuration_zip(*row), "application/zip",
+                                              f"lap_{key}_configuration.zip")
                         return self.reply(200, row[0], "application/zip", f"lap_{key}_share.zip")
                     fields = "original" if match[2] else COLUMNS
                     row = db.execute(f"SELECT {fields} FROM laps WHERE id=?", (key,)).fetchone()

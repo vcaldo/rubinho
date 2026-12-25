@@ -192,12 +192,13 @@ class Outbox:
         try:
             self.pending.mkdir(parents=True, exist_ok=True)
             marker = self.pending / file.name
-            if file.name.endswith("_share.zip"):
+            if file.name.endswith("_share.zip") or file.name.startswith("human_native_"):
                 marker.write_text(self.args.author, encoding="utf-8")
             else:
                 marker.touch()
             self.notify(f"Queued {file.name} for upload.")
             self.wake.set()
+            return True
         except OSError as error:
             self.notify(f"Could not queue {file.name}. Local recording kept.")
             LOG.exception("Could not queue %s", file.name)
@@ -241,7 +242,9 @@ class Outbox:
 
 def pending_drivers(folder, server):
     """Recover pending desktop packages even if the driver changed since capture."""
-    for marker in (folder / ".rubinho-pending").glob("*/human_*_share.zip"):
+    for marker in (folder / ".rubinho-pending").glob("*/human_*"):
+        if not marker.name.endswith(("_share.zip", ".json")):
+            continue
         try:
             with marker.open(encoding="utf-8") as stream:
                 author = stream.read(81)

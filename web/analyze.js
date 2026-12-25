@@ -7,6 +7,10 @@ const extra = [];
 let pinned=false, comparison, sections;
 viewer.overlay=true;
 
+function measurement(lap) {
+  return (lap.clock==="wall" ? "Wall time" : "Simulation") + " · " + lap.finish;
+}
+
 function hold(on) {
   pinned=on;
   $("pin").textContent=on ? "Unpin" : "Pin";
@@ -322,7 +326,7 @@ function card(lap,i) {
   link.href="/laps/"+lap.id;
   link.append(swatch(i),element("span","",letters[i]+" · "+lap.author+" / "+lap.vehicle+" · #"+lap.id+" ↗"));
   const stats=element("div","lapStats");
-  stats.append(element("strong","",clock(lap.time_s)),element("span","",lap.clock==="wall"?"Wall time":"Simulation"));
+  stats.append(element("strong","",clock(lap.time_s)),element("span","",measurement(lap)));
   const limits={clear:"No exit detected",exit:"Estimated track exit",unknown:"Limits unknown"};
   const speeds=element("div","speeds");
   for (const [label,v] of [["Min",lap.minimum],["Avg",lap.average],["Max",lap.top_speed_kmh]]) {
@@ -547,7 +551,10 @@ async function start() {
     return lap;
   }));
   const sameClock=recordings.every(l=>l.clock===recordings[0].clock);
-  $("warning").hidden=sameClock;
+  const sameGate=recordings.every(l=>measurement(l)===measurement(recordings[0]));
+  $("warning").hidden=sameClock && sameGate;
+  if (!sameGate) $("warning").textContent=(sameClock ? "" : "Wall and simulation times are not directly comparable. Time differences across clocks are unavailable. ")+
+    "Finish lines differ. Compare corresponding sections by distance.";
   $("referenceLabel").hidden=$("inspectLap").hidden=ids.length===1;
   $("inspectLap").onchange=()=>{
     const i=Number($("inspectLap").value);

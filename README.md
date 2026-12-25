@@ -28,16 +28,16 @@ Choose **Analyze Lap** in the [library](https://rubinho.dibre.fun/) or [leaderbo
 
 Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.exe) and run it as your Windows user. It includes the recorder and the original `Gheo_Interlagos.zip` by [GheoLei](https://gheolei.com/). The track is for personal single-player use. See `levels/Gheo_Interlagos/License.md` in the ZIP. Redistribution requires explicit permission from the author.
 
-1. Open Rubinho Lap Recorder. Check the detected BeamNG.drive user folder. For a custom location, use **Browse** to select the directory shown under **Manage User Folder → Open in Explorer** in the launcher.
-2. Click **Install Track**. Rubinho checks the exact ZIP and the road and calibration data. A different file with the same name is left intact. Move it outside the mods folder before retrying. Other mods are left alone.
-3. In Rubinho 1.3.0 or later, click **Install Mod** for the [in-game controls](#beamng-controls-and-hud). Restart BeamNG.drive, load Gheo Interlagos in single player, and follow [START HERE.txt](recorder/START%20HERE.txt). Publishing is enabled by default. Turn it off before recording a private lap. The app remembers your settings in `~/.rubinho/desktop.json`.
+1. Close BeamNG. Setup 1.5.0 installs the native recorder in the selected or detected BeamNG user folder. Leave your installed Gheo Interlagos in place. If detection fails, use **Browse** to select the directory shown under **Manage User Folder → Open in Explorer** in the launcher and click **Install Mod**. The optional **Install Track** button still verifies the bundled release.
+2. Check the publishing preference in Rubinho and close it. Native attempts use the last saved preference, initially private without a saved choice. The desktop checkbox defaults to enabled. Turn it off before closing for private laps. Automatic publication requires sharing both at capture and at import.
+3. Open only BeamNG and follow the [in-game controls](#beamng-controls-and-hud) or [START HERE.txt](recorder/START%20HERE.txt). Open Rubinho later to import finished laps automatically. Use **Open recordings folder** to see them.
 4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
 
 ### Finish photos
 
 Starting with Rubinho 1.4.0, the Windows recorder and `record_lap.py` take one picture when a lap finishes. Open **Details** on the website or select the lap under **Recordings → Library** in the local dashboard. Click the thumbnail to see the full PNG. Refresh after a capture or upload finishes. Older laps still open without a picture.
 
-BeamNG.drive 0.41 Steam in single player renders a separate 768 × 432 view of the player car through MCP. The driver keeps the same camera and controls. If the external render is unavailable, Rubinho requests an in-game screenshot instead. **Driver view** can include the HUD and may show only part of the car. Capture happens shortly after detection, so the photo is not an exact timing frame. A queued request older than one second expires instead of photographing a later lap.
+BeamNG.drive 0.41 Steam in single player renders a separate 768 × 432 view of the player car. The native mod requests it directly. Desktop recorders use MCP. The driver keeps the same camera and controls. If the external render is unavailable, Rubinho requests an in-game screenshot instead. **Driver view** can include the HUD and may show only part of the car. Capture happens shortly after detection, so the photo is not an exact timing frame.
 
 Photos follow the lap's sharing settings. **Publishing shares the picture publicly**, including with **Upload All Laps** and manual Python uploads. Turn off publishing for private laps. Python recording stays local by default. Use `--no-photo` to skip capture in a MotionSim session. The UDP-only option `--no-vehicle-save` skips all MCP calls, including photos.
 
@@ -45,13 +45,19 @@ Capture and upload run in the background. The original recording is saved even i
 
 ### BeamNG controls and HUD
 
-**Keep Rubinho Lap Recorder open**, minimized if you like. The mod supplies the controls, player name and optional HUD. The Windows app uses the game's local MCP server to run the existing recorder, check track limits, package the setup and retry uploads. To run from source, launch `python -B rubinho_recorder.py` and click **Install Mod**. This creates `mods/RubinhoRecorder.zip` in the selected user folder. Use the same button to refresh the mod after an update. Remove that ZIP with the game closed to uninstall the controls.
+**Native mode** runs entirely in single-player BeamNG. With the manager closed, press **Record** anywhere on Gheo Interlagos. Drive through the yellow line, complete the GP in the racing direction and cross again. **Restart** discards the attempt and arms again in place. **Cancel** discards it. No placement, MCP server or external process is required. To install from source or refresh after an executable-only update, launch `python -B rubinho_recorder.py` and click **Install Mod**. This creates `mods/RubinhoRecorder.zip` in the selected user folder. Remove that ZIP with the game closed to uninstall the mod.
 
-1. In single-player Freeroam, enable **Options → Advanced → Enable MCP server**. Check that the recorder shows **BeamNG connected** and the expected public name. It uses player one's custom display name, then the online player name BeamNG provides. If neither is usable, enter a **Fallback driver**. The desktop **Record Lap** button also works without the mod using that field.
+The mod embeds a private instance of the human recorder in `lapLab.lua`. It keeps the GP time trial start node 5, forward horizontal normal, 17.5 m half-width and first sample across the line on the simulation clock. The Hirochi-only `lapRec.lua` uses a different line and file format. Native attempts also require 11 ordered checkpoints within 45 m of the calibrated centerline stations. A reverse return, missing checkpoint, reset, car switch, jump or 30-minute simulation timeout discards the attempt. This is a course check, independent of track limits. The existing MCP short start retains its live tyre warnings.
+
+The active user folder holds `settings/rubinho/laps/ID.json` (human telemetry with `clock`, `gate`, `reference` and a `human_native_` run ID), an optional matching `.setup` snapshot and a `.publish` marker for shared attempts. Images use `screenshots/rubinho/rubinho_ID.png` or `rubinho_ID_current.png`. Import retains the originals, marks completed IDs with `.imported` and uses the existing desktop photo metadata and retry queue. A missing setup leaves a JSON-only lap. MotionSim still uses elapsed wall time and its session-specific line. The comparison page identifies both methods and suppresses time differences across clocks.
+
+1. In single-player Freeroam, select your vehicle and configuration. The mod uses player one's custom display name, then the online player name BeamNG provides. If neither is usable, enter a **Fallback driver** in the manager.
 2. Under **Options → Controls → Gameplay**, search for **Rubinho**. Bind each action to a wheel, joystick or keyboard button. The mod assigns no default keys.
 3. Optionally add **Rubinho Lap Recorder** in the UI Apps editor. It shows the driver, recording stage and publishing setting. The panel fades during the approach and timed lap. Hover to bring back the contrast. In-game notifications also work without the app.
 
-Recorder 1.3.1 includes mod 1.1. After updating the recorder, close BeamNG and click **Install Mod** to update the ZIP. Click the pencil next to the driver in the HUD before recording, enter a name and choose **Save**. **Auto** restores the BeamNG name. The override stays in `settings/rubinhoRecorder.json` in the BeamNG user folder and only applies to new Rubinho laps. It leaves the Steam profile and previous uploads unchanged.
+Click the pencil next to the driver in the HUD before recording, enter a name and choose **Save**. **Auto** restores the BeamNG name. The override stays in `settings/rubinhoRecorder.json` and only applies to new laps.
+
+**Desktop short start** remains available. Keep the manager open and enable **Options → Advanced → Enable MCP server**. When the manager shows **BeamNG connected**, the controls work as follows.
 
 | Action | Effect |
 |---|---|
@@ -61,6 +67,19 @@ Recorder 1.3.1 includes mod 1.1. After updating the recorder, close BeamNG and c
 
 The first forward crossing starts the simulation clock. The next valid crossing saves one lap. Restart repeats the position, speed, heading and setup checks. An ordinary vehicle reset, switch or teleport still invalidates the run. The same driver is used in the JSON, share ZIP and upload queue even if the profile later changes.
 
+### Native validation on BeamNG 0.41
+
+On 2026-12-25 the Steam build recorded two AI-driven single-player laps using the native controls with the desktop manager closed. MCP launched the AI and triggered the controls. Both native durations matched the independent bench run to the displayed millisecond. These were integration tests, with estimated track exits on both laps.
+
+| Vehicle | Configuration source | Simulated time | Samples |
+|---|---|---:|---:|
+| Cherrier Vivace | Public lap 81, verified .pc | 131.569 s | 3,948 |
+| 2020 Hirochi CCF, Rework 1.2.5.2 | Local site configuration ZIP, verified against installed files | 135.227 s | 4,237 |
+
+Reset and a 10 m teleport each discarded an armed attempt. The manager imported both laps, photos and setups. Local HTTP tests exercised upload, comparison and configuration-only downloads without posting test laps to the public leaderboard. The first shot caught the fence. The second used the revised track-side camera. Offline tests cover reverse crossings, checkpoint order and interrupted uploads.
+
+Still to check manually after a cold game start: drive a full lap with a wheel and MCP disabled, verify the HUD and bindings, and check photo framing on more cars and lines.
+
 ### Recorder updates
 
 Install version 1.1.0 or later once to get the updater. On the components page, select **Automatically update the recorder on exit** to opt in. You can also toggle **Automatically update Rubinho** in the installed app. The preference is stored as `auto-update.enabled` in the installation folder. Automatic updates are off by default and independent of lap publishing.
@@ -69,7 +88,7 @@ Rubinho checks at launch and every six hours while idle. **Check for updates** w
 
 ### Reproduce a setup
 
-Open the lap page, check the game version and install the listed dependencies. Download **Full package**. Copy its `vehicles` directory into the active BeamNG user folder, keeping the relative paths and preserving existing files. Select the corresponding configuration for the vehicle. The standalone `.pc` download has the original filename. Use the SHA-256 on the lap page to check it. For automated checks, `vehicle_config.prepare_vehicle` verifies the original configuration hash, selected parts and effective tuning, including defaults. It backs up the current vehicle before replacement.
+Open the lap page, check the game version and install the listed dependencies. **Download configuration** (`GET /api/laps/ID/configuration`) includes only the original `.pc` and optional companion JSON. Copy its `vehicles` directory into the active BeamNG user folder, keeping the relative paths and preserving existing files. Restart BeamNG, open Vehicles and choose the indicated vehicle and configuration. **Full package** also includes the lap. For automated checks, `vehicle_config.prepare_vehicle` verifies the original configuration hash, selected parts and effective tuning, including defaults. It backs up the current vehicle before replacement.
 
 Mod detection follows the selected JBeam parts and main part to their source archives. Unresolved parts are listed separately. External assets, scripts and transitive dependencies may require additional mods. Check the original mod descriptions. A repository link points to the author's resource and may offer a different version.
 

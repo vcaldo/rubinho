@@ -15,6 +15,7 @@ from urllib.request import Request, urlopen
 
 import lap_photo
 import lap_upload
+import native_laps
 import recorder_update
 import rubinho_recorder
 from test_photo import png
@@ -139,6 +140,63 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.get("/1/photo"), png())
         self.assertEqual(self.get("/1/setup"), pc)
         self.assertEqual(json.loads(self.get("/1"))["photo"], "current")
+
+    def native(self):
+        lap, pc = self.package()
+        key = "20261225_133300_012345"
+        folder = self.root / native_laps.ROOT / "laps"
+        folder.mkdir(parents=True)
+        source = folder / (key + ".json")
+        lap.update(driver=self.args.author, run_id="human_native_" + key)
+        source.write_text(json.dumps(lap))
+        return source, lap, pc
+
+    def test_native_import_retry_photo_and_configuration_only(self):
+        source, lap, pc = self.native()
+        setup = dict(path=lap["vehicle_config_path"], pc=pc.decode(), info='{"Configuration":"Test"}',
+                     mods={"race.zip": dict(title="Race", version="1.2", parts=["stock"])}, unknown={})
+        source.with_suffix(".setup").write_text(json.dumps(setup))
+        source.with_suffix(".publish").write_text('{"enabled":true}')
+        shots = self.root / "screenshots/rubinho"
+        shots.mkdir(parents=True)
+        (shots / f"rubinho_{source.stem}.png").write_bytes(png(16))
+        queue = lap_upload.Outbox(self.args, prefix="human_")
+        def worker(name):
+            self.assertEqual(name, self.args.author)
+            return queue
+        self.assertEqual(native_laps.pending(self.root), [source])
+        with patch.object(queue, "enqueue", return_value=False), self.assertRaises(OSError):
+            native_laps.import_one(self.root, source, self.root, "Other", worker)
+        native_laps.import_one(self.root, source, self.root, "Other", worker)
+        self.assertFalse(native_laps.pending(self.root))
+        self.assertTrue(source.is_file())
+        with patch.object(lap_upload, "urlopen", side_effect=TimeoutError):
+            queue.drain()
+        self.assertEqual(list(lap_upload.pending_drivers(self.root, self.url)), [self.args.author])
+        lap_upload.Outbox(self.args, prefix="human_").drain()
+        self.assertEqual(self.get("/1/photo"), png(16))
+        self.assertEqual(json.loads(self.get())["laps"][0]["has_photo"], 1)
+        details = json.loads(self.get("/1"))["setup"]
+        self.assertEqual(details["dependencies"]["mods"]["race.zip"]["version"], "1.2")
+        with zipfile.ZipFile(io.BytesIO(self.get("/1/configuration"))) as bundle:
+            self.assertEqual(set(bundle.namelist()), {"vehicles/car/test.pc", "vehicles/car/info_test.json"})
+            self.assertEqual(bundle.read("vehicles/car/test.pc"), pc)
+
+    def test_native_without_setup_or_picture_stays_private(self):
+        source, lap, pc = self.native()
+        for field in ("vehicle_config_path", "vehicle_config_sha256", "vehicle_config_effective_tuning"):
+            del lap[field]
+        source.write_text(json.dumps(lap))
+        with patch.object(native_laps, "PHOTO_WAIT", 0):
+            native_laps.import_one(self.root, source, self.root, "Other", lambda _: self.fail("private"))
+        file = self.root / (lap["run_id"] + ".json")
+        self.assertEqual(lap_photo.read(file)[0]["view"], "failed")
+        self.assertTrue(lap_upload.send(file, self.args))
+        self.assertFalse(json.loads(self.get("/1"))["has_setup"])
+        with self.assertRaises(HTTPError) as error:
+            self.get("/1/configuration")
+        self.assertEqual(error.exception.code, 404)
+        error.exception.close()
 
     def test_vehicle_metadata_across_recorder_versions(self):
         lap = dict(self.data, vehicle="car", vehicle_config_path="vehicles/car/test.pc")

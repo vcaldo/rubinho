@@ -286,7 +286,8 @@ local pos = veh and veh:getPosition()
 return jsonEncode({
   game = beamng_version,
   configuration = veh and veh:getField('partConfig', '') or '',
-  busy = extensions.lapLab and extensions.lapLab.state() and extensions.lapLab.state().status == 'running',
+  busy = (extensions.rubinhoRecorder and extensions.rubinhoRecorder.isRecording and extensions.rubinhoRecorder.isRecording())
+      or extensions.lapLab and extensions.lapLab.state() and extensions.lapLab.state().status == 'running',
   multiplayer = MPCoreNetwork and MPCoreNetwork.isMPSession(),
   level = getCurrentLevelIdentifier and getCurrentLevelIdentifier() or "",
   vehicle = veh and veh:getJBeamFilename() or "",

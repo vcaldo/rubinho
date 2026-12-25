@@ -53,7 +53,7 @@ class RecorderModTests(unittest.TestCase):
         window.author.get.return_value = "Fallback"
         window.upload.get.return_value = False
         window.attempt = window.restart_request = None
-        window.installing = window.uploading_folder = window.closing = False
+        window.importing = window.installing = window.uploading_folder = window.closing = False
         window.inbox = queue.SimpleQueue()
         window.controls = recorder_mod.Controls(window.inbox.put)
         window.controls.enabled.set()

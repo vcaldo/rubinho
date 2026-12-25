@@ -40,6 +40,9 @@ def dependencies(data):
     mods, unresolved = result["mods"], result["unresolved"]
     if not isinstance(mods, dict) or not isinstance(unresolved, list):
         raise ValueError
+    for key in ("model_label", "config_label"):
+        if key in result and (not isinstance(result[key], str) or len(result[key]) > 200):
+            raise ValueError
     if not all(isinstance(part, str) for part in unresolved):
         raise ValueError
     for name, spec in mods.items():
@@ -115,6 +118,20 @@ def read_package(raw, parse):
             return lap, data, pc, clean.getvalue()
     except (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error, OSError) as exc:
         raise ValueError("Invalid package") from exc
+
+
+def configuration_zip(bundle, filename):
+    """Keep the original vehicle folder layout, excluding even the lap JSON."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(bundle)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        pc, = (name for name in source.namelist()
+               if re.fullmatch(r"vehicles/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+\.pc", name)
+               and PurePosixPath(name).name == filename)
+        info = str(PurePosixPath(pc).with_name(f"info_{PurePosixPath(pc).stem}.json"))
+        for name in (pc, info):
+            if name in source.namelist():
+                target.writestr(name, source.read(name))
+    return out.getvalue()
 
 
 def describe(data, pc=None):

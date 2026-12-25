@@ -57,7 +57,7 @@ function dependencies(data) {
     'No third-party vehicle archives detected for the selected parts.';
   for (const [name, mod] of mods) {
     const line = document.createElement('p');
-    line.textContent = [mod.title, mod.version, name].filter(Boolean).join(' · ');
+    line.textContent = [mod.title, mod.version || 'Version unknown', name].filter(Boolean).join(' · ');
     if (mod.resource_id) link(line, 'BeamNG repository', 'https://www.beamng.com/resources/' + mod.resource_id + '/');
     if (mod.download) {
       link(line, 'Download mod', mod.download);
@@ -91,18 +91,29 @@ async function loadLap() {
   el('#stats').textContent = lap.distance_m.toLocaleString('en-US') + ' m · ' + lap.top_speed_kmh.toFixed(1) + ' km/h';
   el('#date').textContent = 'Uploaded ' + new Date(lap.uploaded_at).toLocaleDateString('en-GB');
   showPhoto(lap);
-  el('#model').textContent = [lap.vehicle || 'Unknown vehicle', setup.game && 'BeamNG ' + setup.game].filter(Boolean).join(' · ');
-  el('#config').textContent = setup.name || setup.path || setup.configuration || 'Configuration unavailable';
+  const model = setup.dependencies?.model_label || lap.vehicle || 'Unknown vehicle';
+  el('#model').textContent = [model, setup.game && 'BeamNG ' + setup.game].filter(Boolean).join(' · ');
+  const original = typeof setup.configuration === 'string' && setup.configuration.length <= 200 ?
+    setup.configuration : '';
+  const preset = setup.dependencies?.config_label || original;
+  el('#config').textContent = [...new Set([preset, setup.name || setup.path].filter(Boolean))].join(' · ') || 'Configuration unavailable';
   el('#open').href = '/analyze?ids=' + lap.id;
   el('#compare').href = '/?compare=' + lap.id;
   el('#json').href = base + '/download';
   if (lap.has_setup) {
+    if (navigator.language.startsWith('pt')) {
+      el('#configuration').lang = 'pt';
+      el('#configuration').lastChild.textContent = 'Baixar configuração';
+    }
+    el('#configuration').hidden = false;
+    el('#configuration').href = base + '/configuration';
     el('#pc').hidden = el('#zip').hidden = false;
     el('#pc').href = base + '/setup';
     el('#zip').href = base + '/package';
-    el('#instructions').textContent = 'Extract the vehicles folder from the package into your active BeamNG user folder. Keep existing files. Select ' + setup.path + ' in the vehicle configuration menu.';
+    el('#instructions').textContent = 'The configuration ZIP contains only the vehicle save. Install any required mods listed below first. Open Manage User Folder → Open in Explorer in the BeamNG launcher. Extract the vehicles folder there, keeping existing files. Restart BeamNG, open Vehicles → ' + model + ' and select ' + (setup.name || setup.path) + '. Enable custom configurations if needed.';
   } else {
-    el('#instructions').textContent = 'This lap was shared without a vehicle file.';
+    el('#instructions').textContent = 'The exact configuration is unavailable.' +
+      (original && lap.vehicle ? ' In Vehicles, choose ' + lap.vehicle + ' and look for the recorded base configuration ' + original + '. Tuning may differ.' : '');
   }
   list('#parts', setup.parts);
   list('#tuning', setup.tuning);

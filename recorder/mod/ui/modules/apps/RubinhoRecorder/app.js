@@ -38,7 +38,7 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
         <div ng-show="!editing">
           <div class="rh-row rh-title">
             <b>RUBINHO</b>
-            <span>{{lap.status === 'offline' ? 'OFFLINE' : lap.publish ? 'AUTO UPLOAD' : 'PRIVATE'}}</span>
+            <span>{{lap.publish ? 'AUTO UPLOAD' : 'PRIVATE'}}</span>
           </div>
           <div class="rh-row">
             <button class="rh-driver" ng-click="edit()" ng-disabled="!lap.editable" title="Edit driver name">
@@ -47,7 +47,7 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
           </div>
           <div class="rh-status"><span ng-if="lap.status === 'timing'">●</span>{{lap.label}}</div>
           <div class="rh-row">
-            <button ng-repeat="action in actions" ng-click="run(action)" ng-disabled="lap.status === 'offline'"
+            <button ng-repeat="action in actions" ng-click="run(action)"
               ng-class="{'rh-record': action === 'record'}">{{action}}</button>
           </div>
         </div>
@@ -64,7 +64,7 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
     link: function (scope, element) {
       const load = "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder."
       const input = element[0].querySelector('input')
-      scope.lap = { status: 'offline', label: 'Open Rubinho and enable MCP' }
+      scope.lap = { status: 'offline', label: 'Native recorder ready' }
       scope.actions = ['record', 'cancel', 'restart']
       scope.run = action => {
         if (scope.actions.includes(action)) bngApi.engineLua(load + "command('" + action + "')")

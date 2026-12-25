@@ -303,7 +303,7 @@ local function setHumanGate(x, y, z, dx, dy, length)
   return 'ok'
 end
 
-local function arm(laps, token)
+local function arm(laps, token, native)
   local veh = getPlayerVehicle(0)
   if not veh or not gate then return 'no car or route' end
   if token then
@@ -312,7 +312,7 @@ local function arm(laps, token)
     end
     humanPlacement = nil
   end
-  return begin(veh, {laps = laps or 1, startToken = token}, true)
+  return begin(veh, {laps = laps or 1, startToken = token, native = native}, true)
 end
 
 ---------------------------------------------------------------- launch (vehicle VM)
@@ -581,7 +581,7 @@ local SAMPLE = [[
     end
     frame.wheels[w.name] = wheel
   end
-  obj:queueGameEngineLua('if extensions.lapLab then extensions.lapLab.accept(' ..
+  obj:queueGameEngineLua(receiver ..
     obj:getID() .. ',' .. stamp .. ',' .. serialize(frame) .. ') end')
 ]]
 
@@ -609,7 +609,14 @@ local function updateRun(dtSim)
   local o = map.objects[run.vehId]
   if o and o.damage then run.maxDamage = math.max(run.maxDamage, o.damage) end
   local placed = run.human and 'nil' or tostring(not run.placing)
-  veh:queueLuaCommand(string.format("local stamp, placed = '%.9f', %s\n", run.t, placed) .. SAMPLE)
+  local receiver = 'if extensions.lapLab then extensions.lapLab.accept('
+  if run.opts.native then
+    -- Late replies from a cancelled attempt must never enter a new one.
+    receiver = string.format('if extensions.rubinhoRecorder then extensions.rubinhoRecorder.accept(%q,',
+      run.opts.native.id)
+  end
+  veh:queueLuaCommand(string.format("local stamp, placed, receiver = '%.9f', %s, %q\n",
+    run.t, placed, receiver) .. SAMPLE)
 end
 
 local function onUpdate(dtReal, dtSim)
@@ -658,6 +665,20 @@ local function accept(id, t, frame)
   local lateral = (rel - gate.normal * side):z0():length()
   local crossed = run.lastSide and run.lastSide < 0 and side >= 0 and lateral < gate.halfWidth
       and (not run.lapStart or run.lapDist >= MIN_LAP_FRACTION * routeLen)
+  local native = run.opts.native
+  if native and run.lapStart then
+    local nextIndex = run.nextCheckpoint or 1
+    local point = native.checkpoints[nextIndex]
+    if point and (pos.x - point[1])^2 + (pos.y - point[2])^2 < native.radius^2 then
+      run.nextCheckpoint = nextIndex + 1
+    end
+    if lateral < gate.halfWidth and (run.lastSide >= 0) ~= (side >= 0) then
+      if side < 0 or not crossed or point then
+        run.status = 'incomplete or reversed lap'
+        return
+      end
+    end
+  end
   if crossed or ((run.lapStart or run.opts.startIndex) and t >= (run.nextSample or 0)) then
     frame.t = t
     run.trace[#run.trace + 1] = frame

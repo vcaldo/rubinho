@@ -41,7 +41,10 @@ def validate(raw):
                   "configuration", "transmission", "units", "reference", "gate", "entry", "driver",
                   "vehicle_dependencies"}
         packages.dependencies(lap)
-    if setup:
+    if simulation and setup == {"vehicle"}:
+        if not isinstance(lap["vehicle"], str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", lap["vehicle"]):
+            raise ValueError
+    elif setup:
         legacy = {"vehicle", "vehicle_config_path"}
         if setup not in (legacy, legacy | {"vehicle_config_sha256", "vehicle_config_effective_tuning"}):
             raise ValueError

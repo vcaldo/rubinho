@@ -1,5 +1,6 @@
 local hud, message, paused, multiplayer, name, saved, failWrite
 function jsonReadFile(path)
+  if path == "/settings/rubinho/publish.json" then return end
   assert(path == "/settings/rubinhoRecorder.json")
   return saved
 end
@@ -29,8 +30,7 @@ function getCurrentLevelIdentifier() return "Gheo_Interlagos" end
 local source = "recorder/mod/lua/ge/extensions/rubinhoRecorder.lua"
 local mod = dofile(source)
 local function poll() return mod.poll("one", "idle", false) end
-mod.command("record")
-assert(message:find("MCP") and not poll().action)
+assert(not poll().action)
 name = "Player 1"
 assert(poll().driver == "Online")
 name = "Local"

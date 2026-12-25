@@ -9,7 +9,7 @@ InstallDir "$LOCALAPPDATA\Programs\Rubinho"
 SetCompressor /FINAL zlib
 BrandingText "Rubinho | BeamNG.drive"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "Install Rubinho Lap Recorder for Windows x64 and the original Gheo Interlagos ZIP by GheoLei (runorunoruno).$\r$\n$\r$\nOpen Rubinho and click Install Track and Install Mod. Restart BeamNG.drive and search Controls for Rubinho. Keep the recorder open while driving. Single player only."
+!define MUI_WELCOMEPAGE_TEXT "Close BeamNG first. Setup installs the Rubinho mod in your active BeamNG user folder. Your existing Gheo Interlagos stays in place.$\r$\n$\r$\nRecord in single player with BeamNG alone. Open Rubinho later to import laps and photos."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_CUSTOMFUNCTION_PRE LoadPreferences
@@ -40,6 +40,9 @@ Section "Rubinho Lap Recorder and Gheo Interlagos"
   FileClose $0
   Goto done
   register:
+  ExecWait '"$INSTDIR\Rubinho Lap Recorder.exe" --install-mod' $0
+  StrCmp $0 0 +2
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Open Rubinho, select the active BeamNG user folder and click Install Mod." /SD IDOK
   CreateShortcut "$SMPROGRAMS\Rubinho Lap Recorder.lnk" "$INSTDIR\Rubinho Lap Recorder.exe"
   CreateShortcut "$DESKTOP\Rubinho Lap Recorder.lnk" "$INSTDIR\Rubinho Lap Recorder.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rubinho" "DisplayName" "Rubinho Lap Recorder"

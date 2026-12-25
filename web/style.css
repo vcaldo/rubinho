@@ -110,6 +110,8 @@ main { padding-block:26px 40px }
 .lap>div:nth-child(5) { color:var(--soft); font-size:14px }
 .author { min-width:0; gap:12px }
 .author i { font:650 15px/38px "Segoe UI",sans-serif; color:#bcd3ff; background:#23314a; flex:none; min-width:38px; text-align:center; border-radius:50% }
+.author i:has(img) { font-size:0; line-height:0; overflow:hidden; border-radius:7px }
+.author i img { display:block; width:64px; height:38px; object-fit:cover }
 .author .pick { margin:0; width:19px; height:19px }
 .pick:disabled { cursor:default }
 .clock { display:block; color:var(--muted); font:400 13px/1.35 "Segoe UI",sans-serif; margin-top:4px; letter-spacing:0 }

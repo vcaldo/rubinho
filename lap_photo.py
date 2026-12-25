@@ -10,6 +10,7 @@ from pathlib import Path
 
 import ai_lap
 from web import photos
+from dashboard.track import GP_GATE
 
 REQUEST_TIMEOUT = 3  # wall seconds per MCP request
 WRITE_TIMEOUT = 4  # wall seconds for the asynchronous PNG
@@ -39,8 +40,11 @@ local function render(job)
   local ok, saved = pcall(function()
     local box = car:getSpawnWorldOOBB()
     local forward, up = car:getDirectionVector(), car:getDirectionVectorUp()
-    local offset = (forward * 0.8 + forward:cross(up) * 0.6 + up * 0.26)
-    local center = box:getCenter()
+    local center, right = box:getCenter(), forward:cross(up)
+    -- Aim from the track side of the car so the pit fence stays behind it.
+    local gate = vec3(GATE_X, GATE_Y, GATE_Z)
+    local side = (gate - center):dot(right) < 0 and -1 or 1
+    local offset = forward * 0.85 + right * (0.53 * side) + up * 0.32
     local distance = math.max(5, box:getHalfExtents():length() * 2.8)
     local q = quatFromDir(-offset, up)
     local mat = QuatF(q.x, q.y, q.z, q.w):getMatrix()
@@ -54,8 +58,7 @@ local function render(job)
     view.viewPort = RectI(0, 0, 768, 432)
     view.namedTexTargetColor = name
     view.renderEditorIcons = false
-    -- Keep the pause menu blur out of this view.
-    if simTimeAuthority.getPause() then view.usePostEffects = false end
+    view.usePostEffects = false
     view.currentExposure = manager:getView('main').currentExposure
     view.frustum = Frustum.construct(false, math.rad(32), 16/9, 0.1, 2000)
     view.fov = 32
@@ -73,6 +76,8 @@ else
 end
 return FS:getUserPath()
 """
+for axis in "xyz":
+    RENDER = RENDER.replace("GATE_" + axis.upper(), str(GP_GATE[axis]))
 
 
 def capture(port, vehicle_id):

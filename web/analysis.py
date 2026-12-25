@@ -111,6 +111,8 @@ def analyse(data, row):
     if (not isinstance(gate, dict) or not all(finite(gate.get(k)) for k in "xy")
             or not isinstance(gate.get("dir"), dict) or not all(finite(gate["dir"].get(k)) for k in "xy")):
         view["gate"] = points[0]
+    view["finish"] = ("Session line" if row["clock"] == "wall" else
+                      "GP line" if data.get("reference") == track.GP_REFERENCE else "Recorded line")
     view.update(dict(row), level=data["level"], vehicle=row["vehicle"] or "Unknown",
                 configuration=data.get("vehicle_config_path"), validity=validity, track_exit=outside,
                 wheels=any(p["wheels"] for p in samples), minimum=min(p["v"] for p in samples),

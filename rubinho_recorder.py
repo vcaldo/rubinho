@@ -21,6 +21,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import ai_lap
 import lap_photo
 import lap_upload
+import native_laps
 import recorder_mod
 import recorder_update as updater
 import track_install
@@ -31,36 +32,8 @@ from vehicle_config import config_path
 SHORT_START = 1080  # m before the GP line
 REQUEST_TIMEOUT = 4  # wall seconds per game request
 UI_POLL = 100  # ms between worker message checks
+IMPORT_POLL = 5000  # ms between BeamNG inbox scans
 SETTINGS = Path.home() / ".rubinho" / "desktop.json"
-PART_SOURCES = """
-local v = getPlayerVehicle(0)
-local d = core_vehicle_manager.getVehicleData(v:getID())
-local jbeam = require('jbeam/io')
-local parts = core_vehicle_partmgmt.partsTreeToPartsMap(d.config.partsTree)
-local mods, unknown = {}, {}
-local function inspect(part)
-  if part == '' then return end
-  local _, file = jbeam.getPart(d.ioCtx, part)
-  local origin = file and FS:getOriginArchivePathRelative(file)
-  if origin and origin:lower():match('^/?content/vehicles/') then return end
-  local mod = file and core_modmanager.getModFromPath(file)
-  if not mod then unknown[part] = true; return end
-  local meta = mod.modData or {}
-  local name = mod.filename or mod.modname
-  if not name then unknown[part] = true; return end
-  name = name:match('[^/]+$')
-  mods[name] = mods[name] or {title = tostring(meta.title or name),
-    version = meta.version_string and tostring(meta.version_string),
-    resource_id = tonumber(meta.resource_id), parts = {}, path = mod.fullpath}
-  table.insert(mods[name].parts, part)
-end
-local function check(part)
-  if part and not pcall(inspect, part) then unknown[part] = true end
-end
-check(d.config.partsTree.chosenPartName)
-for _, part in pairs(parts) do check(part) end
-return jsonEncode({parts = parts, mods = mods, unknown = unknown})
-"""
 STAGES = {
     "positioning": "Keep the car stopped. Rubinho is moving it to the short start.",
     "setup": "Keep holding the brake while Rubinho checks the position and saves your setup.",
@@ -212,7 +185,7 @@ return jsonEncode({{pc = readHex({ai_lap.lua_string(name)}),
         self.files[name] = pc
         if assets.get("info"):
             self.files[companion] = bytes.fromhex(assets["info"])
-        sources = client.lua_json(PART_SOURCES)
+        sources = client.lua_json(recorder_mod.PART_SOURCES)
         if sources["parts"] != json.loads(pc)["parts"]:
             raise ValueError("Saved parts differ from the active vehicle.")
         for filename, mod in (sources["mods"] or {}).items():
@@ -228,6 +201,9 @@ return jsonEncode({{pc = readHex({ai_lap.lua_string(name)}),
                 except OSError:
                     pass
         self.dependencies = dict(mods=sources["mods"] or {}, unresolved=sorted(sources["unknown"]))
+        for key in ("model_label", "config_label"):
+            if sources.get(key):
+                self.dependencies[key] = sources[key]
 
     def publish(self, file, data):
         if self.driver:
@@ -329,8 +305,8 @@ class RecorderWindow:
         ttk.Label(panel, text="Gheo Interlagos · GP lap", font=("Segoe UI", 16, "bold")).pack(anchor="w")
         ttk.Label(panel, wraplength=565, text=(
             "Load Gheo Interlagos in single player and choose your car and setup.\n"
-            "Turn on Options → Advanced → Enable MCP server in BeamNG.\n"
-            "Keep the game unpaused. Stop the car and hold the brake before recording."
+            "Use the mod alone to record from your current position. Open Rubinho to import.\n"
+            "For desktop short starts, enable MCP in BeamNG, stop and hold the brake."
         )).pack(anchor="w", pady=(8, 16))
 
         ttk.Label(panel, text="Active BeamNG user folder (above mods)").pack(anchor="w")
@@ -376,8 +352,7 @@ class RecorderWindow:
         ttk.Button(tools, text="Open Logs", command=self.open_logs).pack(side="left", padx=8)
 
         self.message = tk.StringVar(value=(
-            "For the new HUD and driver editor, close BeamNG and click Install Mod once after updating. "
-            "Keep Rubinho open while driving."
+            "After updating, close BeamNG and click Install Mod. You can then drive with Rubinho closed."
         ))
         ttk.Label(panel, textvariable=self.message, wraplength=565).pack(anchor="w", pady=(16, 0))
         ttk.Label(panel, textvariable=self.upload_status, wraplength=565).pack(anchor="w", pady=6)
@@ -392,7 +367,37 @@ class RecorderWindow:
             if self.author.get().strip():
                 self.worker()
         threading.Thread(target=self.controls.run, daemon=True).start()
+        self.importing = False
+        self.import_errors = set()
+        root.after(0, self.scan_native)
         root.after(UI_POLL, self.update)
+
+    def scan_native(self):
+        self.root.after(IMPORT_POLL, self.scan_native)
+        if self.importing or self.attempt or self.uploading_folder or not self.user.get():
+            return
+        user = Path(self.user.get()).resolve()
+        sources = [p for p in native_laps.pending(user) if p not in self.import_errors]
+        if not sources:
+            return
+        fallback = self.author.get().strip()
+        worker = self.worker if self.upload.get() else None
+        self.importing = True
+        self.busy(True)
+
+        def transfer():
+            messages, errors = [], []
+            for source in sources:
+                try:
+                    result = native_laps.import_one(user, source, self.folder, fallback, worker)
+                    if result:
+                        messages.append(result)
+                except Exception:
+                    lap_upload.LOG.exception("Could not import %s", source)
+                    errors.append(source)
+            self.inbox.put(("native", (messages, errors)))
+
+        threading.Thread(target=transfer).start()
 
     def update_controls(self, panel):
         self.install_dir = Path(sys.executable).parent
@@ -484,6 +489,8 @@ class RecorderWindow:
         tmp = SETTINGS.with_suffix(".tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
         tmp.replace(SETTINGS)
+        if self.user.get() and (Path(self.user.get()) / "mods" / recorder_mod.NAME).is_file():
+            native_laps.preference(Path(self.user.get()), self.upload.get())
 
     def choose(self):
         folder = filedialog.askdirectory(title="Select BeamNG's active user folder (above mods)",
@@ -581,7 +588,7 @@ class RecorderWindow:
         self.game_driver = names[0] if names else ""
         if not request:
             self.restart_request = None
-            self.game_status.set("Mod offline. Open BeamNG and enable MCP to connect.")
+            self.game_status.set("Native recording needs no MCP. Enable MCP for desktop controls.")
             return
         self.game_status.set("BeamNG connected • Driver: " + (self.game_driver or "using fallback"))
         action = request.get("action")
@@ -598,7 +605,7 @@ class RecorderWindow:
                 self.restart_request = request
 
     def start(self, request=None, *, restart=False):
-        if self.attempt is not None or self.installing:
+        if self.attempt is not None or self.installing or self.importing:
             return
         answer = self.game_driver or self.author.get().strip()
         if not answer and not request:
@@ -718,6 +725,15 @@ class RecorderWindow:
                 self.update_result(event, *message)
             elif event == "controls":
                 self.control(message)
+            elif event == "native":
+                messages, errors = message
+                self.import_errors.update(errors)
+                self.importing = False
+                self.busy(False)
+                if errors:
+                    self.message.set("Some native files could not be imported. See Open Logs. Restart to retry.")
+                elif messages:
+                    self.message.set(f"{len(messages)} new lap(s). {messages[-1]}")
             elif event == "batch":
                 self.uploading_folder = False
                 self.busy(False)
@@ -763,6 +779,17 @@ class RecorderWindow:
 
 
 def main():
+    if sys.argv[1:] == ["--install-mod"]:
+        try:
+            settings = json.loads(SETTINGS.read_text(encoding="utf-8")) if SETTINGS.is_file() else {}
+            folder = Path(settings["folder"]) if settings.get("folder") else track_install.detect()
+            if not folder or not folder.is_dir():
+                return sys.exit(1)
+            recorder_mod.install(folder)
+            native_laps.preference(folder, settings.get("upload") is True)
+        except (ValueError, OSError, TypeError, AttributeError):
+            sys.exit(1)
+        return
     if sys.argv[1:] == ["--verify-install"]:
         track_install.verify(track_install.PACKAGE)
         with tempfile.TemporaryDirectory() as folder:
