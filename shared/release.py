@@ -1,7 +1,7 @@
 """Version of the local Rubinho distribution."""
 import re
 
-VERSION = "1.7.3"
+VERSION = "1.7.4"
 
 
 def version(value):
