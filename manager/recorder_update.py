@@ -10,8 +10,8 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from manager.recorder_https import open_verified
+from shared.release import VERSION, version
 
-VERSION = "1.7.3"
 BASE = "https://rubinho.dibre.fun/downloads/"
 APP = "Rubinho Lap Recorder.exe"
 FLAG = "auto-update.enabled"
@@ -65,12 +65,6 @@ def powershell(script, **values):
                 env={**os.environ, **{"RUBINHO_" + k: v for k, v in values.items()}},
                 creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def version(value):
-    if not isinstance(value, str) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}", value):
-        raise ValueError("Invalid version")
-    return tuple(map(int, value.split(".")))
 
 
 def authenticate(release):

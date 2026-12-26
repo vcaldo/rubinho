@@ -51,7 +51,9 @@ Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.e
 3. Open BeamNG and follow the [in-game controls](#beamng-controls-and-hud) or [START HERE.txt](installer/START%20HERE.txt). Reopen Rubinho for automatic uploads while driving or import finished laps later. Use **Open recordings folder** to see them.
 4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
 
-Before **Install Mod**, close the game and its launcher. Rubinho checks the running processes independently of MCP before changing the ZIP. A matching installation stays in place. If an earlier version reported a Lua error in `ui/apps.lua` after a live update, exit and restart BeamNG to remount the ZIP. Use `python -B -m installer --verify` to check the files without writing.
+**Check Mod** and `python -B -m installer --verify` can run while BeamNG is open. They compare the installed recorder with the mod bundled in your local Rubinho package. An older ZIP without version metadata counts as current only when its files match the bundled mod. If the version is unknown or out of date, close BeamNG and its launcher and click **Install Mod**. Rubinho checks the running processes independently of MCP before changing the ZIP. A matching installation stays in place.
+
+**Check for Rubinho updates** looks for a signed Windows manager release. After the manager updates on exit, reopen Rubinho to check the installed mod against the new bundle. Install the mod separately if needed.
 
 ### Steam Deck
 
@@ -335,7 +337,7 @@ $python = "$env:TEMP\rubinho-package-env\Scripts\python.exe"
 
 The build needs no map or game installation. It writes `Rubinho-Setup.exe` in `Rubinho-packages` next to this repository. Override the compiler and destination with `-Compiler` and `-Output`. [installer/build.ps1](installer/build.ps1) creates a portable ZIP. For a silent test without registration, shortcuts or mod installation use `/S /PORTABLE /D=C:\path\to\empty-folder` with the destination last.
 
-Run the installed executable with `--install-mod` to install and verify, or `--verify-install` for a read-only check. Exit 0 confirms both the installed recorder and GP calibration. Exit 1 indicates an unavailable user folder or mod problem. Exit 2 means the map is missing. Exit 3 means it is disabled, ambiguous, unreadable or incompatible. Setup can install the recorder before the track is present.
+Run the installed executable with `--install-mod` to install and verify, or `--verify-install` for a read-only check. Add `--report-file status.txt` to save the results from the Windows executable. Exit 0 confirms both the installed recorder and GP calibration. Exit 1 indicates an unavailable user folder or a mod that could not be verified against the bundle. Exit 2 means the map is missing. Exit 3 means it is disabled, ambiguous, unreadable or incompatible. Exit 4 means the game was open or its state could not be checked before installation. Setup can install the recorder before the track is present.
 
 For **human telemetry**, stop your car in single player on either GP track with MCP enabled and the game unpaused. Hold the brake. Use one of these commands to reset and place the current car facing forward. The first stops after placement. The second also arms the recorder for one lap after checking position, speed and heading.
 

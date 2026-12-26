@@ -13,6 +13,7 @@ VIAddVersionKey "FileVersion" "${RUBINHO_VERSION}"
 VIAddVersionKey "LegalCopyright" ""
 InstallDir "$LOCALAPPDATA\Programs\Rubinho"
 SetCompressor /FINAL zlib
+ShowInstDetails show
 BrandingText "Rubinho | BeamNG.drive"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TEXT "Close BeamNG first. Setup installs the Rubinho mod and verifies any installed Interlagos and Spa GP maps. Keep your original map ZIPs. You can install a local ZIP from Rubinho.$\r$\n$\r$\nRecord in single player with BeamNG alone. Open Rubinho later to import laps and photos."
@@ -43,15 +44,17 @@ Section "Rubinho Lap Recorder and native mod"
   FileClose $0
   Goto done
   register:
+  InitPluginsDir
   ClearErrors
-  ExecWait '"$INSTDIR\Rubinho Lap Recorder.exe" --install-mod' $0
+  ExecWait '"$INSTDIR\Rubinho Lap Recorder.exe" --install-mod --report-file "$PLUGINSDIR\rubinho-status.txt"' $0
   IfErrors failed
+  Call ShowRecorderStatus
   StrCmp $0 0 shortcuts
   StrCmp $0 2 missing
   StrCmp $0 3 incompatible
   StrCmp $0 4 game_open
   failed:
-  MessageBox MB_OK|MB_ICONEXCLAMATION "Could not install the mod. Open Rubinho, browse to the active BeamNG user folder and click Install Mod." /SD IDOK
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Could not install the mod. See Setup details for the mod status." /SD IDOK
   Goto shortcuts
   game_open:
   MessageBox MB_OK|MB_ICONEXCLAMATION "Rubinho is installed. The mod was left unchanged. Close BeamNG and its launcher, then open Rubinho and click Install Mod." /SD IDOK
@@ -72,6 +75,21 @@ Section "Rubinho Lap Recorder and native mod"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rubinho" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   done:
 SectionEnd
+
+Function ShowRecorderStatus
+  ClearErrors
+  FileOpen $1 "$PLUGINSDIR\rubinho-status.txt" r
+  IfErrors done
+  read:
+  FileReadUTF16LE $1 $2
+  IfErrors close
+  StrCpy $2 $2 -2
+  DetailPrint "$2"
+  Goto read
+  close:
+  FileClose $1
+  done:
+FunctionEnd
 
 Section /o "Automatically update the recorder on exit" AutoUpdate
   FileOpen $0 "$INSTDIR\auto-update.enabled" w

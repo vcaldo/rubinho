@@ -33,12 +33,20 @@ def run(install, *, folder=None, report=None, course=None, archive=None):
                 raise ValueError("Choose --install and a track for a local ZIP.")
             track.install(folder, archive, course)
         if install:
-            message = native.install(folder)
+            message = native.install(folder, report=report)
             if report:
                 report(message)
             if "upload" in settings or not (folder / inbox.ROOT / "publish.json").exists():
                 inbox.preference(folder, settings.get("upload") is True)
-        native.verify(folder)
+            native.verify(folder)
+        else:
+            status = native.check(folder)
+            if report:
+                report(status.message)
+                if status.can_install:
+                    report("Close BeamNG and its launcher before installing the bundled mod.")
+            if status.state != "current":
+                return FAILED
     except (ValueError, OSError) as exc:
         if report:
             report(f"Recorder check failed. {exc}")
@@ -57,5 +65,5 @@ def run(install, *, folder=None, report=None, course=None, archive=None):
         else:
             ready = True
             if report:
-                report(f"Recorder and GP calibration verified. {path.name} ({selected.MAP_VERSION})")
+                report(f"GP calibration verified. {path.name} ({selected.MAP_VERSION})")
     return 0 if ready else MISSING

@@ -6,7 +6,7 @@ from PyInstaller.utils.win32 import versioninfo as vi
 
 root = Path(SPECPATH).parent
 sys.path.insert(0, str(root))
-from manager.recorder_update import VERSION
+from shared.release import VERSION
 from recorder.native import COURSE, FILES, SOURCE
 from beamng.lab import LAPLAB
 from tracks.registry import COURSES

@@ -2,7 +2,8 @@ param([Parameter(Mandatory=$true)][string]$Output)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $source = Get-Content -LiteralPath (Join-Path $root "manager\recorder_update.py") -Raw
-$version = [regex]::Match($source, '(?m)^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
+$releaseSource = Get-Content -LiteralPath (Join-Path $root "shared\release.py") -Raw
+$version = [regex]::Match($releaseSource, '(?m)^VERSION = "([0-9]+\.[0-9]+\.[0-9]+)"').Groups[1].Value
 $public = [regex]::Match($source, '(?m)^PUBLIC_KEY = "([^"]+)"').Groups[1].Value
 if (!$version -or !$public) { throw 'Missing release version or key.' }
 $binary = Get-Item -LiteralPath (Join-Path $Output 'Rubinho-Recorder.exe')

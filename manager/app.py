@@ -301,6 +301,7 @@ class RecorderWindow:
         self.mod_status = "idle"
         self.game_status = tk.StringVar()
         self.track_status = tk.StringVar()
+        self.recorder_status = tk.StringVar()
         self.profile = next((c for c in registry.COURSES
                              if settings.get("course") == [c.LEVEL, c.LAYOUT]), registry.DEFAULT)
         if detected and not settings.get("course"):
@@ -308,8 +309,8 @@ class RecorderWindow:
                                  if any(track_install.candidates(Path(detected), c))), self.profile)
         self.selection = tk.StringVar(value=registry.metadata(self.profile)["label"])
         self.selection.trace_add("write", self.select_course)
-        self.user.trace_add("write", self.check_mod)
-        self.check_mod()
+        self.user.trace_add("write", self.check_installation)
+        self.check_installation()
         root.title(f"Rubinho Lap Recorder {updater.VERSION}")
         root.minsize(660, 480)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -339,6 +340,9 @@ class RecorderWindow:
         self.browse.pack(side="left", padx=5)
         self.mod_button = ttk.Button(location, text="Install Mod", command=self.install_mod)
         self.mod_button.pack(side="left", padx=5)
+        self.mod_check_button = ttk.Button(location, text="Check Mod", command=self.check_mod)
+        self.mod_check_button.pack(side="left")
+        ttk.Label(panel, textvariable=self.recorder_status, wraplength=565).pack(anchor="w")
         ttk.Label(panel, textvariable=self.track_status, wraplength=565).pack(anchor="w")
         sharing = ttk.Frame(panel)
         sharing.pack(fill="x", pady=(18, 5))
@@ -372,9 +376,7 @@ class RecorderWindow:
         self.batch.pack(side="left")
         ttk.Button(tools, text="Open Logs", command=self.open_logs).pack(side="left", padx=8)
 
-        self.message = tk.StringVar(value=(
-            "After updating, close BeamNG and click Install Mod. You can then drive with Rubinho closed."
-        ))
+        self.message = tk.StringVar()
         ttk.Label(panel, textvariable=self.message, wraplength=565).pack(anchor="w", pady=(16, 0))
         ttk.Label(panel, textvariable=self.upload_status, wraplength=565).pack(anchor="w", pady=6)
         self.pending_update = None
@@ -430,7 +432,7 @@ class RecorderWindow:
         row.pack(fill="x")
         ttk.Checkbutton(row, text="Automatically update Rubinho", variable=self.automatic,
                         command=self.toggle_updates).pack(side="left")
-        self.check_button = ttk.Button(row, text="Check for updates", command=lambda: self.check_updates(True))
+        self.check_button = ttk.Button(row, text="Check for Rubinho updates", command=lambda: self.check_updates(True))
         self.check_button.pack(side="right")
         ttk.Label(panel, textvariable=self.update_status, wraplength=565).pack(anchor="w", pady=5)
         failed = self.install_dir / (updater.APP + ".update-failed")
@@ -461,6 +463,8 @@ class RecorderWindow:
         self.root.after(updater.INTERVAL, self.periodic_check)
 
     def check_updates(self, manual=False):
+        if manual:
+            self.check_mod()
         if self.checking or self.pending_update:
             return
         self.checking = True
@@ -485,7 +489,7 @@ class RecorderWindow:
         elif event == "update_error":
             self.update_status.set("Could not verify or download the update. Current version kept.")
         elif event == "release" and result is None:
-            self.update_status.set(f"Rubinho {updater.VERSION} is up to date.")
+            self.update_status.set(f"Rubinho manager {updater.VERSION} is up to date.")
         elif event == "release":
             name = result["version"]
             if not manual or messagebox.askyesno("Update Rubinho",
@@ -494,10 +498,11 @@ class RecorderWindow:
                 self.update_task("downloaded", manual,
                                  lambda: (updater.download(result, self.install_dir), result))
                 return
-            self.update_status.set(f"Version {name} is available.")
+            self.update_status.set(f"Rubinho manager {name} is available.")
         else:
             self.pending_update = result
-            self.update_status.set(f"Verified version {result[1]['version']}. Close Rubinho to install it.")
+            self.update_status.set(f"Close Rubinho to install manager {result[1]['version']}. "
+                                   "Reopen Rubinho to check the mod.")
         self.checking = False
         self.check_button.state(["!disabled"])
 
@@ -534,7 +539,7 @@ class RecorderWindow:
 
     def select_course(self, *_):
         self.profile = COURSE_LABELS[self.selection.get()]
-        self.check_mod()
+        self.check_track()
 
     def install_map(self):
         if not self.user.get():
@@ -547,12 +552,16 @@ class RecorderWindow:
             try:
                 target = track_install.install(Path(self.user.get()), Path(path), self.profile)
                 self.message.set(f"Map verified at {target}.")
-                self.check_mod()
+                self.check_track()
             except (OSError, ValueError, game.GameOpenError) as error:
                 self.message.set(str(error))
                 messagebox.showwarning("Install Map", str(error), parent=self.root)
 
-    def check_mod(self, *_):
+    def check_installation(self, *_):
+        self.check_mod()
+        self.check_track()
+
+    def check_track(self):
         if self.user.get():
             try:
                 path = track_install.check(Path(self.user.get()), self.profile)
@@ -561,13 +570,21 @@ class RecorderWindow:
                 self.track_status.set(f"{error} Use Get Map for the release page.")
         else:
             self.track_status.set("Choose the active user folder shown in the BeamNG launcher.")
-        if self.user.get() and (Path(self.user.get()) / "mods" / recorder_mod.NAME).is_file():
-            # The signed updater replaces the manager, leaving mounted ZIPs alone.
+
+    def check_mod(self):
+        folder = Path(self.user.get()) if self.user.get() else None
+        present = False
+        if folder:
+            status = recorder_mod.check(folder)
+            hint = " Close BeamNG and its launcher, then click Install Mod." if status.can_install else ""
+            self.recorder_status.set(status.message + hint)
             try:
-                recorder_mod.verify(Path(self.user.get()))
-            except (OSError, ValueError):
-                self.track_status.set(self.track_status.get() +
-                                      "\nClose BeamNG and its launcher, then click Install Mod to update the HUD.")
+                present = (folder / "mods" / recorder_mod.NAME).is_file()
+            except OSError:
+                pass
+        else:
+            self.recorder_status.set("")
+        if present:
             # The poller reports a name only when it changes. Keep it on reinstall.
             if not self.controls.enabled.is_set():
                 self.game_status.set("Waiting for BeamNG. Enable MCP and the Rubinho mod.")
@@ -583,7 +600,7 @@ class RecorderWindow:
         if self.user.get():
             try:
                 self.message.set(recorder_mod.install(Path(self.user.get())))
-                self.check_mod()
+                self.check_installation()
                 self.save_settings()
             except game.GameOpenError as error:
                 self.message.set(str(error))
@@ -602,7 +619,7 @@ class RecorderWindow:
 
     def busy(self, active):
         for control in (self.record_button, self.map_button, self.zip_button, self.selector,
-                        self.mod_button, self.browse, self.name, self.share,
+                        self.mod_button, self.mod_check_button, self.browse, self.name, self.share,
                         self.cleanup_button, self.batch):
             control.state(["disabled" if active else "!disabled"])
 

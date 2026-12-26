@@ -61,7 +61,9 @@ Select the loaded track and One Lap. Stop and hold the brake. Record places
 the car 1,080 m before the line. Wait for the prompt to drive. Restart
 returns to that position. Desktop mode includes live track warnings.
 
-Check for updates manually or enable automatic signed updates on exit.
-Wait a few seconds before reopening. Refresh the mod with BeamNG closed.
+Check for Rubinho updates or enable automatic signed updates on exit.
+Wait a few seconds before reopening. Check Mod compares the installed mod
+with the local bundle, even while BeamNG is open. If the mod needs an
+update, close BeamNG and its launcher and click Install Mod.
 Clean Up Saved Setups asks before deleting generated saves and backups.
 Restore the vehicles folder from a share ZIP if needed for replay.

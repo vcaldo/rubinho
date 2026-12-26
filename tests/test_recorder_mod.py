@@ -10,6 +10,7 @@ from zipfile import ZipFile
 import record_telemetry
 from recorder import native as recorder_mod
 from manager import app
+from shared.release import VERSION
 
 
 class RecorderModTests(unittest.TestCase):
@@ -22,7 +23,7 @@ class RecorderModTests(unittest.TestCase):
     def test_install_and_reinstall(self):
         recorder_mod.install(self.folder)
         with ZipFile(self.archive) as mod:
-            self.assertEqual(set(mod.namelist()), set(recorder_mod.FILES))
+            self.assertEqual(set(mod.namelist()), {*recorder_mod.FILES, recorder_mod.VERSION_FILE})
             actions = json.loads(mod.read("lua/ge/extensions/core/input/actions/rubinho.json"))
             for name in ("record", "cancel", "restart"):
                 action = actions["rubinho_" + name]
@@ -36,7 +37,7 @@ class RecorderModTests(unittest.TestCase):
             for mode, value in (("One Lap", "false"), ("Continuous", "true")):
                 self.assertIn(f">{mode}</button>", script)
                 self.assertIn(f'ng-click="setMode({value})"', script)
-        self.assertIn("already installed", recorder_mod.install(self.folder))
+        self.assertIn("up to date", recorder_mod.install(self.folder))
 
     def test_block_changes_while_game_or_launcher_is_open(self):
         for process in ("beamng.drive.x64.exe", "beamng.drive.exe"):
@@ -47,7 +48,8 @@ class RecorderModTests(unittest.TestCase):
         self.archive.parent.mkdir()
         with ZipFile(self.archive, "w") as archive:
             archive.comment = recorder_mod.MARKER
-            archive.writestr(recorder_mod.FILES[0], b"old version")
+            for name in recorder_mod.FILES:
+                archive.writestr(name, b"old version")
         before = self.archive.read_bytes(), self.archive.stat().st_mtime_ns
         with self.assertRaises(recorder_mod.game.GameOpenError):
             recorder_mod.install(self.folder)
@@ -65,7 +67,7 @@ class RecorderModTests(unittest.TestCase):
         before = self.archive.read_bytes(), self.archive.stat().st_mtime_ns
         self.images.return_value = ["beamng.drive.x64.exe"]
         recorder_mod.verify(self.folder)
-        self.assertIn("already installed", recorder_mod.install(self.folder))
+        self.assertIn("up to date", recorder_mod.install(self.folder))
         self.images.assert_not_called()
         self.assertEqual((self.archive.read_bytes(), self.archive.stat().st_mtime_ns), before)
 
@@ -109,6 +111,8 @@ class RecorderModTests(unittest.TestCase):
         self.enterContext(patch.object(app.track_install, "check",
                                        return_value=self.archive.parent / app.registry.DEFAULT.ARCHIVE))
         window.track_status = Mock()
+        window.recorder_status = Mock()
+        window.profile = app.registry.DEFAULT
         window.author.get.return_value = "Fallback"
         window.upload.get.return_value = False
         window.attempt = window.restart_request = None
@@ -171,12 +175,31 @@ class RecorderModTests(unittest.TestCase):
         w = self.window()
         with ZipFile(self.archive, "w") as archive:
             archive.comment = recorder_mod.MARKER
-            archive.writestr(recorder_mod.FILES[0], b"old version")
+            for name in recorder_mod.FILES:
+                archive.writestr(name, b"old version")
         before = self.archive.read_bytes()
-        w.track_status.get.return_value = "Verified"
         w.check_mod()
-        self.assertIn("Install Mod", w.track_status.set.call_args.args[0])
+        self.assertIn("Rubinho mod version unknown", w.recorder_status.set.call_args.args[0])
+        self.assertIn("Install Mod", w.recorder_status.set.call_args.args[0])
+        w.track_status.set.assert_not_called()
         self.assertEqual(self.archive.read_bytes(), before)
+
+    def test_manager_reports_local_mod_when_online_check_finds_no_manager_update(self):
+        w = self.window()
+        w.update_status = Mock()
+        w.check_button = Mock()
+        with ZipFile(self.archive, "w") as archive:
+            archive.comment = recorder_mod.MARKER
+            for name, content in recorder_mod.payload().items():
+                archive.writestr(name, content)
+            archive.writestr(recorder_mod.VERSION_FILE, "0.10.0\n")
+        w.check_mod()
+        w.update_result("release", True, None)
+        text, = w.recorder_status.set.call_args.args
+        self.assertIn(f"0.10.0 is out of date. Bundled version is {VERSION}", text)
+        self.assertIn("Close BeamNG", text)
+        w.update_status.set.assert_called_once_with(f"Rubinho manager {VERSION} is up to date.")
+        self.images.assert_not_called()
 
     def test_publishing_choice_reaches_native_recorder_before_closing(self):
         w = self.window()

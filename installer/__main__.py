@@ -7,7 +7,8 @@ from tracks import registry
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="If the mod needs an update, close BeamNG and run again with --install.")
     parser.add_argument("--user-folder", type=Path, help="active BeamNG user folder above mods")
     courses = {c.LEVEL + "/" + c.LAYOUT: c for c in registry.COURSES}
     parser.add_argument("--track", choices=courses, help="require this track and layout")

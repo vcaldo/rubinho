@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 from installer import folders, setup, track
 from recorder import native
+from shared.release import VERSION
 from tracks import interlagos
 
 
@@ -25,7 +26,92 @@ class SetupTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root)))
         self.enterContext(patch.object(setup, "SETTINGS", self.root / "desktop.json"))
         self.mods = self.default / "mods"
+        self.target = self.mods / native.NAME
         self.images = self.enterContext(patch.object(native.game, "process_images", return_value=["explorer.exe"]))
+
+    def recorder(self, version=None, *, changed=False, marker=native.MARKER):
+        self.mods.mkdir(exist_ok=True, parents=True)
+        files = native.payload()
+        if changed:
+            files[native.FILES[0]] += b"-- Older recorder\n"
+        if version is not None:
+            files[native.VERSION_FILE] = version.encode()
+        with ZipFile(self.target, "w") as archive:
+            archive.comment = marker
+            for name, content in files.items():
+                archive.writestr(name, content)
+
+    def test_mod_version_states_and_legacy_content_evidence(self):
+        self.assertEqual(native.check(self.default).state, "missing")
+        for installed, changed, expected in (
+                (None, False, "current"), (None, True, "unknown"),
+                ("not a version", False, "unknown"), ("0.10.0\n", True, "outdated"),
+                (VERSION + "\n", True, "unknown"), (VERSION + "\n", False, "current"),
+                ("99.0.0\n", False, "newer")):
+            with self.subTest(installed=installed, changed=changed):
+                self.recorder(installed, changed=changed)
+                status = native.check(self.default)
+                self.assertEqual(status.state, expected)
+                if installed and installed.endswith("\n"):
+                    self.assertEqual(status.installed_version, installed.strip())
+                else:
+                    self.assertIsNone(status.installed_version)
+        before = self.target.read_bytes()
+        with self.assertRaisesRegex(ValueError, "newer"):
+            native.install(self.default)
+        self.assertEqual(self.target.read_bytes(), before)
+
+    def test_old_recorder_updates_without_touching_user_files(self):
+        for installed in (None, "0.10.0\n"):
+            with self.subTest(installed=installed):
+                self.recorder(installed, changed=True)
+                user_files = [self.mods / interlagos.ARCHIVE, self.mods / "car.zip",
+                              self.default / "settings/rubinho/laps/lap.json"]
+                for path in user_files:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"user data")
+                native.install(self.default)
+                self.assertEqual(native.check(self.default).installed_version, VERSION)
+                with ZipFile(self.target) as archive:
+                    self.assertEqual(archive.read(native.VERSION_FILE), (VERSION + "\n").encode())
+                    self.assertEqual(set(archive.namelist()), {*native.FILES, native.VERSION_FILE})
+                self.assertEqual([path.read_bytes() for path in user_files], [b"user data"] * 3)
+
+    def test_invalid_or_inaccessible_mod_and_bundle(self):
+        self.recorder(marker=b"Another mod")
+        with self.assertRaisesRegex(ValueError, "Different mod"):
+            native.install(self.default)
+        self.assertEqual(native.check(self.default).state, "invalid")
+        self.target.write_bytes(b"corrupt")
+        self.assertEqual(native.check(self.default).state, "invalid")
+        with self.assertRaisesRegex(ValueError, "Invalid Rubinho mod"):
+            native.install(self.default)
+        self.assertEqual(self.target.read_bytes(), b"corrupt")
+        with patch.object(native, "ZipFile", side_effect=PermissionError):
+            self.assertIn("Cannot read", native.check(self.default).message)
+        for error in (PermissionError, ValueError):
+            with patch.object(native, "payload", side_effect=error):
+                self.assertEqual(native.check(self.default).state, "unavailable")
+                lines = []
+                self.assertEqual(setup.run(False, report=lines.append), setup.FAILED)
+                self.assertIn("Bundled Rubinho mod", lines[-1])
+
+    def test_verify_is_read_only_while_open_and_last_install_check_detects_launch(self):
+        self.recorder("0.10.0\n", changed=True)
+        before = self.target.read_bytes(), self.target.stat().st_mtime_ns
+        self.images.return_value = ["beamng.drive.x64.exe"]
+        lines = []
+        self.assertEqual(setup.run(False, report=lines.append), setup.FAILED)
+        self.assertTrue(any("0.10.0 is out of date" in line for line in lines))
+        self.images.assert_not_called()
+        self.assertEqual(setup.run(True), setup.GAME_OPEN)
+        self.images.side_effect = [["explorer.exe"], ["beamng.drive.x64.exe"]]
+        self.assertEqual(setup.run(True), setup.GAME_OPEN)
+        self.assertEqual((self.target.read_bytes(), self.target.stat().st_mtime_ns), before)
+        self.recorder()
+        lines = []
+        self.assertEqual(setup.run(False, report=lines.append), setup.MISSING)
+        self.assertTrue(any("up to date" in line for line in lines))
 
     def test_nsis_identifies_a_running_game_and_leaves_the_mod_alone(self):
         self.images.return_value = ["beamng.drive.x64.exe"]
@@ -63,6 +149,19 @@ class SetupTests(unittest.TestCase):
             native.verify(card / tail)
             self.assertFalse((default / tail / "mods").exists())
             self.assertFalse(self.mods.exists())
+            target = card / tail / "mods" / native.NAME
+            with ZipFile(target) as archive:
+                files = {name: archive.read(name) for name in archive.namelist()}
+            files[native.VERSION_FILE] = b"0.10.0\n"
+            with ZipFile(target, "w") as archive:
+                archive.comment = native.MARKER
+                for name, content in files.items():
+                    archive.writestr(name, content)
+            before = target.read_bytes()
+            self.images.side_effect = [["steam"], ["beamng.drive.x64.exe"]]
+            self.assertEqual(setup.run(False), setup.FAILED)
+            self.assertEqual(setup.run(True), setup.GAME_OPEN)
+            self.assertEqual(target.read_bytes(), before)
 
     def test_default_and_custom_user_paths(self):
         self.assertEqual(folders.detect(self.root), self.default)
