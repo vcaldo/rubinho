@@ -63,7 +63,7 @@ Section "Rubinho Lap Recorder and native mod"
   MessageBox MB_OK|MB_ICONEXCLAMATION "Recorder installed. Check the map status in Rubinho. Enable one compatible release per track. Your files were left in place." /SD IDOK
   maps:
   DetailPrint "Select a track and click Get Map in Rubinho for the original ZIP."
-  DetailPrint "Interlagos GP  https://www.beamng.com/threads/interlagos-circuit-free.111694/"
+  DetailPrint "Interlagos GP  https://buymeacoffee.com/gheolei/e/577459"
   DetailPrint "Spa-Francorchamps GP  https://buymeacoffee.com/gheolei/e/570029"
   shortcuts:
   CreateShortcut "$SMPROGRAMS\Rubinho Lap Recorder.lnk" "$INSTDIR\Rubinho Lap Recorder.exe"

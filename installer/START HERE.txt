@@ -1,4 +1,4 @@
-Rubinho Lap Recorder 1.7.2 for BeamNG.drive 0.41 (Steam, Windows x64)
+Rubinho Lap Recorder 1.7.3 for BeamNG.drive 0.41 (Steam, Windows x64)
 
 1. Close BeamNG and run Rubinho-Setup.exe. Setup installs the native mod
    in your BeamNG user folder. Keep your installed tracks.
@@ -9,7 +9,7 @@ Rubinho Lap Recorder 1.7.2 for BeamNG.drive 0.41 (Steam, Windows x64)
    Select a track in Rubinho. Setup leaves your maps in place.
    Get Map opens GheoLei's page for the selected circuit.
    Interlagos GP (calibrated November 18, 2026)
-   https://www.beamng.com/threads/interlagos-circuit-free.111694/
+   https://buymeacoffee.com/gheolei/e/577459
    Spa-Francorchamps GP (V11122026)
    https://buymeacoffee.com/gheolei/e/570029
    With the game closed, use Install Map ZIP and select the original ZIP.
