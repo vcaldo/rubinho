@@ -150,8 +150,8 @@ def next_step(result, course, active):
         if result.game.state == "unknown":
             return (result.game.title, result.game.detail, "Check again", "refresh")
         if result.game.state != "closed":
-            return ("Close BeamNG and its launcher", "Check again once both are closed. "
-                    "Your existing recordings are available now.", "Check again", "refresh")
+            return ("Close BeamNG and its launcher", "Both must be closed to install the mod. "
+                    "You can still import and upload laps.", "Check again", "refresh")
         action = {"missing": "Install Mod", "outdated": "Update mod", "unknown": "Reinstall mod"}[mod.state]
         if mod.state == "missing":
             return ("Set up the recorder", "Install and verify the Rubinho mod in your BeamNG user folder. "
@@ -168,5 +168,8 @@ def next_step(result, course, active):
     if result.game.state != "closed" and active.state == "unknown":
         return ("Check the GP in BeamNG", f"Open {course.NAME} GP in single-player Freeroam. "
                 "Check the active layout in the Rubinho HUD before driving.", "How to record", "guide")
+    if result.game.state != "closed" and active.state == "match":
+        return ("Ready to record", f"{course.NAME} GP is active. Stop and hold the brake, "
+                "then press Record in the Rubinho HUD.", "View controls", "guide")
     return ("Ready to record", f"Open {course.NAME} GP in single-player Freeroam. "
             "Press Record in the Rubinho HUD.", "How to record", "guide")

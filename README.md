@@ -364,7 +364,7 @@ $python = "$env:TEMP\rubinho-package-env\Scripts\python.exe"
 
 By default `Rubinho-Setup.exe` goes to `Rubinho-packages` next to the repository. Override the compiler or destination with `-Compiler` and `-Output`. [installer/build.ps1](installer/build.ps1) creates a portable ZIP. To test extraction without registration, shortcuts or mod installation use `/S /PORTABLE /D=C:\path\to\empty-folder` with the destination last.
 
-On x86-64 Linux, use a build host compatible with the target glibc and Qt desktop libraries. Build in a Linux filesystem and keep the executable bit and symlinks in the tarball.
+On x86-64 Linux, use a build host compatible with the target glibc and Qt desktop libraries. The archive uses the system Fontconfig library already present on SteamOS so it can read the device's current font rules. Build in a Linux filesystem and keep the executable bit and symlinks in the tarball.
 
 ```sh
 python3 -m venv /tmp/rubinho-package-env

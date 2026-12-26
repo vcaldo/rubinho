@@ -248,10 +248,19 @@ class InstallerUI(unittest.TestCase):
         self.assertIn("matches", tracks.active.caption.text())
         self.w.navigate("overview")
         self.assertEqual(overview.title.text(), "Ready to record")
+        self.assertIn(f"{other.NAME} GP is active", overview.detail.text())
+        self.assertIn("hold the brake", overview.detail.text())
+        self.assertIn("Keep Rubinho open", overview.drive_hint.text())
+        self.assertIn("BeamNG open", overview.states[0].caption.text())
         self.model.inbox.put(("controls", dict(driver="Test", native=True, level=other.LEVEL, layout=other.LAYOUT)))
         self.model.update()
         self.assertIn("active in BeamNG", overview.title.text())
+        self.assertIn("close this app", overview.drive_hint.text())
         self.assertEqual(overview.target, "recordings")
+        self.model.inbox.put(("controls", None))
+        self.model.update()
+        self.assertEqual(overview.title.text(), "Check the GP in BeamNG")
+        self.assertIn("launcher", overview.states[0].caption.text())
 
     def test_private_inbox_photo_setup_export_and_manual_upload_recovery(self):
         from PySide6.QtWidgets import QFileDialog

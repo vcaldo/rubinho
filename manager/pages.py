@@ -105,17 +105,18 @@ class Overview(Page):
         flow = self.add(card(gap=15))
         self.local = button("Recordings", lambda: window.navigate("recordings"), role="subtle")
         self.shared = button("Uploads", lambda: window.navigate("uploads"), role="subtle")
+        self.drive_title = label(role="strong")
+        self.drive_hint = label(role="muted")
         for glyph, title, detail, action in (
-                ("flag", "Drive with BeamNG alone",
-                 "The mod records your laps, car setup and finish photo. You can close this app while driving.",
-                 self.local),
-                ("uploads", "Come back to import and upload",
-                 "Keep Rubinho open to import saved laps and send the ones you choose to share.", self.shared)):
+                ("flag", self.drive_title, self.drive_hint, self.local),
+                ("uploads", label("Come back to import and upload", "strong"),
+                 label("Keep Rubinho open to import saved laps and send the ones you choose to share.", "muted"),
+                 self.shared)):
             if glyph == "uploads":
                 flow.addWidget(line())
             info = stack(gap=3)
-            info.addWidget(label(title, "strong"))
-            info.addWidget(label(detail, "muted"))
+            info.addWidget(title)
+            info.addWidget(detail)
             strip = stack(horizontal=True, gap=14)
             strip.addWidget(mark(glyph, MINT, 22), 0, Qt.AlignTop)
             strip.addLayout(info, 1)
@@ -157,9 +158,20 @@ class Overview(Page):
         self.go.setEnabled("install" not in app.jobs)
         self.course.setText(f"{app.profile.NAME.upper()}  /  GP")
         self.circuit.select(app.profile)
-        for item, status in zip(self.states, (result.game, result.mod, result.tracks[app.profile])):
+        game = result.game
+        if app.connection and game.state == "open":
+            game = checks.Status("open", "BeamNG open", game.detail)
+        for item, status in zip(self.states, (game, result.mod, result.tracks[app.profile])):
             item.show_text(status.title, status.tone)
             item.setToolTip(status.detail)
+        if app.attempt or (app.connection and not app.connection.get("native")):
+            self.drive_title.setText("Desktop controls")
+            self.drive_hint.setText("Keep Rubinho open for a desktop lap. Disconnect in Driving guide "
+                                    "before using the mod on its own.")
+        else:
+            self.drive_title.setText("Drive with BeamNG alone")
+            self.drive_hint.setText("The mod records your laps, car setup and finish photo. "
+                                    "You can close this app while driving.")
         self.local.setText(f"Recordings ({len(app.library.files)})")
         self.shared.setText(f"Uploads ({len(app.library.queue) + len(app.library.unrecognized)})")
         if app.privacy_unwritten or (app.user and app.pref.upload != app.capture):

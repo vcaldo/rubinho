@@ -47,6 +47,9 @@ for folder in (Path(sys.base_prefix), Path(sysconfig.get_path("stdlib"))):
         break
 analysis = Analysis([str(root / "rubinho_recorder.py")], pathex=[str(root)], excludes=["tkinter"],
                     datas=data)
+if sys.platform == "linux":
+    # SteamOS font rules need the matching system parser.
+    analysis.binaries = [entry for entry in analysis.binaries if entry[0] != "libfontconfig.so.1"]
 code = PYZ(analysis.pure)
 program = EXE(code, analysis.scripts, analysis.binaries if single else [],
               analysis.datas if single else [], name=name, **options,
