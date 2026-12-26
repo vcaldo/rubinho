@@ -2,7 +2,7 @@
   "name": "Rubinho Lap Recorder",
   "description": "Record a single GP lap or keep timing at every finish.",
   "author": "Rubinho",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "directive": "rubinhoRecorder",
   "domElement": "<rubinho-recorder></rubinho-recorder>",
   "types": ["ui.apps.categories.vehicle_control"],

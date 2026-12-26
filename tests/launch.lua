@@ -440,9 +440,21 @@ lab.stop()
 -- Run the HUD commands against the same gate and lab, with an in-memory inbox.
 do
   local course = {gate={x=x, y=y, z=137, dir={x=.246826766, y=-.96859177}},
+    shortStart={x=10, y=20, z=30, dir={x=0, y=-1}},
     length=4309.945, checkpoints=rules.checkpoints, radius=rules.radius}
   courseRules = {current=function() return course end, invalid=function() end}
-  nativeSpec = {rolling=.5}
+  nativeSpec = {rolling=.5, spawn={speed=.5, settle=.6, tolerance=4, dot=.95}}
+  local moves, speed, pos, dir = 0, 0
+  local oldVelocity = obj.getVelocity
+  function obj:getVelocity() return vec3(speed,0,0) end
+  function obj:getPosition() return pos end
+  function obj:getDirectionVector() return dir end
+  function quatFromDir(direction) return direction end
+  spawn = {safeTeleport=function(car, target, heading, reset, _, traffic)
+    assert(car == obj and reset == false and traffic == false)
+    assert(target:distance(vec3(10,20,30)) == 0 and heading:dot(vec3(0,-1,0)) == 1)
+    moves, pos, dir, speed = moves+1, target, heading, 0
+  end}
   function newLab() return lab end
   function obj:getJBeamFilename() return 'car' end
   function _G.log(level, _, text) assert(level == 'W', text) end
@@ -466,8 +478,15 @@ do
   assert(mod.setDriver('Test') == 'ok')
   mod.poll('manager', 'idle', true)
   assert(mod.setContinuous(true) == 'ok')
-  local function open()
-    mod.command('record')
+  local function open(action)
+    mod.command(action or 'record')
+    if hud.continuous then
+      assert(hud.status == 'positioning' and not mod.state().timing)
+      mod.onVehicleResetted(1)
+      mod.onUpdate(.3, .3)
+      assert(hud.status == 'positioning')
+      mod.onUpdate(.31, .31)
+    end
     assert(mod.isRecording() and hud.status == 'ready' and hud.publish)
     pass(1, -1, 0)
     pass(2, 1, 0)
@@ -480,7 +499,17 @@ do
     pass(t+113, -1, 0)
     pass(t+114, 1, 0)
   end
+  speed = 10
+  mod.command('record')
+  mod.command('restart')
+  assert(moves == 0 and not mod.isRecording())
+  speed = 0
   open()
+  speed = 20
+  mod.command('record')
+  assert(moves == 1)
+  open('restart')
+  assert(moves == 2)
   assert(#laps == 0 and mod.setContinuous(false) ~= 'ok')
   for i = 1, 3 do
     finish(2+(i-1)*114)
@@ -495,7 +524,7 @@ do
   end
   pass(404, -12, 30)
   mod.command('cancel')
-  assert(not mod.isRecording() and #laps == 3)
+  assert(not mod.isRecording() and #laps == 3 and moves == 2)
   local markers = 0
   for path in pairs(files) do if path:match('%.publish$') then markers = markers+1 end end
   assert(markers == 3)
@@ -504,11 +533,25 @@ do
   finish(2)
   mod.command('cancel') -- Stop before the next GE update.
   assert(not mod.isRecording() and #laps == 4)
+  for _, failure in ipairs({'position','heading','speed','switch','cancel'}) do
+    speed = 0
+    mod.command('record')
+    assert(hud.status == 'positioning')
+    if failure == 'position' then pos = vec3(15,20,30)
+    elseif failure == 'heading' then dir = vec3(0,1,0)
+    elseif failure == 'speed' then speed = 2
+    elseif failure == 'switch' then mod.onVehicleSwitched(1,2,0)
+    else mod.command('cancel') end
+    mod.onUpdate(1,1)
+    assert(not mod.isRecording() and #laps == 4)
+  end
+  local before = moves
   assert(mod.setContinuous(false) == 'ok')
   open()
   finish(2)
   mod.onUpdate(0, 114)
-  assert(not mod.isRecording() and #laps == 5 and hud.status == 'localSave')
+  assert(not mod.isRecording() and #laps == 5 and hud.status == 'localSave' and moves == before)
+  obj.getVelocity = oldVelocity
   queue = {}
 end
 

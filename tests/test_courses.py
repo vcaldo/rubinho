@@ -86,10 +86,14 @@ class CourseTests(unittest.TestCase):
                 i, start = t.locate(gate["x"], gate["y"])
                 self.assertGreater(sum(a * gate["dir"][k] for a, k in zip(t.segments[i][2:4], "xy")), .98)
                 placement = outlap.gp_guide(course.SHORT_START, course)
+                if course is interlagos:
+                    placement["z"] = 109.27314
+                self.assertEqual(profile["shortStart"], placement)
+                self.assertGreater(placement["z"], 0)
+                self.assertEqual(spec["spawn"], dict(speed=outlap.SPAWN_SPEED, settle=outlap.SPAWN_SETTLE,
+                                                     tolerance=outlap.SPAWN_TOLERANCE, dot=outlap.SPAWN_DOT))
                 station = t.locate(placement["x"], placement["y"])[1]
                 self.assertAlmostEqual((start - station) % t.length, course.SHORT_START)
-                if course is spa:
-                    self.assertGreater(placement["z"], 0)
 
     def test_legacy_and_unrecognized_layouts(self):
         self.assertIs(registry.identify({}), interlagos)

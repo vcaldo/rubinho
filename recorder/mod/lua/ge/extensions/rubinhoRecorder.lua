@@ -52,15 +52,43 @@ local function armNative(a)
   assert(a.lab.arm(continuous and 0 or 1, nil, options) == 'ok')
 end
 
+local function prepareNative(a, car)
+  local ok, err = pcall(saveSetup, a, car)
+  if not ok then log('W', 'rubinhoRecorder', tostring(err)) end
+  armNative(a)
+end
+
 local function startNative(driver, course)
   local car = getPlayerVehicle(0)
   local a = {id = newId(), vehicle = car:getID(), model = car:getJBeamFilename(),
     course = course, driver = driver, publish = sharing(), count = 0}
   a.key = a.id
-  local ok, err = pcall(saveSetup, a, car)
-  if not ok then log('W', 'rubinhoRecorder', tostring(err)) end
-  armNative(a)
+  if continuous then
+    local p = course.shortStart
+    a.pos, a.dir = vec3(p.x, p.y, p.z), vec3(p.dir.x, p.dir.y, 0)
+    a.dir:normalize()
+    a.settle = nativeSpec.spawn.settle
+    -- Let the placement reset finish before subscribing to lap samples.
+    spawn.safeTeleport(car, vec3(a.pos), quatFromDir(a.dir), false, nil, false)
+  else
+    prepareNative(a, car)
+  end
   attempt = a
+end
+
+local function settleNative(a, dtReal)
+  local car = getPlayerVehicle(0)
+  if a.switched or not car or car:getID() ~= a.vehicle or car:getJBeamFilename() ~= a.model then
+    return 'Car changed'
+  end
+  if simTimeAuthority.getPause() then return end
+  a.settle = a.settle - dtReal
+  if a.settle > 0 then return end
+  local limits = nativeSpec.spawn
+  if car:getVelocity():length() > limits.speed then return 'Hold the brake and retry' end
+  if car:getPosition():distance(a.pos) > limits.tolerance then return 'Outside start area' end
+  if car:getDirectionVector():dot(a.dir) < limits.dot then return 'Unexpected heading' end
+  prepareNative(a, car)
 end
 
 local function finishNative(a, state)
@@ -116,7 +144,7 @@ local function stopNative()
   if attempt then
     local lab = attempt.lab
     attempt = nil
-    lab.onExtensionUnloaded()
+    if lab then lab.onExtensionUnloaded() end
   end
 end
 
@@ -181,7 +209,8 @@ local function refresh()
   shownDriver = attempt and attempt.driver or driver()
   local course, problem = courseRules.current()
   shownCourse, shownProblem = course, problem
-  local label = continuous and status == 'idle' and labels.offline or labels[status]
+  local label = continuous and (status == 'idle' or status == 'offline')
+      and 'Stop and hold the brake' or labels[status]
   guihooks.trigger('RubinhoStatus', {
     status = status, label = problem or detail or label, publish = publish,
     saved = continuous and attempt and attempt.count or nil,
@@ -222,15 +251,24 @@ local function command(action)
   local course, problem = courseRules.current()
   if action ~= 'cancel' then
     if not course then refresh(); return message(problem) end
-    if not getPlayerVehicle(0) then return message('Choose a car') end
+    local car = getPlayerVehicle(0)
+    if not car then return message('Choose a car') end
     if simTimeAuthority.getPause() then return message('Unpause first') end
     if action == 'record' and (pending or attempt) then return end
+    if continuous then
+      if attempt then
+        if not attempt.lab then return end
+        if attempt.vehicle ~= car:getID() or attempt.course ~= course then return message('Car or track changed') end
+      elseif car:getVelocity():length() > nativeSpec.spawn.speed then
+        return message('Stop the car first')
+      end
+    end
   end
   detail = nil
   if not owner or attempt or (continuous and editable[status]) then
     owner, pending, age = nil, nil, nil
     -- A finish can arrive from the vehicle VM just before Stop or Restart.
-    if attempt and continuous then
+    if attempt and attempt.lab and continuous then
       local ok, err = pcall(saveCompleted, attempt, attempt.lab.state())
       if not ok then
         log('E', 'rubinhoRecorder', tostring(err))
@@ -247,7 +285,7 @@ local function command(action)
     else
       local ok, err = pcall(startNative, cleanName(driver()) or '', course)
       if not ok then log('E', 'rubinhoRecorder', tostring(err)) end
-      status = ok and 'ready' or 'failed'
+      status = ok and (continuous and 'positioning' or 'ready') or 'failed'
       publish = ok and attempt.publish or false
     end
     refresh()
@@ -294,6 +332,11 @@ local function tickNative(dtReal, dtSim)
   if (MPCoreNetwork and MPCoreNetwork.isMPSession()) or courseRules.current() ~= a.course then
     detail = 'Track or layout changed'
     return 'discarded'
+  end
+  if not a.lab then
+    detail = settleNative(a, dtReal)
+    if detail then return 'discarded' end
+    return a.lab and 'ready' or 'positioning'
   end
   a.lab.onUpdate(dtReal, dtSim)
   local state = a.lab.state()
@@ -348,13 +391,18 @@ local function onUpdate(dtReal, dtSim)
 end
 
 M.accept = function(id, ...)
-  if attempt and attempt.id == id then attempt.lab.accept(...) end
+  if attempt and attempt.lab and attempt.id == id then attempt.lab.accept(...) end
 end
 M.onVehicleResetted = function(id)
-  if attempt then attempt.lab.onVehicleResetted(id) end
+  if attempt and attempt.lab then attempt.lab.onVehicleResetted(id) end
 end
-M.onVehicleSwitched = function(...)
-  if attempt then attempt.lab.onVehicleSwitched(...) end
+M.onVehicleSwitched = function(oldId, newId, player)
+  if not attempt then return end
+  if attempt.lab then
+    attempt.lab.onVehicleSwitched(oldId, newId, player)
+  elseif player == 0 and oldId ~= newId then
+    attempt.switched = true
+  end
 end
 M.onExtensionUnloaded = stopNative
 M.isRecording = function() return attempt ~= nil end
@@ -362,7 +410,7 @@ M.state = function()
   local course, problem = courseRules.current()
   return {status = status, reason = problem or detail, continuous = continuous,
     level = course and course.level, layout = course and course.layout,
-    saved = attempt and attempt.count, timing = attempt and attempt.lab.state()}
+    saved = attempt and attempt.count, timing = attempt and attempt.lab and attempt.lab.state()}
 end
 M.command = command
 M.setDriver = setDriver

@@ -6,6 +6,10 @@ from tracks import interlagos as track, registry
 
 MAX_OFFSET = 30.0  # m either side of the requested station to find a usable script point
 MIN_CLEARANCE = 1.5  # m from the vehicle centre to each calibrated stripe at placement
+SPAWN_TOLERANCE = 4.0  # m, reject a safe teleport displaced by obstacles
+SPAWN_SPEED = 0.5  # m/s, allow suspension settling
+SPAWN_SETTLE = 0.6  # real seconds before checking the placement reset
+SPAWN_DOT = 0.95  # minimum forward alignment, dimensionless
 
 
 def metres(text):

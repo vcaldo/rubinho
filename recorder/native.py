@@ -6,7 +6,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile, ZipInfo
 
 from beamng.lab import LAPLAB
-from beamng import lap_photo
+from beamng import lap_photo, outlap
 from shared import telemetry
 from beamng import vehicle_config
 from tracks import registry
@@ -22,6 +22,7 @@ FILES = (
     "ui/modules/apps/RubinhoRecorder/app.js",
 )
 MARKER = b"Rubinho Lap Recorder"
+INTERLAGOS_START_Z = 109.27314  # m, nearest calibrated AI road node at the 1,080 m start
 
 
 def layout_guard(course):
@@ -39,7 +40,16 @@ if not verified then return problem end
 
 def native_source():
     """Bundle the same measurement, setup and render code used by the desktop."""
-    settings = dict(courses=[registry.native_spec(c) for c in registry.COURSES], rolling=registry.ROLLING,
+    courses = []
+    for course in registry.COURSES:
+        start = outlap.gp_guide(course.SHORT_START, course)
+        if course is registry.interlagos:
+            # The installer builds the mod without access to the map ZIP.
+            start["z"] = INTERLAGOS_START_Z
+        courses.append(dict(registry.native_spec(course), shortStart=start))
+    settings = dict(courses=courses, rolling=registry.ROLLING,
+                    spawn=dict(speed=outlap.SPAWN_SPEED, settle=outlap.SPAWN_SETTLE,
+                               tolerance=outlap.SPAWN_TOLERANCE, dot=outlap.SPAWN_DOT),
                     units=telemetry.HUMAN_UNITS, schema=telemetry.SCHEMA)
     render = lap_photo.RENDER_TEMPLATE.replace("%(vehicle)d", "vehicle").replace(
         "'rubinho_%(name)s'", "'rubinho_' .. id")

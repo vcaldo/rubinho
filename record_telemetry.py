@@ -10,6 +10,7 @@ from pathlib import Path
 
 from beamng import lab
 from beamng import outlap
+from beamng.outlap import SPAWN_DOT, SPAWN_SETTLE, SPAWN_SPEED, SPAWN_TOLERANCE
 from shared import telemetry
 from shared import catalog
 from tracks import interlagos as track, registry
@@ -17,11 +18,6 @@ from recorder import native
 from installer.track import default_mod
 from dashboard.live import Session
 from beamng.vehicle_config import save_vehicle_config
-
-SPAWN_TOLERANCE = 4.0  # m, reject a safe teleport displaced by obstacles
-SPAWN_SPEED = 0.5  # m/s, allow suspension settling
-SPAWN_SETTLE = 0.6  # wall seconds before checking the placement reset
-SPAWN_DOT = 0.95  # minimum forward alignment, dimensionless
 
 
 class TrackWarnings:

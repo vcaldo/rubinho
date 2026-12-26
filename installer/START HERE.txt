@@ -1,4 +1,4 @@
-Rubinho Lap Recorder 1.7.1 for BeamNG.drive 0.41 (Steam, Windows x64)
+Rubinho Lap Recorder 1.7.2 for BeamNG.drive 0.41 (Steam, Windows x64)
 
 1. Close BeamNG and run Rubinho-Setup.exe. Setup installs the native mod
    in your BeamNG user folder. Keep your installed tracks.
@@ -28,15 +28,18 @@ Rubinho Lap Recorder 1.7.1 for BeamNG.drive 0.41 (Steam, Windows x64)
    Rubinho Lap Recorder UI app. Click the pencil to set your driver name.
    Auto restores your BeamNG name.
 
-4. Choose One Lap (default) or Continuous in the HUD before Record.
-   Unpause and press Record. The first forward crossing of the yellow
+4. Choose One Lap (default) or Continuous in the HUD and unpause.
+   In Continuous, stop and hold the brake before pressing Record.
+   Record and Restart place the car 1,080 m before the line, even with
+   Rubinho closed. Hold the brake until prompted to drive. Restart also
+   works during a timed lap. The first forward crossing of the yellow
    line starts timing. The opening drive produces no file or upload.
    One Lap stops at the first valid finish. Continuous saves each lap
    separately and starts the next at the same crossing. Stop (Cancel
    binding) discards only the unfinished lap. Queued uploads continue.
    A cut, missed checkpoint, reset or teleport discards the attempt.
-   In Continuous, cross forward again to start fresh. Restart arms in
-   place. Cancel or switching cars stops recording.
+   In Continuous, cross forward again to start fresh without placement.
+   Cancel or switching cars stops recording.
    Finished laps are stored under settings/rubinho/laps
    and finish pictures under screenshots/rubinho in the BeamNG user folder.
 
