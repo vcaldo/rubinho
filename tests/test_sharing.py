@@ -195,6 +195,46 @@ class SharingTests(unittest.TestCase):
             self.assertEqual(set(bundle.namelist()), {"vehicles/car/test.pc", "vehicles/car/info_test.json"})
             self.assertEqual(bundle.read("vehicles/car/test.pc"), pc)
 
+    @patch.object(native_laps, "PHOTO_WAIT", 0)
+    def test_continuous_import_while_first_upload_is_in_flight(self):
+        lap, pc = self.package()
+        folder = self.root / native_laps.ROOT / "laps"
+        folder.mkdir(parents=True)
+        queue = lap_upload.Outbox(self.args, prefix="human_")
+        started, resume = threading.Event(), threading.Event()
+
+        def delayed(request, **kwargs):
+            started.set()
+            self.assertTrue(resume.wait(10))
+            return urlopen(request, **kwargs)
+
+        def finish(number):
+            path = folder / f"20261225_133300_{number:06d}.json"
+            lap.update(lap=number, run_id="human_native_" + path.stem, driver=self.args.author)
+            lap["info"]["time_s"] = lap["path"][-1]["t"] = number
+            setup = dict(path=lap["vehicle_config_path"], pc=pc.decode(), mods={}, unknown=[])
+            path.with_suffix(".setup").write_text(json.dumps(setup))
+            path.with_suffix(".publish").write_text('{"enabled":true}')
+            path.write_text(json.dumps(lap))
+            native_laps.import_one(self.root, path, self.root, "", lambda _: queue)
+
+        with patch.object(lap_upload, "urlopen", side_effect=delayed), ThreadPoolExecutor(1) as pool:
+            finish(1)
+            first = pool.submit(queue.drain)
+            try:
+                self.assertTrue(started.wait(5))
+                finish(2)
+                finish(3)
+                self.assertEqual(len(list(queue.pending.glob("*_share.zip"))), 3)
+                self.assertFalse(native_laps.pending(self.root))
+            finally:
+                resume.set()
+            first.result()
+        queue.drain()
+        self.assertFalse(list(queue.pending.iterdir()))
+        self.assertEqual(json.loads(self.get())["total"], 3)
+        self.assertEqual({json.loads(self.get(f"/{i}/download"))["lap"] for i in range(1, 4)}, {1, 2, 3})
+
     def test_native_without_setup_or_picture_stays_private(self):
         source, lap, pc = self.native()
         for field in ("vehicle_config_path", "vehicle_config_sha256", "vehicle_config_effective_tuning"):

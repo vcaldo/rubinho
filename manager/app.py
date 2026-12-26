@@ -346,7 +346,8 @@ class RecorderWindow:
         self.authors = driver_names(self.author.get(), settings.get("authors"))
         self.name = ttk.Combobox(sharing, textvariable=self.author, values=self.authors, width=24)
         self.name.pack(side="left", padx=8)
-        self.share = ttk.Checkbutton(sharing, text="Publish laps and photos to rubinho.dibre.fun", variable=self.upload)
+        self.share = ttk.Checkbutton(sharing, text="Publish laps and photos to rubinho.dibre.fun",
+                                     variable=self.upload, command=self.change_sharing)
         self.share.pack(side="left")
         ttk.Label(panel, textvariable=self.game_status, wraplength=565).pack(anchor="w")
         ttk.Label(panel, wraplength=565, text=(
@@ -500,6 +501,18 @@ class RecorderWindow:
         self.checking = False
         self.check_button.state(["!disabled"])
 
+    def change_sharing(self):
+        # Native sessions can start while the manager stays open for uploads.
+        try:
+            self.save_native_preference()
+        except OSError as error:
+            self.upload.set(not self.upload.get())
+            messagebox.showwarning("Publishing", f"Could not save your choice. {error}", parent=self.root)
+
+    def save_native_preference(self):
+        if self.user.get() and (Path(self.user.get()) / "mods" / recorder_mod.NAME).is_file():
+            native_laps.preference(Path(self.user.get()), self.upload.get())
+
     def save_settings(self):
         setup.SETTINGS.parent.mkdir(parents=True, exist_ok=True)
         self.authors = driver_names(self.author.get(), self.authors)
@@ -509,8 +522,7 @@ class RecorderWindow:
         tmp = setup.SETTINGS.with_suffix(".tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
         tmp.replace(setup.SETTINGS)
-        if self.user.get() and (Path(self.user.get()) / "mods" / recorder_mod.NAME).is_file():
-            native_laps.preference(Path(self.user.get()), self.upload.get())
+        self.save_native_preference()
 
     def choose(self):
         folder = filedialog.askdirectory(title="Select BeamNG's active user folder (above mods)",
@@ -550,6 +562,12 @@ class RecorderWindow:
         else:
             self.track_status.set("Choose the active user folder shown in the BeamNG launcher.")
         if self.user.get() and (Path(self.user.get()) / "mods" / recorder_mod.NAME).is_file():
+            # The signed updater replaces the manager, leaving mounted ZIPs alone.
+            try:
+                recorder_mod.verify(Path(self.user.get()))
+            except (OSError, ValueError):
+                self.track_status.set(self.track_status.get() +
+                                      "\nClose BeamNG and its launcher, then click Install Mod to update the HUD.")
             # The poller reports a name only when it changes. Keep it on reinstall.
             if not self.controls.enabled.is_set():
                 self.game_status.set("Waiting for BeamNG. Enable MCP and the Rubinho mod.")

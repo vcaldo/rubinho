@@ -1,4 +1,4 @@
-Rubinho Lap Recorder 1.7.0 for BeamNG.drive 0.41 (Steam, Windows x64)
+Rubinho Lap Recorder 1.7.1 for BeamNG.drive 0.41 (Steam, Windows x64)
 
 1. Close BeamNG and run Rubinho-Setup.exe. Setup installs the native mod
    in your BeamNG user folder. Keep your installed tracks.
@@ -15,20 +15,25 @@ Rubinho Lap Recorder 1.7.0 for BeamNG.drive 0.41 (Steam, Windows x64)
    With the game closed, use Install Map ZIP and select the original ZIP.
    Keep only one compatible release enabled per track.
 
-2. Check publishing in Rubinho and close it. The checkbox defaults to on.
+2. Check publishing in Rubinho. The checkbox defaults to on.
    Native laps use the last saved choice and stay private without one.
+   Close Rubinho once to save the initial choice. Reopen it for uploads
+   while driving or leave it closed to import later.
    Publishing shares your name, telemetry, setup, mod inventory and finish
    photo. If the exterior view fails, the image can include the HUD.
 
-3. Open BeamNG alone. Load either GP track in single-player Freeroam.
+3. Open BeamNG. Load either GP track in single-player Freeroam.
    Choose your car and setup. Search Options > Controls > Gameplay for
    Rubinho. Bind Record, Cancel and Restart or use the buttons in the
    Rubinho Lap Recorder UI app. Click the pencil to set your driver name.
    Auto restores your BeamNG name.
 
-4. Unpause and press Record. Cross the yellow line in the racing direction,
-   drive the full GP and cross again. Preparation is never timed.
-   Select Continuous before Record to begin the next lap at each finish.
+4. Choose One Lap (default) or Continuous in the HUD before Record.
+   Unpause and press Record. The first forward crossing of the yellow
+   line starts timing. The opening drive produces no file or upload.
+   One Lap stops at the first valid finish. Continuous saves each lap
+   separately and starts the next at the same crossing. Stop (Cancel
+   binding) discards only the unfinished lap. Queued uploads continue.
    A cut, missed checkpoint, reset or teleport discards the attempt.
    In Continuous, cross forward again to start fresh. Restart arms in
    place. Cancel or switching cars stops recording.
@@ -49,7 +54,7 @@ Rubinho Lap Recorder 1.7.0 for BeamNG.drive 0.41 (Steam, Windows x64)
 
 Optional desktop mode
 Keep Rubinho open and enable Options > Advanced > Enable MCP server.
-Select the loaded track and One lap. Stop and hold the brake. Record places
+Select the loaded track and One Lap. Stop and hold the brake. Record places
 the car 1,080 m before the line. Wait for the prompt to drive. Restart
 returns to that position. Desktop mode includes live track warnings.
 

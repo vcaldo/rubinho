@@ -31,7 +31,11 @@ class RecorderModTests(unittest.TestCase):
                 self.assertNotIn("onUp", action)
             ui = "ui/modules/apps/RubinhoRecorder/"
             directive = json.loads(mod.read(ui + "app.json"))["directive"]
-            self.assertIn(f"directive('{directive}'", mod.read(ui + "app.js").decode())
+            script = mod.read(ui + "app.js").decode()
+            self.assertIn(f"directive('{directive}'", script)
+            for mode, value in (("One Lap", "false"), ("Continuous", "true")):
+                self.assertIn(f">{mode}</button>", script)
+                self.assertIn(f'ng-click="setMode({value})"', script)
         self.assertIn("already installed", recorder_mod.install(self.folder))
 
     def test_block_changes_while_game_or_launcher_is_open(self):
@@ -162,6 +166,26 @@ class RecorderModTests(unittest.TestCase):
         w.install_mod()
         w.start()
         self.assertEqual(w.attempt.driver, "Connected")
+
+    def test_old_hud_prompts_for_install_without_replacing_mod(self):
+        w = self.window()
+        with ZipFile(self.archive, "w") as archive:
+            archive.comment = recorder_mod.MARKER
+            archive.writestr(recorder_mod.FILES[0], b"old version")
+        before = self.archive.read_bytes()
+        w.track_status.get.return_value = "Verified"
+        w.check_mod()
+        self.assertIn("Install Mod", w.track_status.set.call_args.args[0])
+        self.assertEqual(self.archive.read_bytes(), before)
+
+    def test_publishing_choice_reaches_native_recorder_before_closing(self):
+        w = self.window()
+        recorder_mod.install(self.folder)
+        preference = self.folder / app.native_laps.ROOT / "publish.json"
+        for enabled in (True, False):
+            w.upload.get.return_value = enabled
+            w.change_sharing()
+            self.assertEqual(json.loads(preference.read_bytes()), {"enabled": enabled})
 
     @patch.object(record_telemetry.time, "sleep")
     def test_moving_restart_still_checks_speed_after_placement(self, sleep):

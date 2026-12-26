@@ -437,6 +437,81 @@ pass(5, 1, 5)
 assert(lab.state().status == 'Track exit' and #lab.state().laps == 0)
 lab.stop()
 
+-- Run the HUD commands against the same gate and lab, with an in-memory inbox.
+do
+  local course = {gate={x=x, y=y, z=137, dir={x=.246826766, y=-.96859177}},
+    length=4309.945, checkpoints=rules.checkpoints, radius=rules.radius}
+  courseRules = {current=function() return course end, invalid=function() end}
+  nativeSpec = {rolling=.5}
+  function newLab() return lab end
+  function obj:getJBeamFilename() return 'car' end
+  function _G.log(level, _, text) assert(level == 'W', text) end
+  local files, laps, photos, hud = {}, {}, {}
+  FS = {directoryCreate=function() end, fileExists=function(_, path) return files[path] end}
+  function jsonReadFile(path)
+    if path == '/settings/rubinho/publish.json' then return {enabled=true} end
+    return files[path]
+  end
+  function jsonWriteFile(path, value)
+    files[path] = value
+    if value.run_id then laps[#laps+1] = value end
+    return true
+  end
+  function photograph(_, key) photos[key] = true end
+  guihooks = {trigger=function(_, data) hud = data end}
+  function ui_message() end
+  simTimeAuthority = {getPause=function() return false end}
+  local mod = dofile('recorder/mod/lua/ge/extensions/rubinhoRecorder.lua')
+  assert(not mod.state().continuous)
+  assert(mod.setDriver('Test') == 'ok')
+  mod.poll('manager', 'idle', true)
+  assert(mod.setContinuous(true) == 'ok')
+  local function open()
+    mod.command('record')
+    assert(mod.isRecording() and hud.status == 'ready' and hud.publish)
+    pass(1, -1, 0)
+    pass(2, 1, 0)
+    mod.onUpdate(0, 2)
+    assert(hud.status == 'timing' and not hud.editable)
+  end
+  local function finish(t)
+    pass(t+60, -12, 30)
+    pass(t+100, -22, 54)
+    pass(t+113, -1, 0)
+    pass(t+114, 1, 0)
+  end
+  open()
+  assert(#laps == 0 and mod.setContinuous(false) ~= 'ok')
+  for i = 1, 3 do
+    finish(2+(i-1)*114)
+    mod.onUpdate(0, 114)
+    assert(mod.poll('manager', 'idle', true).native and hud.saved == i)
+    local lap = laps[i]
+    local key = lap.run_id:match('^human_native_(.+)$')
+    local base = '/settings/rubinho/laps/' .. key
+    assert(files[base .. '.json'] == lap and files[base .. '.publish'].enabled and photos[key])
+    assert(lap.lap == i and lap.path[1].t == 0 and lap.path[#lap.path].t == 114)
+    if i > 1 then assert(lap.run_id ~= laps[i-1].run_id) end
+  end
+  pass(404, -12, 30)
+  mod.command('cancel')
+  assert(not mod.isRecording() and #laps == 3)
+  local markers = 0
+  for path in pairs(files) do if path:match('%.publish$') then markers = markers+1 end end
+  assert(markers == 3)
+
+  open()
+  finish(2)
+  mod.command('cancel') -- Stop before the next GE update.
+  assert(not mod.isRecording() and #laps == 4)
+  assert(mod.setContinuous(false) == 'ok')
+  open()
+  finish(2)
+  mod.onUpdate(0, 114)
+  assert(not mod.isRecording() and #laps == 5 and hud.status == 'localSave')
+  queue = {}
+end
+
 -- Use the actual queued vehicle sampler for human frames, including a delayed crossing.
 function mt.__add(a, b) return vec3(a.x+b.x, a.y+b.y, a.z+b.z) end
 function mt:cross(b)

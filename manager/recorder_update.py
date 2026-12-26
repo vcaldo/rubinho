@@ -11,7 +11,7 @@ from urllib.request import urlopen
 
 from manager.recorder_https import open_verified
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 BASE = "https://rubinho.dibre.fun/downloads/"
 APP = "Rubinho Lap Recorder.exe"
 FLAG = "auto-update.enabled"

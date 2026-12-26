@@ -24,7 +24,11 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
         .rubinho-hud.driving:not(:hover) button { background:transparent; border-color:#ffffff30 }
         .rubinho-hud button:disabled { cursor:default; opacity:.65 }
         .rubinho-hud button.rh-record { color:#ffca76; border-color:#ffbf5780 }
-        .rubinho-hud button.rh-mode { flex:0 0 auto; padding:2px 6px; font-size:11px }
+        .rubinho-hud .rh-modes { display:flex; gap:3px; flex:none }
+        .rubinho-hud button.rh-mode { flex:none; padding:3px 6px; font-size:12px }
+        .rubinho-hud button.rh-mode[aria-pressed="true"] {
+          color:#ffca76; border-color:#ffbf57; box-shadow:inset 0 -2px #ffbf57; opacity:1;
+        }
         .rubinho-hud button:not(:disabled):hover { background:#ffffff30 }
         .rubinho-hud button.rh-driver {
           text-transform:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
@@ -45,15 +49,17 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
             <button class="rh-driver" ng-click="edit()" ng-disabled="!lap.editable" title="Edit driver name">
               <span ng-if="lap.editable">✎</span> {{lap.driver || 'Set driver name'}}
             </button>
-            <button class="rh-mode" ng-click="toggle()" ng-disabled="!lap.editable"
-              title="Continue timing at each finish" aria-pressed="{{lap.continuous}}">
-              {{lap.continuous ? '↻ Continuous' : 'One lap'}}
-            </button>
+            <div class="rh-modes" role="group" aria-label="Recording mode">
+              <button class="rh-mode" ng-click="setMode(false)" ng-disabled="!lap.editable"
+                aria-pressed="{{!lap.continuous}}" title="Stop after one complete lap">One Lap</button>
+              <button class="rh-mode" ng-click="setMode(true)" ng-disabled="!lap.editable"
+                aria-pressed="{{lap.continuous}}" title="Start a new lap at every finish">Continuous</button>
+            </div>
           </div>
-          <div class="rh-status"><span ng-if="lap.status === 'timing'">●</span>{{lap.label}}</div>
+          <div class="rh-status"><span ng-if="lap.status === 'timing'">●</span>{{lap.label}}<small ng-if="lap.saved"> · {{lap.saved}} saved</small></div>
           <div class="rh-row">
             <button ng-repeat="action in actions" ng-click="run(action)"
-              ng-class="{'rh-record': action === 'record'}">{{action}}</button>
+              ng-class="{'rh-record': action === 'record'}">{{action === 'cancel' && lap.continuous ? 'Stop' : action}}</button>
           </div>
         </div>
         <div ng-show="editing">
@@ -71,8 +77,10 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
       const input = element[0].querySelector('input')
       scope.lap = { status: 'offline', label: 'Native recorder ready' }
       scope.actions = ['record', 'cancel', 'restart']
-      scope.toggle = () => {
-        bngApi.engineLua(load + 'setContinuous(' + !scope.lap.continuous + ')', result => {
+      scope.setMode = continuous => {
+        if (!scope.lap.editable || continuous === scope.lap.continuous) return
+        // Callback requests need a single Lua expression. refresh() already loaded the extension.
+        bngApi.engineLua('extensions.rubinhoRecorder.setContinuous(' + continuous + ')', result => {
           if (result !== 'ok') scope.$evalAsync(() => { scope.lap.label = result || 'Could not change mode' })
         })
       }

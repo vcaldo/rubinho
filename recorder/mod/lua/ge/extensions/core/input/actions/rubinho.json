@@ -13,7 +13,7 @@
     "ctx": "tlua",
     "onDown": "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder.command('cancel')",
     "title": "Rubinho: Cancel lap",
-    "desc": "Discard the current Rubinho attempt."
+    "desc": "Stop recording. Only the unfinished lap is discarded. Completed laps keep uploading."
   },
   "rubinho_restart": {
     "cat": "gameplay",

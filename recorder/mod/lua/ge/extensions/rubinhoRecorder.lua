@@ -108,6 +108,10 @@ local function finishNative(a, state)
   end
 end
 
+local function saveCompleted(a, state)
+  while a.saved < #state.laps do finishNative(a, state) end
+end
+
 local function stopNative()
   if attempt then
     local lab = attempt.lab
@@ -173,12 +177,14 @@ local function driver()
 end
 
 local function refresh()
-  if not owner and not attempt then publish = sharing() end
+  if not attempt and (not owner or continuous) then publish = sharing() end
   shownDriver = attempt and attempt.driver or driver()
   local course, problem = courseRules.current()
   shownCourse, shownProblem = course, problem
+  local label = continuous and status == 'idle' and labels.offline or labels[status]
   guihooks.trigger('RubinhoStatus', {
-    status = status, label = problem or detail or labels[status], publish = publish,
+    status = status, label = problem or detail or label, publish = publish,
+    saved = continuous and attempt and attempt.count or nil,
     course = course and course.label, continuous = continuous,
     driver = shownDriver, custom = custom ~= '', editable = editable[status] == true
   })
@@ -223,9 +229,21 @@ local function command(action)
   detail = nil
   if not owner or attempt or (continuous and editable[status]) then
     owner, pending, age = nil, nil, nil
+    -- A finish can arrive from the vehicle VM just before Stop or Restart.
+    if attempt and continuous then
+      local ok, err = pcall(saveCompleted, attempt, attempt.lab.state())
+      if not ok then
+        log('E', 'rubinhoRecorder', tostring(err))
+        stopNative()
+        status = 'failed'
+        refresh()
+        return message(labels[status])
+      end
+    end
     stopNative()
     if action == 'cancel' then
       status = 'cancelled'
+      if continuous then detail = 'Recording stopped' end
     else
       local ok, err = pcall(startNative, cleanName(driver()) or '', course)
       if not ok then log('E', 'rubinhoRecorder', tostring(err)) end
@@ -233,7 +251,7 @@ local function command(action)
       publish = ok and attempt.publish or false
     end
     refresh()
-    return message(labels[status])
+    return message(detail or labels[status])
   end
   pending = {action = action, vehicle = be:getPlayerVehicleID(0)}
 end
@@ -245,6 +263,7 @@ local function poll(id, nextStatus, sharing)
   end
   if owner and owner ~= id then return {} end
   owner, age = id, 0
+  if continuous then sharing = publish end
   local currentDriver = driver()
   if nextStatus ~= status or sharing ~= publish or shownDriver ~= currentDriver then
     local previous = status
@@ -279,8 +298,9 @@ local function tickNative(dtReal, dtSim)
   a.lab.onUpdate(dtReal, dtSim)
   local state = a.lab.state()
   if #state.laps > a.saved then
-    finishNative(a, state)
+    saveCompleted(a, state)
     if not continuous then return 'localSave' end
+    refresh()
     message('Lap ' .. a.count .. ' saved')
   end
   if state.status ~= 'running' or state.t - a.since > MAX_TIME then
@@ -319,7 +339,8 @@ local function onUpdate(dtReal, dtSim)
   if courseAge >= COURSE_POLL then
     courseAge = 0
     local course, problem = courseRules.current()
-    if shownCourse ~= course or shownProblem ~= problem then refresh() end
+    if shownCourse ~= course or shownProblem ~= problem
+        or (continuous and sharing() ~= publish) then refresh() end
   end
   if not owner then return end
   age = age + dtReal
