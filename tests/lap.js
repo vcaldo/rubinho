@@ -81,6 +81,17 @@ async function analysisPhotos() {
     }
   };
   vm.runInNewContext(fs.readFileSync("web/analyze.js", "utf8"), context);
+  function chart(gears, times) {
+    const points=gears.map((gear,i)=>({gear,t:times?.[i] ?? i/10}));
+    context.prepareGearChart({points,maxGap:0.15});
+    assert.deepEqual(points.map(p=>p.gear),gears);
+    return points.map(p=>p.chartGear);
+  }
+  assert.deepEqual(chart([0,2,0,0,3,0,2,0]),[0,2,2,2,3,3,2,0]);
+  for (const gears of [[3,0,0,0,0,0,2],[2,0,2],[2,0,-1],[2,0,null,3]]) {
+    assert.deepEqual(chart(gears),gears);
+  }
+  assert.deepEqual(chart([2,0,3],[0,0.05,0.3]),[2,0,3]);
   context.laps = [{clock:"simulation",start:"rolling"},{clock:"simulation",start:"standing"}];
   assert.equal(context.difference(1,10,12), "—");
   context.laps[1].start = "rolling";

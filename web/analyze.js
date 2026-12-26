@@ -4,6 +4,7 @@ const ids = new URLSearchParams(location.search).get("ids")?.split(",") || [];
 const format = (v, digits=1) => Number.isFinite(v) ? v.toFixed(digits) : "—";
 const signed = v => (v>0 ? "+" : "") + format(v,3);
 const extra = [];
+const shiftNeutralLimit = 0.4; // seconds in neutral between forward gears
 let pinned=false, comparison, sections;
 viewer.overlay=true;
 
@@ -382,6 +383,28 @@ function chartPanel(name,id) {
   return {canvas,graph,output,readings,id,heading};
 }
 
+function prepareGearChart({points,maxGap}) {
+  // Keep the measured gear intact for sample inspection and corner statistics.
+  let start=null;
+  for (let i=0;i<points.length;i++) {
+    const p=points[i], prev=points[i-1];
+    p.chartGear=p.gear;
+    if (!prev || p.t-prev.t>maxGap) {
+      start=null;
+      continue;
+    }
+    if (p.gear===0) {
+      if (prev.gear>0) start=i;
+      continue;
+    }
+    if (start!==null && p.gear>0 && p.gear!==points[start-1].gear &&
+        p.t-points[start].t<=shiftNeutralLimit) {
+      for (let j=start;j<i;j++) points[j].chartGear=points[start-1].gear;
+    }
+    start=null;
+  }
+}
+
 function channel(name,id,series) {
   let min=0,max=0;
   for (const rows of series) for (const [,v] of rows) {
@@ -460,7 +483,7 @@ viewer.sample=(p,map,chart)=>{
         plot.readings[i].lastChild.textContent=letters[i]+" "+(driverAction(q,plot.mode)?.name ?? "—");
         return;
       }
-      const value=plot.id==="delta" ? signed(comparison.delta_s[i][k]) : format(q?.[plot.id==="rpmPlot"?"rpm":"gear"],0);
+      const value=plot.id==="delta" ? signed(comparison.delta_s[i][k]) : format(q?.[plot.id==="rpmPlot"?"rpm":"chartGear"],0);
       plot.readings[i].lastChild.textContent=letters[i]+" "+value;
     });
   }
@@ -627,7 +650,8 @@ async function start() {
   }
   const actions=actionPanel();
   if (actions) extra.push(actions);
-  for (const [name,id,key] of [["Engine RPM","rpmPlot","rpm"],["Gear","gears","gear"]]) {
+  laps.forEach(prepareGearChart);
+  for (const [name,id,key] of [["Engine RPM","rpmPlot","rpm"],["Gear","gears","chartGear"]]) {
     if (laps.some(l=>l.points.some(p=>Number.isFinite(p[key])))) {
       channel(name,id,laps.map(l=>l.points.map(p=>[getX(p),p[key],p.t])));
     }
