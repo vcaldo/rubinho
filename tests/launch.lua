@@ -459,9 +459,10 @@ do
   function obj:getJBeamFilename() return 'car' end
   function _G.log(level, _, text) assert(level == 'W', text) end
   local files, laps, photos, hud = {}, {}, {}
+  local sharing = true
   FS = {directoryCreate=function() end, fileExists=function(_, path) return files[path] end}
   function jsonReadFile(path)
-    if path == '/settings/rubinho/publish.json' then return {enabled=true} end
+    if path == '/settings/rubinho/publish.json' then return {enabled=sharing} end
     return files[path]
   end
   function jsonWriteFile(path, value)
@@ -487,7 +488,7 @@ do
       assert(hud.status == 'positioning')
       mod.onUpdate(.31, .31)
     end
-    assert(mod.isRecording() and hud.status == 'ready' and hud.publish)
+    assert(mod.isRecording() and hud.status == 'ready' and hud.publish == sharing)
     pass(1, -1, 0)
     pass(2, 1, 0)
     mod.onUpdate(0, 2)
@@ -551,6 +552,18 @@ do
   finish(2)
   mod.onUpdate(0, 114)
   assert(not mod.isRecording() and #laps == 5 and hud.status == 'localSave' and moves == before)
+  -- Fresh extension with no desktop poll and publishing disabled.
+  sharing = false
+  mod = dofile('recorder/mod/lua/ge/extensions/rubinhoRecorder.lua')
+  assert(mod.setDriver('Offline') == 'ok')
+  open()
+  finish(2)
+  mod.onUpdate(0, 114)
+  assert(not mod.isRecording() and #laps == 6 and hud.status == 'localSave')
+  local key = laps[6].run_id:match('^human_native_(.+)$')
+  local base = '/settings/rubinho/laps/' .. key
+  assert(files[base .. '.json'] == laps[6] and photos[key] and not files[base .. '.publish'])
+  assert(laps[6].driver == 'Offline' and laps[6].path[#laps[6].path].t == 114)
   obj.getVelocity = oldVelocity
   queue = {}
 end

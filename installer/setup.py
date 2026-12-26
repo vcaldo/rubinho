@@ -1,29 +1,25 @@
 """Headless actions used by NSIS. Missing maps do not prevent mod installation."""
-import json
-from pathlib import Path
-
 from recorder import game, inbox, native
+from shared import storage
 from tracks import registry
 from . import folders, track
 
-SETTINGS = Path.home() / ".rubinho" / "desktop.json"
+SETTINGS = storage.USER.config / "desktop.json"
 FAILED, MISSING, INCOMPATIBLE, GAME_OPEN = 1, 2, 3, 4  # exit codes shared with setup.nsi
 
 
 def preferences():
     try:
-        settings = json.loads(SETTINGS.read_text(encoding="utf-8"))
-        if isinstance(settings, dict):
-            return settings
-    except (OSError, ValueError):
-        pass
-    return {}
+        return storage.read_settings(SETTINGS, storage.USER.legacy / "desktop.json")
+    except (OSError, ValueError, RecursionError) as error:
+        raise ValueError("Cannot read desktop.json. Check the saved folder and privacy settings in Rubinho.") from error
 
 
-def run(install, *, folder=None, report=None, course=None, archive=None):
-    settings = preferences()
+def run(install, *, folder=None, report=None, course=None, archive=None, replace_unknown=True):
     try:
-        folder = folder or folders.selected(settings) or folders.detect()
+        settings = preferences() if not folder or install else {}
+        if not folder:
+            folder = folders.selected(settings) if settings.get("folder") else folders.detect()
         if not folder:
             raise ValueError("BeamNG user folder not found. Specify the active user folder above mods.")
         if report:
@@ -33,7 +29,7 @@ def run(install, *, folder=None, report=None, course=None, archive=None):
                 raise ValueError("Choose --install and a track for a local ZIP.")
             track.install(folder, archive, course)
         if install:
-            message = native.install(folder, report=report)
+            message = native.install(folder, report=report, replace_unknown=replace_unknown)
             if report:
                 report(message)
             if "upload" in settings or not (folder / inbox.ROOT / "publish.json").exists():
@@ -47,6 +43,8 @@ def run(install, *, folder=None, report=None, course=None, archive=None):
                     report("Close BeamNG and its launcher before installing the bundled mod.")
             if status.state != "current":
                 return FAILED
+        if not track.enabled(folder, [folder / "mods" / native.NAME]):
+            raise ValueError("Enable Rubinho in BeamNG's Mod Manager and check again.")
     except (ValueError, OSError) as exc:
         if report:
             report(f"Recorder check failed. {exc}")

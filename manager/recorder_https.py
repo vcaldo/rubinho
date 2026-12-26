@@ -23,11 +23,11 @@ def open_verified(opener, request, timeout, limit):
         if (not WINDOWS or not isinstance(reason, ssl.SSLCertVerificationError)
                 or not req.full_url.startswith("https://rubinho.dibre.fun/")):
             raise
-        LOG.warning("%s %s: %s. Retrying with Windows curl", req.get_method(), req.selector, reason)
+        LOG.warning("%s certificate check failed. Retrying with Windows curl", req.get_method())
     try:
         return windows_request(req, timeout, limit)
     except (OSError, ValueError) as error:
-        LOG.error("Windows curl failed: %s", error)
+        LOG.error("Windows curl failed: %s", type(error).__name__)
         raise
 
 
@@ -54,7 +54,7 @@ def windows_request(req, timeout, limit):
             raise URLError(f"curl exit {result.returncode}: {detail}")
         size = stream.seek(-3, os.SEEK_END)
         status = int(stream.read(3))
-        LOG.info("Windows curl %s %s HTTP %d", req.get_method(), req.selector, status)
+        LOG.info("Windows curl %s HTTP %d", req.get_method(), status)
         if not 200 <= status < 300:
             raise HTTPError(req.full_url, status, "Windows curl HTTP response", {}, None)
         if size > limit:

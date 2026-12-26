@@ -22,13 +22,13 @@ from test_live import wire
 from shared import photos
 
 
-def png(pixel=0, width=1, alpha=False):
+def png(pixel=0, width=1, alpha=False, height=1):
     def chunk(name, data):
         return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
 
-    header = struct.pack(">IIBBBBB", width, 1, 8, 6 if alpha else 2, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, 6 if alpha else 2, 0, 0, 0)
     row = bytes([1]) + (bytes([pixel, 0, 0, 9] if alpha else [pixel, 0, 0]) * width)
-    return photos.SIGNATURE + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(row)) + photos.END
+    return photos.SIGNATURE + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(row * height)) + photos.END
 
 
 class PhotoTests(unittest.TestCase):

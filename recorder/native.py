@@ -8,7 +8,7 @@ from zipfile import BadZipFile, ZipFile, ZipInfo
 
 from beamng.lab import LAPLAB
 from beamng import lap_photo, outlap
-from shared import release, telemetry
+from shared import release, storage, telemetry
 from beamng import vehicle_config
 from tracks import registry
 from . import game
@@ -163,7 +163,7 @@ def verify(folder):
     return status.message
 
 
-def install(folder, *, report=None):
+def install(folder, *, report=None, replace_unknown=True):
     if not folder.is_dir() or folder.name.lower() == "mods":
         raise ValueError("Select the active BeamNG user folder, one level above mods.")
     files = local_payload()
@@ -174,6 +174,8 @@ def install(folder, *, report=None):
         return status.message
     if not status.can_install:
         raise ValueError(status.message)
+    if status.state == "unknown" and not replace_unknown:
+        raise ValueError("Recorder version unknown. Review the existing ZIP before reinstalling in Rubinho.")
     if report:
         report(status.message)
     # Replacing a mounted ZIP can make ui/apps.lua read a nil appData.
@@ -188,9 +190,11 @@ def install(folder, *, report=None):
                 entry = ZipInfo(name)
                 entry.create_system = 0
                 package.writestr(entry, content)
+        if check_archive(target, files) != status:
+            raise ValueError("The installed mod changed. Check again before installing.")
         game.require_closed()
         if status.state == "missing":
-            archive.rename(target)
+            storage.publish_new(archive, target)
         else:
             archive.replace(target)
     return f"Rubinho mod {release.VERSION} installed. Restart BeamNG and search Controls for Rubinho."

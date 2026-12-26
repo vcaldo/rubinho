@@ -40,7 +40,7 @@ sys.meta_path.insert(0, Boundary())
     def test_packaged_instructions_match_the_updater(self):
         from manager.recorder_update import VERSION
         first = (ROOT / "installer/START HERE.txt").read_text(encoding="utf-8").splitlines()[0]
-        self.assertIn(f"Rubinho Lap Recorder {VERSION} ", first)
+        self.assertIn(f"Rubinho Installer {VERSION} ", first)
 
     def test_map_link_and_distribution(self):
         from web import courses

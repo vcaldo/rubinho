@@ -9,7 +9,8 @@ $dest = (New-Item -ItemType Directory -Force -Path $Output).FullName
 $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("rubinho-setup-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $stage | Out-Null
 try {
-    Copy-Item -LiteralPath "$PSScriptRoot\setup.nsi","$PSScriptRoot\START HERE.txt" -Destination $stage
+    Copy-Item -LiteralPath "$PSScriptRoot\setup.nsi","$PSScriptRoot\START HERE.txt","$PSScriptRoot\rubinho.ico" -Destination $stage
+    Copy-Item -LiteralPath "$PSScriptRoot\licenses" -Destination $stage -Recurse
     Push-Location $stage
     try {
         & $Python -B -m PyInstaller --clean --log-level WARN --distpath $stage "$PSScriptRoot\recorder.spec" -- --single

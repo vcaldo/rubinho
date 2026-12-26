@@ -1,4 +1,4 @@
-"""Windows entry point for the recordings manager and native mod installer."""
+"""Rubinho Installer entry point for Windows and SteamOS."""
 import sys
 
 
@@ -15,8 +15,8 @@ def main():
         install = sys.argv[1] == "--install-mod"
         if args.report_file:
             with args.report_file.open("w", encoding="utf-16-le", newline="\r\n") as stream:
-                return setup.run(install=install, report=lambda line: print(line, file=stream))
-        return setup.run(install=install, report=print if sys.stdout is not None else None)
+                return setup.run(install=install, report=lambda line: print(line, file=stream), replace_unknown=False)
+        return setup.run(install=install, report=print if sys.stdout is not None else None, replace_unknown=False)
     from manager import app
     return app.main()
 

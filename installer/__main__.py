@@ -1,4 +1,4 @@
-"""Install or check the native recorder without the Windows manager."""
+"""Install or check the native recorder without opening the desktop app."""
 import argparse
 from pathlib import Path
 

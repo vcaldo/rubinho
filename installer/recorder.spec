@@ -1,8 +1,7 @@
-"""Build both Windows distributions from the native mod's file list."""
+"""Build Windows and SteamOS packages from the native mod's file list."""
 import sys
+import sysconfig
 from pathlib import Path
-
-from PyInstaller.utils.win32 import versioninfo as vi
 
 root = Path(SPECPATH).parent
 sys.path.insert(0, str(root))
@@ -11,29 +10,46 @@ from recorder.native import COURSE, FILES, SOURCE
 from beamng.lab import LAPLAB
 from tracks.registry import COURSES
 
-name = "Rubinho Lap Recorder"
 single = "--single" in sys.argv
-# Explorer and Setup should identify the exact same build as the updater.
-number = (*map(int, VERSION.split(".")), 0)
-version = vi.VSVersionInfo(
-    ffi=vi.FixedFileInfo(filevers=number, prodvers=number),
-    kids=[
-        vi.StringFileInfo([vi.StringTable("040904B0", [
-            vi.StringStruct("FileDescription", name),
-            vi.StringStruct("FileVersion", VERSION),
-            vi.StringStruct("ProductName", name),
-            vi.StringStruct("ProductVersion", VERSION),
-            vi.StringStruct("OriginalFilename", name + ".exe"),
-        ])]),
-        vi.VarFileInfo([vi.VarStruct("Translation", [1033, 1200])]),
-    ],
-)
-assets = [LAPLAB, COURSE, *(course.REFERENCE for course in COURSES), *(SOURCE / filename for filename in FILES)]
-analysis = Analysis([str(root / "rubinho_recorder.py")], pathex=[str(root)],
-                    datas=[(str(p), str(p.parent.relative_to(root))) for p in assets])
+options = {}
+if sys.platform == "win32":
+    from PyInstaller.utils.win32 import versioninfo as vi
+
+    # Keep the executable name used by the 1.x signed update handoff.
+    name = "Rubinho Lap Recorder"
+    # Explorer and Setup should identify the exact same build as the updater.
+    number = (*map(int, VERSION.split(".")), 0)
+    version = vi.VSVersionInfo(
+        ffi=vi.FixedFileInfo(filevers=number, prodvers=number),
+        kids=[
+            vi.StringFileInfo([vi.StringTable("040904B0", [
+                vi.StringStruct("FileDescription", "Rubinho Installer"),
+                vi.StringStruct("FileVersion", VERSION),
+                vi.StringStruct("ProductName", "Rubinho Installer"),
+                vi.StringStruct("ProductVersion", VERSION),
+                vi.StringStruct("OriginalFilename", name + ".exe"),
+            ])]),
+            vi.VarFileInfo([vi.VarStruct("Translation", [1033, 1200])]),
+        ],
+    )
+    options.update(version=version, icon=str(root / "installer/rubinho.ico"))
+else:
+    name = "Rubinho-Installer"
+
+assets = [LAPLAB, COURSE, root / "manager/theme.qss", root / "installer/rubinho.ico",
+          *sorted((root / "installer/licenses").glob("*.txt")), *(course.REFERENCE for course in COURSES),
+          *(SOURCE / filename for filename in FILES)]
+data = [(str(p), str(p.parent.relative_to(root))) for p in assets]
+for folder in (Path(sys.base_prefix), Path(sysconfig.get_path("stdlib"))):
+    license_file = folder / "LICENSE.txt"
+    if license_file.is_file():
+        data.append((str(license_file), "installer/licenses/python"))
+        break
+analysis = Analysis([str(root / "rubinho_recorder.py")], pathex=[str(root)], excludes=["tkinter"],
+                    datas=data)
 code = PYZ(analysis.pure)
 program = EXE(code, analysis.scripts, analysis.binaries if single else [],
-              analysis.datas if single else [], name=name, version=version,
-              console=False, exclude_binaries=not single)
+              analysis.datas if single else [], name=name, **options,
+              console=False, upx=False, exclude_binaries=not single)
 if not single:
     COLLECT(program, analysis.binaries, analysis.datas, name=name)

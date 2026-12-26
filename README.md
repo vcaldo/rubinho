@@ -4,24 +4,24 @@ Record, share and compare GP laps on **Gheo Interlagos** and **Spa-Francorchamps
 
 ## Components and entry points
 
-Run Python commands from the repository root. The runtime uses Python 3.12 and the standard library. The Windows manager also needs Tk, included in the standard Windows distribution.
+Run Python commands from the repository root. The recorders, headless installer, server and bench use Python 3.12 and the standard library. Only the desktop interface and distribution use [PySide6 Essentials and PyInstaller](installer/requirements.txt). For development, install those requirements in a virtual environment. End users can run either package without installing Python.
 
 | Component | Entry point | Dependencies and responsibility |
 | --- | --- | --- |
 | Public site | [web/server.py](web/server.py) via `python -B -m web.server` | SQLite, shared formats and analysis, track calibration and dashboard viewer assets. Use Docker Compose for production. |
 | Native recorder | [rubinhoRecorder.lua](recorder/mod/lua/ge/extensions/rubinhoRecorder.lua) through the Rubinho controls | [recorder/native.py](recorder/native.py) embeds the timing lab, setup, photo helpers and course spec. The installed ZIP only needs single-player BeamNG and the map. |
 | Recordings manager | `python -B rubinho_recorder.py` | [manager/app.py](manager/app.py) scans the native inbox, binds pictures and setups, and manages the upload queue and signed updates. MCP is optional for desktop controls. |
-| Windows installer | [installer/setup.ps1](installer/setup.ps1) | PowerShell, PyInstaller and NSIS at build time. [installer/setup.py](installer/setup.py) installs the mod and checks the local course. |
+| Desktop packages | [Windows](installer/setup.ps1) and [SteamOS](installer/build_linux.py) | PyInstaller bundles the app, libraries and native recorder. The Windows installer uses NSIS. [installer/setup.py](installer/setup.py) installs the mod and checks local courses. |
 | BeamNG AI bench | `python -B ai_lap.py --lap FILE` | [bench/ai.py](bench/ai.py), [beamng/lapLab.lua](beamng/lapLab.lua) and single-player MCP. See [launch checks](LAUNCH.md). |
 | Local viewer and other recorders | `python -B -m dashboard`, `python -B record_lap.py` and `python -B record_telemetry.py` | [Dashboard](dashboard/README.md), MotionSim UDP or single-player MCP, respectively. |
 
 [shared/](shared/) owns telemetry, lap validation, the package and photo formats, projection and comparable metrics. [beamng/](beamng/) owns MCP, vehicle snapshots, route handling, capture and the simulation clock. [tracks/](tracks/README.md) defines each GP layout and explains how to calibrate another one. The [experimental optimizer](experiments/README.md) is a separate consumer. No release step runs or installs it.
 
-Run `python -B -m unittest discover -s tests -v` for the main offline suite. Use a Lua 5.1 VM for the queue and mod checks. Install Node to include the chart, lap details and leaderboard checks in that command.
+Run `python -B -m unittest discover -s tests -v` for the main offline suite. Use a Lua 5.1 VM for the queue and mod checks. Install Node to include the chart, lap details and leaderboard checks in that command. See the [2.0.0 validation report](installer/VALIDATION.md) for the tested environments and remaining live checks.
 
 ## Public lap library
 
-Select [Interlagos GP](https://rubinho.dibre.fun/?track=interlagos&layout=gp) or [Spa GP](https://rubinho.dibre.fun/?track=spa&layout=gp) in the top navigation. Search by driver or vehicle. A direct link such as `/laps/84` selects the recorded layout automatically, including for historical Interlagos links. Open a row to see the lap, car, selected parts, tuning and available downloads. The website is read-only. Publish from Rubinho Lap Recorder or `record_lap.py` with a public driver name. No account is needed. Names are self-reported. Desktop packages include the original vehicle save. Older JSON-only recordings remain available with their original data.
+Select [Interlagos GP](https://rubinho.dibre.fun/?track=interlagos&layout=gp) or [Spa GP](https://rubinho.dibre.fun/?track=spa&layout=gp) in the top navigation. Search by driver or vehicle. A direct link such as `/laps/84` selects the recorded layout automatically, including for historical Interlagos links. Open a row to see the lap, car, selected parts, tuning and available downloads. The website is read-only. Publish from Rubinho Installer or `record_lap.py` with a public driver name. No account is needed. Names are self-reported. Desktop packages include the original vehicle save. Older JSON-only recordings remain available with their original data.
 
 ### Analyze public laps
 
@@ -44,46 +44,62 @@ Choose **Analyze Lap** in the [library](https://rubinho.dibre.fun/) or [leaderbo
 
 ### Windows installer
 
-Download [Rubinho-Setup.exe](https://rubinho.dibre.fun/downloads/Rubinho-Setup.exe) and run it as your Windows user. Keep your installed maps. To add a track, select it in Rubinho and use **Get Map** for [GheoLei’s Interlagos](https://buymeacoffee.com/gheolei/e/577459) or [Spa-Francorchamps V11122026](https://buymeacoffee.com/gheolei/e/570029). With BeamNG closed, click **Install Map ZIP** and pick the original download. Rubinho checks it before copying it into the active user folder. Enable one compatible release per track. Both can coexist.
+**Rubinho Installer 2.0.0** installs and verifies the native recorder. The mod records with BeamNG alone. Open the app after driving and keep it open while it imports and sends laps. Both desktop packages include Python and Qt. Get the package for your system from the [download dialog](https://rubinho.dibre.fun/) when available. Check the displayed SHA-256 against the file you downloaded.
 
-1. Close BeamNG. Setup 1.7.4 installs the native recorder and checks the maps. If detection fails, click **Browse** in Rubinho, select the directory shown under **Manage User Folder → Open in Explorer** in the launcher and click **Install Mod**. The map status reports missing, disabled, ambiguous or incompatible releases. Check it again by reopening Rubinho. Existing map ZIPs are never replaced or removed.
-2. Check the publishing preference in Rubinho and close it. Native attempts use the last saved preference, initially private without a saved choice. The desktop checkbox defaults to enabled. Turn it off before closing for private laps. Automatic publication requires sharing both at capture and at import.
-3. Open BeamNG and follow the [in-game controls](#beamng-controls-and-hud) or [START HERE.txt](installer/START%20HERE.txt). Reopen Rubinho for automatic uploads while driving or import finished laps later. Use **Open recordings folder** to see them.
-4. The recorder saves the JSON and `_share.zip` in `rubinho-laps` on your Desktop before queuing the ZIP. Each public package includes telemetry, the driver name, the original vehicle configuration, any companion metadata, parts, tuning and the detected mod inventory. Vehicle mod archives stay on the PC. The status shows progress, retries, rejection or the published URL. Keep the files and hidden queue in place for retries after a restart. Uninstalling Rubinho leaves your installed track and recordings in place.
+1. Run BeamNG.drive 0.41 once to create the user folder. Close the game, its launcher and any older copy of Rubinho. Run `Rubinho-Setup.exe` as your Windows user. The default installation is `%LOCALAPPDATA%\Programs\Rubinho`. Open **Rubinho Installer** from Start.
+2. Follow **Overview**. If Rubinho cannot locate BeamNG, use **Manage User Folder** in its launcher. In **Settings → Choose folder**, select the active folder above `mods`. A missing manual location stays selected until you change it or choose **Use automatic detection**.
+3. Choose **Install Mod** or **Update mod** if prompted. **Check again** and `python -B -m installer --verify` are read-only for mod and map files. They work with BeamNG open. Installing or replacing a ZIP requires a successful process check immediately before the write. Close both the game and launcher. A matching mod stays in place. An unversioned build counts as current only if its files match. The packaged installer leaves a version it cannot identify in place. Back up your custom changes before confirming **Reinstall mod** in the app. A source maintainer can explicitly run `python -B -m installer --install` to replace a recognized Rubinho ZIP with unknown version metadata.
+4. In **Tracks**, select your GP circuit. **Get map** opens GheoLei’s original [Interlagos](https://buymeacoffee.com/gheolei/e/577459) or [Spa-Francorchamps 2026](https://buymeacoffee.com/gheolei/e/570029) page. With the game closed, use **Install ZIP** to add the original download. Rubinho checks the archive and calibrated layout. It never replaces a map. Enable one compatible release per circuit in BeamNG’s Mod Manager. Both circuits can coexist. Select either one for guidance and desktop controls. Native capture and import support both.
+5. Check **Uploads** before driving. New installations start private. Existing users keep their saved choice. Follow **Driving guide** or the [in-game instructions](#beamng-controls-and-hud). You can close the installer for the entire drive.
+6. Reopen Rubinho. **Recordings** checks the inbox about every five seconds. Choose a lap to review the car setup and photo, use **Open folder** or use **Export lap** to save an additional ZIP containing the available JSON, original share ZIP and matching photo files. Keep the share ZIP intact. Its `vehicles` folder contains the saved configuration. See [START HERE.txt](installer/START%20HERE.txt).
 
-**Check Mod** and `python -B -m installer --verify` can run while BeamNG is open. They compare the installed recorder with the mod bundled in your local Rubinho package. An older ZIP without version metadata counts as current only when its files match the bundled mod. If the version is unknown or out of date, close BeamNG and its launcher and click **Install Mod**. Rubinho checks the running processes independently of MCP before changing the ZIP. A matching installation stays in place.
-
-**Check for Rubinho updates** looks for a signed Windows manager release. After the manager updates on exit, reopen Rubinho to check the installed mod against the new bundle. Install the mod separately if needed.
+**Diagnostics** reports the game, mod, track and active map separately. An installed track does not establish which map is running. Without a verified live report from the optional single-player connection, check the map in the in-game HUD. An open game only prevents ZIP changes. You can import and upload with the game closed.
 
 ### Steam Deck
 
-Use BeamNG.drive 0.41 for Windows under Proton. After the game creates its user folder, close it and run these commands from a checkout on SteamOS. Installation needs only Python 3. The native mod works without a desktop process, MCP or network access.
+In Desktop Mode, extract **Rubinho-Installer-Linux-x86_64.tar.gz** into a writable folder. Keep the entire `Rubinho-Installer` directory together, including `_internal`. Run the `Rubinho-Installer` executable directly on SteamOS. If necessary, enable execution in **Properties → Permissions**. BeamNG.drive itself runs through Proton. Use the same Overview, Tracks, Uploads and Recordings steps as on Windows. To update the app, extract a fresh package to a separate directory and check the mod again.
+
+The default game folder is `~/.local/share/Steam/steamapps/compatdata/284160/pfx/drive_c/users/steamuser/AppData/Local/BeamNG/BeamNG.drive/current`. For another Steam library, select its `current` directory in Settings or set `STEAM_COMPAT_DATA_PATH` to its `compatdata/284160` directory. Only the game files belong in that prefix.
+
+For development or a headless checkout, the standard-library installer works without Qt. Add `--user-folder "/absolute/path/to/current"` for a custom profile. Without `--map-zip` it installs only the recorder and its sharing preference. The optional last two commands check the Spa release specifically. Use `gheo_interlagos/gp` for Interlagos.
 
 ```sh
 python3 -B -m installer --install
 python3 -B -m installer --verify
-```
-
-When a map is missing, use a local ZIP on the same device. Keep the original file. For example, with the game closed, run
-
-```sh
 python3 -B -m installer --install --track gheo_spa_2026/gp --map-zip ~/Downloads/Gheo_Spa_2026V11122026.zip
 python3 -B -m installer --verify --track gheo_spa_2026/gp
 ```
 
-Use `gheo_interlagos/gp` for Interlagos. Without a track argument Rubinho checks all installed profiles and needs at least one compatible map.
+### Local files and upgrades from 1.x
 
-The default folder is `~/.local/share/Steam/steamapps/compatdata/284160/pfx/drive_c/users/steamuser/AppData/Local/BeamNG/BeamNG.drive/current`. For a different library set `STEAM_COMPAT_DATA_PATH` to that library's `compatdata/284160` directory. To target a custom folder directly, add `--user-folder "/absolute/path/to/current"` to both commands. Without `--map-zip` the installer places only `RubinhoRecorder.zip` in `mods/`. Exit codes are 0 for a matching recorder and map, 1 for an installation or folder problem, 2 for a missing map, 3 for a disabled, ambiguous or incompatible map and 4 if the game is running or its state could not be verified.
+The desktop library has moved off the Desktop. Update shortcuts, backups, scripts and dashboard paths that referred to `Desktop/rubinho-laps`. Diagnostics opens the library, configuration and logs. Back up the entire data and configuration directories including hidden entries. The app creates directories as needed. Empty or relative XDG variables use the defaults below.
 
-Restart BeamNG, check that Rubinho is enabled in Mod Manager and bind the Gameplay controls or add the Rubinho UI app. Close the manager, record a full GP lap and check `settings/rubinho/laps/` and `screenshots/rubinho/` under the same prefix. On the Deck in Desktop Mode with Tk, run `python3 -B rubinho_recorder.py` to import them. The signed executable and its updater target Windows. Refresh the Deck mod with the commands above when its source changes.
+| Purpose | Windows under `%LOCALAPPDATA%\Rubinho` | SteamOS and Linux | Linux default |
+|---|---|---|---|
+| Recordings, photos, setups, `.rubinho-pending` and `.rubinho-published` | `data\recordings` | `$XDG_DATA_HOME/rubinho/recordings` | `~/.local/share/rubinho/recordings` |
+| Migration history and running-instance lock | `data` | `$XDG_DATA_HOME/rubinho` | `~/.local/share/rubinho` |
+| App choices in `desktop.json` and CLI defaults in `sharing.json` | `config` | `$XDG_CONFIG_HOME/rubinho` | `~/.config/rubinho` |
+| Rotating `recorder.log` | `state\logs` | `$XDG_STATE_HOME/rubinho/logs` | `~/.local/state/rubinho/logs` |
+| Disposable cache, reserved for future use | `cache` | `$XDG_CACHE_HOME/rubinho` | `~/.cache/rubinho` |
+
+If LocalAppData is unset, Windows uses the user profile’s `AppData\Local`. The app currently needs no persistent cache. Its data, settings and queue have no retention limit. Windows keeps the optional `auto-update.enabled` flag beside the executable. Setup checks the registered installation and, when none is registered, the old `Desktop/Rubinho Lap Recorder` portable folder for this choice. The program filename remains `Rubinho Lap Recorder.exe` for the existing updater. The native ZIP, preferences, inbox, screenshots and saved vehicle configurations **stay in the active BeamNG user folder**. Uninstalling the app leaves the library and game data in place.
+
+**Upgrade procedure**
+
+1. Close the 1.x app before installing or opening 2.0. A portable copy can stay in its old location. Do not run both versions on the same inbox. The first launch checks the old Desktop library, including the Windows shell Desktop, OneDrive locations and Linux desktop location from `user-dirs.dirs`. The app also checks `~/.rubinho/desktop.json` and `~/.rubinho/sharing.json`. The existing CLI and setup can read these settings before the first launch.
+2. Migration copies regular files through temporary siblings, preserves timestamps and checks SHA-256 before making each copy visible. It accepts identical existing files and retains newer settings at the destination. Original files, old logs and portable programs stay where they were. A pending marker requires a matching recording and migrates after its attachments. Keep `migration-v2.json` with the library. It remembers processed paths across restarts, including delivered markers. Additional files with new names are picked up on later launches.
+3. Import and upload wait until migration succeeds. On an error, use **Open location** and, for conflicts, **Open other copy**. Close the old app, ensure cloud files are available offline, check storage space and write permissions, then **Retry**. For a partial or conflicting destination, move one complete set to a separate backup folder, including its JSON, share ZIP, photo files and any related pending markers. Restore missing originals beside the old queue. Compare both sets before choosing which to keep. Never combine unrelated files with the same name. To share a separately retained private lap later, place the complete set under unused names in the library and review it in Recordings first.
+4. For a nonstandard legacy location, copy the old library including its hidden queue to an empty `~/Desktop/rubinho-laps` in your current profile, keeping a separate backup. Reopen 2.0 and verify the imported laps, names, photos, setups and pending uploads. Do not delete the originals while resolving problems. Leave linked folders and unrelated files outside the library. If you ran an older Windows manager inside a separate Proton prefix, look under its `pfx/drive_c/users/steamuser` for the old Desktop and `.rubinho`. Copy the settings into `~/.rubinho` only when there is no existing preference with that name. Keep both versions separately otherwise. Reselect the active BeamNG folder in Settings if the saved path uses a Windows drive letter.
+
+The default for a missing publication choice is now private. MCP desktop controls are opt-in for each session. The GP gates, simulation timing, reset handling, AI bench, lap JSON formats and MotionSim timing are unchanged.
 
 ### Finish photos
 
-Starting with Rubinho 1.4.0, the Windows recorder and `record_lap.py` take one picture when a lap finishes. The site shows the photo in **Details** and **Lap analysis**, including comparisons. The library and leaderboard do not load images for lap rows. In the local dashboard, select a recording and open **Finish photos** in the sample panel. Select a photo to open the full PNG. Refresh after a capture or upload finishes. Older laps still open without a picture.
+Starting with Rubinho 1.4.0, the desktop recorder and `record_lap.py` take one picture when a lap finishes. The site shows the photo in **Details** and **Lap analysis**, including comparisons. The library and leaderboard do not load images for lap rows. In the local dashboard, select a recording and open **Finish photos** in the sample panel. Select a photo to open the full PNG. Refresh after a capture or upload finishes. Older laps still open without a picture.
 
 BeamNG.drive 0.41 Steam in single player renders a separate 768 × 432 view of the player car. The native mod requests it directly. Desktop recorders use MCP. The driver keeps the same camera and controls. If the external render is unavailable, Rubinho requests an in-game screenshot instead. **Driver view** can include the HUD and may show only part of the car. Capture happens shortly after detection, so the photo is not an exact timing frame.
 
-Photos follow the lap's sharing settings. **Publishing shares the picture publicly**, including with **Upload All Laps** and manual Python uploads. Turn off publishing for private laps. Python recording stays local by default. Use `--no-photo` to skip capture in a MotionSim session. The UDP-only option `--no-vehicle-save` skips all MCP calls, including photos.
+Photos follow the lap's sharing settings. **Publishing shares the picture publicly**, including with **Upload all laps** and manual Python uploads. Turn off publishing for private laps. Python recording stays local by default. Use `--no-photo` to skip capture in a MotionSim session. The UDP-only option `--no-vehicle-save` skips all MCP calls, including photos.
 
 Capture and upload run in the background. The original recording is saved even if the picture fails. A failed capture is reported on the lap. A network interruption can leave **Photo upload pending** on the website while the lap is already available. Keep the [matching files](#file-format) together for retries. The local dashboard reports the latest upload status. An image rejected by the archive stays local. A missing photo cannot be reconstructed by photographing a different lap.
 
@@ -107,7 +123,7 @@ The active user folder holds `settings/rubinho/laps/ID.json` (human telemetry wi
 
 Click the pencil next to the driver in the HUD before recording, enter a name and choose **Save**. **Auto** restores the BeamNG name. The override stays in `settings/rubinhoRecorder.json` and only applies to new laps.
 
-**Desktop short start** remains available. Select **One Lap**, keep the manager open and enable **Options → Advanced → Enable MCP server**. When the manager shows **BeamNG connected**, the controls work as follows.
+**Desktop short start** is optional. Select **One Lap**, keep the manager open and enable **Options → Advanced → Enable MCP server** in single player. Select the matching track in **Tracks**, then enable **Driving guide → Connect to BeamNG for this session**. Wait for the active GP layout to match. Never use MCP during a multiplayer session.
 
 | Action | Effect |
 |---|---|
@@ -144,7 +160,7 @@ The remaining manual check is a cold game start with MCP disabled, a human-drive
 
 ### Recorder updates
 
-Install version 1.1.0 or later once to get the updater. On the components page, select **Automatically update the recorder on exit** to opt in. You can also toggle **Automatically update Rubinho** in the installed app. The preference is stored as `auto-update.enabled` in the installation folder. Automatic updates are off by default and independent of lap publishing.
+On Windows, select **Install signed app updates on exit** in setup or toggle **Settings → Update the app on exit**. The preference is stored as `auto-update.enabled` in the installation folder. Automatic updates are off by default and independent of lap publishing.
 
 Rubinho checks at launch and every six hours while idle. **Check for updates** works with automatic checks off and asks before downloading a newer version. After the recorder confirms a verified download, close it normally and wait a few seconds before reopening. The updater replaces only the recorder executable. It preserves the previous executable as `Rubinho Lap Recorder.exe.previous`, along with the original track, settings, pending uploads and recordings. If the check or download fails, keep using the installed version and retry later. The update requires Windows PowerShell, a writable installation folder and HTTPS access to rubinho.dibre.fun.
 
@@ -156,11 +172,19 @@ Mod detection follows the selected JBeam parts and main part to their source arc
 
 ### Recover desktop uploads
 
-Use **Upload All Laps** to check the recordings folder against the public archive. Confirmation includes previously private laps even when automatic publishing is off. Rubinho checks share ZIPs first, using their embedded drivers and setups. It also checks unpaired `human_*.json` and `lap_*.json` recordings. Files without a driver use the selected name. The archive matches the trajectory, time and speed samples regardless of filename. A matching package can add a missing setup to an existing lap. Repeat the operation after an interruption to skip completed uploads.
+**Uploads → Automatically publish new laps** sends pending uploads and new public recordings. The native recorder reads the choice in `settings/rubinho/publish.json` when you start. It adds a `.publish` marker only for a public capture. Automatic import requires the app’s permission too before it can queue an upload. A private capture stays private when you turn this on later. A name missing from the lap and Settings keeps that recording local. Uploads warns when the game choice needs to be applied again.
+
+Turn off automatic publishing to pause the queue. An in-flight request may still finish. Automatic retries run about once per minute for connection failures. Reopen Rubinho to resume after closing. Use **Retry now** after correcting a failed item or **Send queued** to confirm a one-time send while automatic publishing is off. Originals stay local on rejection. Unreadable markers and unrecognized drivers or sites stay on hold. Use **Open queue** to identify the file. Check its original settings and destination before deciding whether to publish manually. No BeamNG session or MCP connection is needed.
+
+**Recordings → Upload lap** publishes only the selected recording. **Uploads → Upload all laps** checks every local recording, including private ones. Both require confirmation. A manual selection is not added to the automatic queue. Repeat the same operation after an interruption. Rubinho checks the archive for matching trajectory, time and speed samples before posting. It can resume just a pending finish photo or attach a missing setup to a matching lap. A completed upload is skipped. When a share ZIP exists, it takes precedence over its matching JSON. Unpaired `human_*.json` and `lap_*.json` files use the original driver or the fallback name.
+
+The Recordings page remembers a confirmed public lap number in `.rubinho-published` for the exact file and destination. This allows **View on site** to work after restarting. The receipt is local history. Every retry still checks the server. Missing history never triggers an upload.
+
+Public packages include telemetry, driver name, the original vehicle configuration, companion metadata when available, parts, tuning, the detected mod inventory and available finish photo. Vehicle mod archives stay local. Review driver-view photos for HUD information before publishing.
 
 On Windows, a Python certificate verification failure when contacting rubinho.dibre.fun triggers one retry through the system curl.exe. HTTPS verification remains enabled for lap checks, uploads and signed updates. If both clients fail, check the system date and certificate chain.
 
-**Open Logs** opens `~/.rubinho/recorder.log`. The log includes filenames, timestamps, HTTP status codes, connection errors and published IDs. Three previous 2 MiB logs are kept. Check for personal paths before sharing logs.
+**Diagnostics → Open logs** opens the [state directory’s logs folder](#local-files-and-upgrades-from-1x). `recorder.log` rotates at 2 MiB with three previous files, about 8 MiB total. Entries are limited to 1,024 message characters. They include times, recording filenames, operation names, exception types, HTTP status codes and public IDs. The logger masks the home directory, URLs and common credential fields and omits tracebacks. Review filenames before sharing a log. Logging failures do not stop recording, import or upload. Old 1.x logs remain under `~/.rubinho`. BeamNG manages its own logs.
 
 ### Publish from the Python recorder
 
@@ -175,7 +199,7 @@ python -B record_lap.py --configure --author "Alex" --server https://rubinho.dib
 
 Replace the example filename with your own. Folder mode tries every JSON file directly in the folder, reports each result and exits with a nonzero status if any failed. Network failures, timeouts, HTTP 429 and server errors get two retries. Rerunning the command is safe.
 
-Only `--configure` writes defaults to `~/.rubinho/sharing.json`. Options on other commands override them for one invocation. The default server is https://rubinho.dibre.fun. Use HTTPS for public servers. Recording stays local by default and requires no name.
+Only `--configure` writes defaults to `sharing.json` in the [user configuration directory](#local-files-and-upgrades-from-1x). Options on other commands override them for one invocation. The default server is https://rubinho.dibre.fun. Use HTTPS for public servers. Recording stays local by default and requires no name.
 
 ```powershell
 # Use the saved author for one recording session.
@@ -226,15 +250,15 @@ Vehicle downloads require an operator license review. For a release that explici
 
 The Linode stack lives in `/opt/stacks/rubinho`. The app listens on container port 8080 with no published host port. Compose joins the existing Caddy network `beammp-manager_default` (override with `PROXY_NETWORK`). SQLite stores metadata and original files in `/data/laps.sqlite3` on the named volume `rubinho_archive`. Keep at least 5 GiB free on the host. Never use `docker compose down -v` when updating.
 
-The installer lives in the persistent host directory `/opt/stacks/rubinho/downloads` mounted read-only at `/downloads`. Only `GET` and `HEAD /downloads/Rubinho-Setup.exe` expose the package. Keep it outside the image and repository. For a release, upload the installer under a temporary name there, compare its SHA-256 to the local build, then rename it to `Rubinho-Setup.exe` and update the displayed size and digest in `web/header.html`. Verify the HTTPS download against the same digest. Only the native recorder is bundled with the manager. Keep maps out of installer packages, release manifests, Git and Docker images.
+The release files live in `/opt/stacks/rubinho/downloads` mounted read-only at `/downloads`. Keep them outside the image and repository. For each installer, upload it under a temporary name, compare its SHA-256 with the build and rename it to `Rubinho-Setup.exe` or `Rubinho-Installer-Linux-x86_64.tar.gz`. Deploy the matching application version. The download dialog shows only present, nonempty files with their computed sizes and digests. Verify the HTTPS downloads against the same digests. Keep maps out of installer packages, release manifests, Git and Docker images.
 
 An authorized map mirror uses a separate, unlisted URL. Only with the author's permission for this channel, place the unmodified archive in `downloads/maps/KEY/Gheo_Interlagos.zip` on the host. Generate a fresh 22-character key with `python -c "from secrets import token_urlsafe; print(token_urlsafe(16))"`. Verify the SHA-256 against the approved file before publication. Keep the actual key out of source control, site navigation, the download dialog and the vehicle mod catalog. The site serves `GET` and `HEAD` at `/maps/KEY/Gheo_Interlagos.zip` and supports single byte ranges for interrupted downloads. Anyone with the URL can use it. Move the file out of that directory to withdraw the link. The installer continues to point to GheoLei's release page.
 
 #### Publish a recorder update
 
-1. Increase `VERSION` in `shared/release.py` using three numeric components. Never reuse a released version. Build with `installer/setup.ps1 -SignUpdate` using the [Windows build tools](#experimental-short-start). The same build produces the installer, `Rubinho-Recorder.exe` and `latest.json`. The latter two files are the only ones required for an automatic update. Explorer shows the same product version on both executables. Signing checks that it matches the updater version.
+1. Increase `VERSION` in `shared/release.py` using three numeric components. Never reuse a released version. Build with `installer/setup.ps1 -SignUpdate` using the [Windows build tools](#build-the-desktop-packages). The same build produces the installer, `Rubinho-Recorder.exe` and `latest.json`. The latter two files are the only ones required for an automatic update. Explorer shows the same product version on both executables. Signing checks that it matches the updater version.
 2. Signing uses the non-exportable Windows user key container `Rubinho.Update.Release.v1` on the release machine. Keep that Windows profile available. Losing the key requires distributing a fresh installer with a new pinned public key. An unsigned build can still produce a standalone installer. The update signature is separate from Windows Authenticode.
-3. Check all three file hashes after uploading to staging. Move the two executables to the persistent downloads directory first and replace `latest.json` last. Update the version, size and installer digest in the site and redeploy the web container. Running an older client against the new release should offer an update. The current version must report that it is up to date.
+3. Check all three file hashes after uploading to staging. Move the two executables to the persistent downloads directory first and replace `latest.json` last. Deploy the matching site and check the version, sizes and digests in the download dialog. Running an older client against the new release should offer an update. The current version must report that it is up to date.
 4. Verify `GET /downloads/latest.json` and `GET /downloads/Rubinho-Recorder.exe` over HTTPS. Both also support HEAD. The manifest contains `version`, `size` in bytes, lowercase `sha256` and a Base64 RSA/SHA-256 signature over the ASCII string `rubinho/windows-x64/VERSION/SIZE/SHA256`. The client checks the signature, version, byte count and hash before staging the update. The exit helper checks the staged and installed file hashes again before replacement.
 
 Back up SQLite before updating an existing installation (see below). The additive analyses table stores a compressed view per lap. A background worker processes missing entries serially. Changes to analysis code, shared Python modules or calibration invalidate the cache automatically. Originals and setup downloads remain independent. Analysis allows five concurrent requests, one computation at a time, 24,000 points, up to eight wheels per sample and 96,000 wheel readings per lap, 0.01–20,000 m, and 32 MiB uncompressed per view. Unsupported analyses return 422, busy requests 429. Existing uploads remain downloadable.
@@ -322,22 +346,37 @@ The desktop recorder and `record_telemetry.py` show **TRACK LIMITS EXCEEDED** in
 
 This recorder uses the repository copy of `beamng/lapLab.lua` through MCP, leaves vehicle controls alone and needs no MotionSim setup. It supports `--port`, `--request-timeout`, `--timeout` and `--dir` like the AI script. The default timeout is 900 wall seconds. Custom directories are outside the default dashboard archive. BeamMP disables MCP in multiplayer.
 
-## Experimental short start
+## Build the desktop packages
 
-For the double-click human recorder, run the Windows installer and follow [START HERE.txt](installer/START%20HERE.txt). The app uses the 1,080 m short start and the same GP timing and export as the command below. It saves one lap JSON and its share ZIP in `rubinho-laps` on the Windows Desktop. The ZIP includes the saved car setup at its original relative path. For [vehicle replay](#save-the-car-with-a-human-recording), extract the `vehicles` entries into the recipient's active BeamNG user folder and open the lap JSON with the dashboard or `ai_lap.py --lap`. Car and parts mods must be installed separately.
+Qt 6 via PySide6 Essentials provides the same widgets, keyboard focus, scalable graphics, fonts and accessibility interfaces on Windows and SteamOS. The controller handles worker results on the GUI thread. Filesystem checks, native import, large ZIPs and HTTP work run in background workers. Headless checks and the game do not import Qt. Use Python 3.12 x64 on the target OS and the pinned desktop requirements. A build needs neither a map nor a running game.
 
-To build the integrated installer, use 64-bit Python 3.12 with Tk on Windows and NSIS 3 with makensis.exe on PATH. From the repository root, run the following in PowerShell.
+On Windows, install NSIS 3 with `makensis.exe` on PATH. From the repository root in PowerShell, run
 
 ```powershell
 python -m venv "$env:TEMP\rubinho-package-env"
 $python = "$env:TEMP\rubinho-package-env\Scripts\python.exe"
-& $python -m pip install PyInstaller==6.19.0
+& $python -m pip install -r installer/requirements.txt
+& $python -B -m unittest discover -s tests -v
 & .\installer\setup.ps1 -Python $python
 ```
 
-The build needs no map or game installation. It writes `Rubinho-Setup.exe` in `Rubinho-packages` next to this repository. Override the compiler and destination with `-Compiler` and `-Output`. [installer/build.ps1](installer/build.ps1) creates a portable ZIP. For a silent test without registration, shortcuts or mod installation use `/S /PORTABLE /D=C:\path\to\empty-folder` with the destination last.
+By default `Rubinho-Setup.exe` goes to `Rubinho-packages` next to the repository. Override the compiler or destination with `-Compiler` and `-Output`. [installer/build.ps1](installer/build.ps1) creates a portable ZIP. To test extraction without registration, shortcuts or mod installation use `/S /PORTABLE /D=C:\path\to\empty-folder` with the destination last.
 
-Run the installed executable with `--install-mod` to install and verify, or `--verify-install` for a read-only check. Add `--report-file status.txt` to save the results from the Windows executable. Exit 0 confirms both the installed recorder and GP calibration. Exit 1 indicates an unavailable user folder or a mod that could not be verified against the bundle. Exit 2 means the map is missing. Exit 3 means it is disabled, ambiguous, unreadable or incompatible. Exit 4 means the game was open or its state could not be checked before installation. Setup can install the recorder before the track is present.
+On x86-64 Linux, use a build host compatible with the target glibc and Qt desktop libraries. Build in a Linux filesystem and keep the executable bit and symlinks in the tarball.
+
+```sh
+python3 -m venv /tmp/rubinho-package-env
+py=/tmp/rubinho-package-env/bin/python
+"$py" -m pip install -r installer/requirements.txt
+"$py" -B -m unittest discover -s tests -v
+"$py" -B -m installer.build_linux --output ../Rubinho-packages
+```
+
+Run either packaged executable with `--install-mod` to install and verify, or `--verify-install` for a read-only check. Add `--report-file status.txt` for a UTF-16LE report. Exit 0 confirms the recorder and a matching GP calibration. Exit 1 indicates a folder or recorder problem, including a disabled mod. Exit 2 means no map is present. Exit 3 means a map is disabled, ambiguous, unreadable or incompatible. Exit 4 means the game was open or its state could not be checked before installation. Setup can install the recorder before any track is present.
+
+## Experimental short start
+
+The [optional desktop controls](#beamng-controls-and-hud) use the 1,080 m short start and the same GP timing as the command below. Rubinho saves the JSON and share ZIP in the [user library](#local-files-and-upgrades-from-1x). For [vehicle replay](#save-the-car-with-a-human-recording), extract the `vehicles` entries into the recipient’s active BeamNG user folder and open the lap JSON with the dashboard or `ai_lap.py --lap`. Car and parts mods must be installed separately.
 
 For **human telemetry**, stop your car in single player on either GP track with MCP enabled and the game unpaused. Hold the brake. Use one of these commands to reset and place the current car facing forward. The first stops after placement. The second also arms the recorder for one lap after checking position, speed and heading.
 

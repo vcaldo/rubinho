@@ -20,7 +20,7 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from web import analysis, courses, downloads
 
-from shared import packages, photos
+from shared import packages, photos, release
 from shared.recording import parse, validate
 from tracks import registry
 
@@ -281,8 +281,12 @@ class Handler(BaseHTTPRequestHandler):
                     if path:
                         return self.attachment(path, course=True)
                 return self.reply(404, {"error": "Not found"})
-            if self.command in ("HEAD", "GET") and url.path == "/downloads/Rubinho-Setup.exe":
-                return self.attachment(INSTALLER)
+            if self.command in ("HEAD", "GET") and url.path in (
+                    "/downloads/Rubinho-Setup.exe", f"/downloads/{release.LINUX_ARCHIVE}"):
+                package = INSTALLER.with_name(url.path.rsplit("/", 1)[-1])
+                if package.is_symlink() or not package.is_file():
+                    return self.reply(404, {"error": "Installer unavailable"})
+                return self.attachment(package)
             if self.command in ("HEAD", "GET") and url.path == "/downloads/latest.json":
                 manifest = INSTALLER.with_name("latest.json")
                 if manifest.is_file():
@@ -321,7 +325,8 @@ class Handler(BaseHTTPRequestHandler):
                         shared = (DASH / "index.html").read_bytes()
                         viewer = b"".join(shared.split(b"<!-- viewer -->")[1].split(b"<!-- local -->")[::2])
                         template = template.replace(b"<!-- viewer -->", viewer)
-                    page = template.replace(b"<!-- header -->", (ROOT / "header.html").read_bytes())
+                    header = downloads.installer_links((ROOT / "header.html").read_bytes(), INSTALLER)
+                    page = template.replace(b"<!-- header -->", header)
                     return self.reply(200, courses.page(page, courses.select(url, db)), "text/html; charset=utf-8")
                 elif url.path in ("/viewer.js", "/signals.js", "/viewer.css"):
                     file = DASH / ("style.css" if url.path == "/viewer.css" else url.path[1:])

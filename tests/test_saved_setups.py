@@ -17,8 +17,9 @@ class SavedSetups(unittest.TestCase):
         self.root = Path(temp.name)
         self.model = self.root / "vehicles" / "car"
         self.model.mkdir(parents=True)
-        self.window = Mock(attempt=None, importing=False, game_driver="")
-        self.window.user.get.return_value = str(self.root)
+        self.window = app.RecorderWindow(Mock(), app.storage.paths(self.root, {}))
+        self.window.ready = True
+        self.window.user = self.root
 
     def pair(self, prefix="Rubinho"):
         label = prefix + "_20261220_170606_904595"
@@ -29,16 +30,16 @@ class SavedSetups(unittest.TestCase):
         info.write_text(json.dumps(dict(Configuration=label)))
         return pc, info
 
-    @patch.object(app.messagebox, "askyesno")
-    def test_confirmation_and_scope(self, ask):
+    def test_confirmation_and_scope(self):
+        ask = self.window.view.ask
         generated = self.pair() + self.pair("Rubinho_backup")
         manual = self.pair("Rubinho_custom") + self.pair("stock")
         ask.return_value = False
-        app.RecorderWindow.cleanup(self.window)
+        self.window.cleanup()
         self.assertIn("4 files", ask.call_args.args[1])
         self.assertTrue(all(path.exists() for path in generated))
         ask.return_value = True
-        app.RecorderWindow.cleanup(self.window)
+        self.window.cleanup()
         self.assertFalse(any(path.exists() for path in generated))
         self.assertTrue(all(path.exists() for path in manual))
         pc, info = self.pair()
@@ -77,13 +78,19 @@ class SavedSetups(unittest.TestCase):
             self.assertEqual(archive.read(name), raw)
             self.assertEqual(archive.read("vehicles/car/" + info.name), meta)
 
-    @patch.object(app.simpledialog, "askstring", return_value=" New ")
-    def test_driver_history(self, ask):
-        self.window.author.get.return_value = "Alex"
-        app.RecorderWindow.start(self.window)
+    def test_driver_history(self):
+        self.enterContext(patch.object(app.Attempt, "run"))
+        ask = self.window.view.prompt
+        ask.return_value = " New "
+        self.window.pref.author = "Alex"
+        self.window.start()
         ask.assert_not_called()
-        self.window.author.get.return_value = " "
-        app.RecorderWindow.start(self.window)
+        self.assertEqual(self.window.attempt.driver, "Alex")
+        self.window.finished("Done")
+        self.window.pref.author = ""
+        self.window.start()
         ask.assert_called_once()
-        self.window.author.set.assert_called_with("New")
+        self.assertEqual(self.window.pref.author, "New")
+        self.assertEqual(self.window.attempt.driver, "New")
+        self.assertEqual(json.loads(self.window.pref.path.read_bytes())["authors"], ["New"])
         self.assertEqual(app.driver_names("New", ["Alex", "New", None]), ["New", "Alex"])

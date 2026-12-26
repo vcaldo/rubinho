@@ -132,7 +132,7 @@ def take(port, vehicle_id, requested, gate=None, user=None):
         return capture(port, vehicle_id, gate, user) if gate else capture(port, vehicle_id)
     except Exception as error:
         # A renderer, MCP or filesystem error must never interrupt a recording.
-        LOG.warning("Photo capture failed: %s", error)
+        LOG.warning("Photo capture failed: %s", type(error).__name__)
         return "failed", None
 
 

@@ -1,69 +1,85 @@
-Rubinho Lap Recorder 1.7.4 for BeamNG.drive 0.41 (Steam, Windows x64)
+Rubinho Installer 2.0.0 for BeamNG.drive 0.41 (Steam)
 
-1. Close BeamNG and run Rubinho-Setup.exe. Setup installs the native mod
-   in your BeamNG user folder. Keep your installed tracks.
-   To change the folder, open Rubinho, click Browse and select the folder
-   shown in the launcher under Manage User Folder > Open in Explorer.
-   Close BeamNG and its launcher before clicking Install Mod. A matching
-   mod is kept. If a change is needed, close the game and retry.
-   Select a track in Rubinho. Setup leaves your maps in place.
-   Get Map opens GheoLei's page for the selected circuit.
-   Interlagos GP (calibrated November 18, 2026)
-   https://buymeacoffee.com/gheolei/e/577459
-   Spa-Francorchamps GP (V11122026)
-   https://buymeacoffee.com/gheolei/e/570029
-   With the game closed, use Install Map ZIP and select the original ZIP.
-   Keep only one compatible release enabled per track.
+Set up once
+-----------
+Close BeamNG, its launcher and any older copy of Rubinho.
+On Windows, run Rubinho-Setup.exe and open Rubinho Installer from Start.
+The program file still uses the name Rubinho Lap Recorder.exe for updates.
+On Steam Deck, use Desktop Mode. Extract the entire Linux archive, keep
+_internal beside Rubinho-Installer and run Rubinho-Installer. Allow execution
+in Properties > Permissions if needed. Run BeamNG itself through Proton.
+Neither package needs a separate Python installation.
 
-2. Check publishing in Rubinho. The checkbox defaults to on.
-   Native laps use the last saved choice and stay private without one.
-   Close Rubinho once to save the initial choice. Reopen it for uploads
-   while driving or leave it closed to import later.
-   Publishing shares your name, telemetry, setup, mod inventory and finish
-   photo. If the exterior view fails, the image can include the HUD.
+Overview shows your next step. If the folder is missing, choose the active
+BeamNG user folder shown in the launcher under Manage User Folder. Select
+the folder above mods. Use Install Mod or Update mod when prompted.
+Check again works with the game open. Close it before changing a ZIP.
 
-3. Open BeamNG. Load either GP track in single-player Freeroam.
-   Choose your car and setup. Search Options > Controls > Gameplay for
-   Rubinho. Bind Record, Cancel and Restart or use the buttons in the
-   Rubinho Lap Recorder UI app. Click the pencil to set your driver name.
-   Auto restores your BeamNG name.
+Open Tracks to check the original maps. Get map opens GheoLei's release page.
+Use Install ZIP to add the original download. Keep only one compatible
+release enabled per track in BeamNG's Mod Manager.
+  Gheo Interlagos GP (2026-11-18)
+  https://buymeacoffee.com/gheolei/e/577459
+  Spa-Francorchamps GP (V11122026)
+  https://buymeacoffee.com/gheolei/e/570029
 
-4. Choose One Lap (default) or Continuous in the HUD and unpause.
-   In Continuous, stop and hold the brake before pressing Record.
-   Record and Restart place the car 1,080 m before the line, even with
-   Rubinho closed. Hold the brake until prompted to drive. Restart also
-   works during a timed lap. The first forward crossing of the yellow
-   line starts timing. The opening drive produces no file or upload.
-   One Lap stops at the first valid finish. Continuous saves each lap
-   separately and starts the next at the same crossing. Stop (Cancel
-   binding) discards only the unfinished lap. Queued uploads continue.
-   A cut, missed checkpoint, reset or teleport discards the attempt.
-   In Continuous, cross forward again to start fresh without placement.
-   Cancel or switching cars stops recording.
-   Finished laps are stored under settings/rubinho/laps
-   and finish pictures under screenshots/rubinho in the BeamNG user folder.
+Choose your privacy
+-------------------
+Open Uploads before driving. New installations start private. Upgrades keep
+the saved choice. Automatic publishing requires sharing at capture and
+import. Turning it off pauses queued uploads. Turning it back on resumes
+them. A request already in progress can still finish.
 
-5. Open Rubinho. It imports finished laps into Desktop > rubinho-laps.
-   Use Open recordings folder to see the JSON, available _share.zip,
-   .photo and .photo.png files. Keep them together for automatic retries.
-   Automatic publishing requires sharing at capture and import.
-   Upload All Laps also includes private recordings after confirmation.
-   Use Open Logs for errors. A failed photo leaves the lap intact.
+Publishing shares your name, telemetry, available setup, parts, tuning,
+mod list and finish photo publicly at rubinho.dibre.fun. A driver-view
+photo can show the HUD. Upload all laps includes private recordings after
+confirmation. Upload lap sends only the selected recording.
 
-6. Open Details on the site. Download configuration contains only the .pc
-   and available companion JSON. Install required vehicle mods first.
-   Extract vehicles into the active BeamNG user folder. Keep existing files.
-   Restart the game and select the listed car and setup in Vehicles.
+Drive with BeamNG alone
+-----------------------
+Open a verified GP track in single-player Freeroam. Choose a car and unpause.
+Add Rubinho Lap Recorder in UI Apps or search for Rubinho in Options >
+Controls > Gameplay. Bind Record, Cancel and Restart. Use the pencil in the
+HUD to change the driver name. Auto restores your BeamNG name.
 
-Optional desktop mode
-Keep Rubinho open and enable Options > Advanced > Enable MCP server.
-Select the loaded track and One Lap. Stop and hold the brake. Record places
-the car 1,080 m before the line. Wait for the prompt to drive. Restart
-returns to that position. Desktop mode includes live track warnings.
+One Lap starts where you are. Press Record, cross the yellow line forward,
+complete the circuit and cross again. The approach is untimed. Restart
+discards the attempt and arms again. Cancel discards the attempt.
 
-Check for Rubinho updates or enable automatic signed updates on exit.
-Wait a few seconds before reopening. Check Mod compares the installed mod
-with the local bundle, even while BeamNG is open. If the mod needs an
-update, close BeamNG and its launcher and click Install Mod.
-Clean Up Saved Setups asks before deleting generated saves and backups.
-Restore the vehicles folder from a share ZIP if needed for replay.
+In Continuous, stop and hold the brake. Record and Restart place the car
+1,080 m before the line. Wait for the prompt to drive. Each valid finish
+saves one lap and starts another. Stop discards only the unfinished lap.
+A cut, missed checkpoint, reset or teleport invalidates the current lap.
+
+No desktop app or MCP server is needed. Optional desktop short starts
+require One Lap and the single-player MCP server. Connect in Driving guide
+for that session only. Stop and hold the brake before Record lap.
+
+Import, export and recover
+--------------------------
+Open Rubinho after driving. Keep it open to import and send laps. You can
+close BeamNG. Recordings > Open folder shows the local library. Export lap
+copies a lap, its share ZIP and available photo files into one archive.
+The share ZIP contains the car setup under vehicles. Install required car
+mods before restoring the setup. Keep your existing files.
+
+The game keeps originals in settings/rubinho/laps and screenshots/rubinho.
+The app copies older Desktop/rubinho-laps files and ~/.rubinho preferences
+on first launch. Keep the originals and close the old app. If two files
+differ, move one complete set to a separate backup folder, then retry.
+Never mix files from different laps. Keep .rubinho-pending with its library.
+
+Windows library       %LOCALAPPDATA%/Rubinho/data/recordings
+SteamOS library       $XDG_DATA_HOME/rubinho/recordings
+SteamOS default       ~/.local/share/rubinho/recordings
+
+Use Uploads to review pending items or retry. Open Diagnostics for files
+and logs. Log rotation keeps the current 2 MiB file and three backups.
+Settings includes the fallback driver and a confirmed cleanup of generated
+car setups and backups. Recordings and share ZIPs stay intact.
+
+Updates
+-------
+Windows signed app updates are optional. Close Rubinho after downloading,
+wait a few seconds, then reopen. On SteamOS, extract a fresh package into
+a separate directory. Check the mod again after updating the app.

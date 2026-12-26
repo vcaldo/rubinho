@@ -1,7 +1,7 @@
 """Check the installable game package and desktop transitions without BeamNG."""
 import json
-import queue
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -81,14 +81,13 @@ class RecorderModTests(unittest.TestCase):
                 recorder_mod.install(self.folder)
             self.assertFalse(list(self.folder.iterdir()))
 
-    @patch.object(app.messagebox, "showwarning")
-    def test_button_explains_why_installation_was_blocked(self, warn):
+    def test_button_explains_why_installation_was_blocked(self):
         w = self.window()
         self.images.return_value = ["beamng.drive.x64.exe"]
-        w.install_mod()
-        warn.assert_called_once()
-        self.assertIn("Close BeamNG", warn.call_args.args[1])
-        w.save_settings.assert_not_called()
+        w.install()
+        self.finish(w)
+        self.assertIn("Close BeamNG", w.notice[1])
+        self.assertFalse(w.pref.path.exists())
         self.assertFalse(self.archive.exists())
 
     def test_other_archive_is_preserved(self):
@@ -101,27 +100,27 @@ class RecorderModTests(unittest.TestCase):
         self.assertEqual(before, self.archive.read_bytes())
 
     def window(self):
-        window = app.RecorderWindow.__new__(app.RecorderWindow)
-        for field in ("root", "user", "author", "upload", "cancel_button", "message", "game_status",
-                      "worker", "busy", "save_settings"):
-            setattr(window, field, Mock())
-        window.folder = self.folder
-        window.user.get.return_value = str(self.folder)
+        window = app.RecorderWindow(Mock(), app.storage.paths(self.folder, {}))
+        window.user = self.folder
+        window.pref.manual = str(self.folder)
+        window.pref.author = "Fallback"
+        window.worker = Mock()
+        window.ready = True
+        window.next_scan = window.next_library = float("inf")
         self.archive.parent.mkdir()
-        self.enterContext(patch.object(app.track_install, "check",
+        self.enterContext(patch.object(app.track, "check",
                                        return_value=self.archive.parent / app.registry.DEFAULT.ARCHIVE))
-        window.track_status = Mock()
-        window.recorder_status = Mock()
-        window.profile = app.registry.DEFAULT
-        window.author.get.return_value = "Fallback"
-        window.upload.get.return_value = False
-        window.attempt = window.restart_request = None
-        window.importing = window.uploading_folder = window.closing = False
-        window.inbox = queue.SimpleQueue()
-        window.controls = app.Controls(window.inbox.put)
         window.controls.enabled.set()
-        self.enterContext(patch.object(app.threading, "Thread"))
+        self.enterContext(patch.object(app.Attempt, "run"))
+        self.addCleanup(self.finish, window)
         return window
+
+    def finish(self, window):
+        deadline = time.monotonic() + 5
+        while window.jobs:
+            window.update()
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.005)
 
     def test_restart_waits_for_cleanup_and_respects_private_laps(self):
         w = self.window()
@@ -155,7 +154,7 @@ class RecorderModTests(unittest.TestCase):
 
     def test_driver_is_fixed_for_public_lap_even_if_profile_changes(self):
         w = self.window()
-        w.upload.get.return_value = True
+        w.pref.upload = True
         w.control(dict(action="record", vehicle=3, driver="  José  "))
         w.control(dict(driver="New driver"))
         w.worker.assert_called_once_with("José")
@@ -166,8 +165,11 @@ class RecorderModTests(unittest.TestCase):
 
     def test_reinstall_keeps_connected_player_for_desktop_button(self):
         w = self.window()
+        recorder_mod.install(self.folder)
+        self.images.return_value = ["beamng.drive.x64.exe"]
         w.control(dict(driver="Connected"))
-        w.install_mod()
+        w.install()
+        self.finish(w)
         w.start()
         self.assertEqual(w.attempt.driver, "Connected")
 
@@ -178,36 +180,35 @@ class RecorderModTests(unittest.TestCase):
             for name in recorder_mod.FILES:
                 archive.writestr(name, b"old version")
         before = self.archive.read_bytes()
-        w.check_mod()
-        self.assertIn("Rubinho mod version unknown", w.recorder_status.set.call_args.args[0])
-        self.assertIn("Install Mod", w.recorder_status.set.call_args.args[0])
-        w.track_status.set.assert_not_called()
+        w.scan()
+        self.finish(w)
+        self.assertIn("Mod version unknown", w.installation.mod.title)
+        self.assertEqual(app.checks.next_step(w.installation, w.profile, None)[-1], "install")
         self.assertEqual(self.archive.read_bytes(), before)
 
     def test_manager_reports_local_mod_when_online_check_finds_no_manager_update(self):
         w = self.window()
-        w.update_status = Mock()
-        w.check_button = Mock()
+        w.installed = True
         with ZipFile(self.archive, "w") as archive:
             archive.comment = recorder_mod.MARKER
             for name, content in recorder_mod.payload().items():
                 archive.writestr(name, content)
             archive.writestr(recorder_mod.VERSION_FILE, "0.10.0\n")
-        w.check_mod()
-        w.update_result("release", True, None)
-        text, = w.recorder_status.set.call_args.args
-        self.assertIn(f"0.10.0 is out of date. Bundled version is {VERSION}", text)
-        self.assertIn("Close BeamNG", text)
-        w.update_status.set.assert_called_once_with(f"Rubinho manager {VERSION} is up to date.")
-        self.images.assert_not_called()
+        with patch.object(app.updater, "latest", return_value=None):
+            w.check_updates(True)
+            self.finish(w)
+        self.assertEqual(w.installation.mod.state, "outdated")
+        self.assertIn("0.10.0", w.installation.mod.detail)
+        self.assertIn(VERSION, w.installation.mod.detail)
+        self.assertEqual(w.update_status, f"Rubinho {VERSION} is up to date.")
+        self.assertEqual(app.checks.next_step(w.installation, w.profile, None)[-1], "install")
 
     def test_publishing_choice_reaches_native_recorder_before_closing(self):
         w = self.window()
         recorder_mod.install(self.folder)
-        preference = self.folder / app.native_laps.ROOT / "publish.json"
+        preference = self.folder / app.inbox.ROOT / "publish.json"
         for enabled in (True, False):
-            w.upload.get.return_value = enabled
-            w.change_sharing()
+            w.change_sharing(enabled)
             self.assertEqual(json.loads(preference.read_bytes()), {"enabled": enabled})
 
     @patch.object(record_telemetry.time, "sleep")

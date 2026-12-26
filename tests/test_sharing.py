@@ -5,19 +5,21 @@ import io
 import json
 import tempfile
 import threading
+import time
 import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from beamng import lap_photo
+from beamng import lab, lap_photo
 from manager import lap_upload
-from manager import native_laps
+from manager import library, migration, native_laps, transfers
 from manager import recorder_update
 from manager import app as rubinho_recorder
+from shared import storage
 from test_photo import png
 from web import server
 
@@ -27,6 +29,7 @@ class SharingTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(server, "DB", self.root / "archive.db"))
         self.enterContext(patch.object(server, "RESERVE", 0))
+        self.enterContext(patch.object(storage, "USER", storage.paths(self.root, {})))
         self.enterContext(patch.object(lap_upload, "CONFIG", self.root / "settings.json"))
         server.initialize()
         http = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -49,6 +52,9 @@ class SharingTests(unittest.TestCase):
             return response.read()
 
     def test_public_pages_share_navigation_and_recorder(self):
+        windows = self.root / "Rubinho-Setup.exe"
+        windows.write_bytes(b"fixture")
+        self.enterContext(patch.object(server, "INSTALLER", windows))
         for path in ("/", "/leaderboard", "/laps/12", "/analyze?ids=12,11"):
             with self.subTest(path=path), urlopen(self.url + path) as response:
                 page = response.read().decode()
@@ -56,7 +62,8 @@ class SharingTests(unittest.TestCase):
                     self.assertEqual(page.count(f'id="{name}"'), 1)
                 self.assertIn('src="/site.js"', page)
                 self.assertIn('href="/downloads/Rubinho-Setup.exe"', page)
-                self.assertIn(f'id="download-title">Rubinho Lap Recorder {recorder_update.VERSION}</h2>', page)
+                self.assertIn(f'id="download-title">Rubinho Installer {recorder_update.VERSION}</h2>', page)
+                self.assertNotIn(server.release.LINUX_ARCHIVE, page)
                 self.assertIn("<strong>Install Mod</strong>", page)
                 self.assertEqual('id="map"' in page, path.startswith("/analyze"))
                 self.assertNotIn('id="target"', page)
@@ -144,7 +151,7 @@ class SharingTests(unittest.TestCase):
             capture.assert_not_called()
             recorder.observe(dict(status="finished", laps=[1]))
             recorder.publish(file, lap)
-            capture.assert_called_once_with(rubinho_recorder.lab.DEFAULT_PORT, 9, recorder.profile.GP_GATE,
+            capture.assert_called_once_with(lab.DEFAULT_PORT, 9, recorder.profile.GP_GATE,
                                             self.root / "current")
         self.assertEqual(json.loads(self.get())["total"], 0)
         self.assertEqual(lap_photo.read(file)[1], png())
@@ -163,6 +170,204 @@ class SharingTests(unittest.TestCase):
         lap.update(driver=self.args.author, run_id="human_native_" + key)
         source.write_text(json.dumps(lap))
         return source, lap, pc
+
+    def native_attachments(self, public=True):
+        source, lap, pc = self.native()
+        setup = dict(path=lap["vehicle_config_path"], pc=pc.decode(), mods={}, unknown=[],
+                     info='{"Configuration":"Test"}')
+        source.with_suffix(".setup").write_text(json.dumps(setup))
+        if public:
+            source.with_suffix(".publish").write_text('{"enabled":true}')
+        shot = self.root / "screenshots/rubinho" / f"rubinho_{source.stem}.png"
+        shot.parent.mkdir(parents=True)
+        shot.write_bytes(png(16))
+        return source, pc, shot
+
+    def test_legacy_queue_resumes_photo_only_after_migration_and_lost_reply(self):
+        source, pc, shot = self.native_attachments()
+        paths = storage.paths(self.root, {})
+        self.args.dir = old = self.root / "Desktop/rubinho-laps"
+        box = lap_upload.Outbox(self.args, prefix="human_")
+        native_laps.import_one(self.root, source, old, "Other", lambda _: box)
+        old_package, = lap_upload.folder_files(old)
+        marker = box.pending / old_package.name
+        # The site accepted the first POST, but the desktop never got the response.
+        def dropped(request, **kwargs):
+            with urlopen(request, **kwargs) as response:
+                response.read()
+            raise TimeoutError
+        with patch.object(lap_upload, "urlopen", side_effect=dropped):
+            box.drain()
+        self.assertTrue(marker.is_file())
+        self.assertEqual(json.loads(self.get("/1"))["photo"], "pending")
+        migration.migrate(paths, libraries=(old,))
+        package = paths.recordings / old_package.name
+        self.assertEqual(package.read_bytes(), old_package.read_bytes())
+        items = [(package, self.args.author)]
+        with patch.object(lap_upload, "urlopen", wraps=urlopen) as network:
+            result = transfers.run(items, True, lambda: True, Mock(), self.url)
+        self.assertEqual(result.tone, "good")
+        requests = [c.args[0] for c in network.call_args_list if isinstance(c.args[0], Request)]
+        self.assertEqual([r.full_url for r in requests], [self.url + "/api/laps/1/photo"])
+        self.assertEqual(self.get("/1/photo"), png(16))
+        self.assertEqual(self.get("/1/setup"), pc)
+        self.assertEqual(json.loads(self.get())["total"], 1)
+        self.assertEqual(lap_photo.read(package)[0]["upload"], "uploaded")
+        self.assertEqual(library.describe(package, self.url).published, 1)
+        self.assertIsNone(library.describe(package, "https://other.invalid").published)
+        self.assertIsNone(lap_upload.published_id(package, b"changed", self.url))
+        self.assertEqual(migration.migrate(paths, libraries=(old,)).copied, 0)
+        self.assertFalse(list(lap_upload.pending_items(paths.recordings, self.url)))
+        self.assertTrue(marker.is_file())
+        self.assertIsNone(native_laps.import_one(self.root, source, paths.recordings, "Other",
+                                                  lambda _: self.fail("already imported")))
+        self.assertEqual(shot.read_bytes(), png(16))
+        self.assertTrue(source.with_suffix(".setup").exists())
+
+    def test_receipt_write_error_never_revives_a_completed_lap(self):
+        source, _, _ = self.native_attachments()
+        box = lap_upload.Outbox(self.args, prefix="human_")
+        native_laps.import_one(self.root, source, self.root, "", lambda _: box)
+        marker, = box.pending.iterdir()
+        file = self.root / marker.name
+        (self.root / ".rubinho-published").write_text("unavailable")
+        result = transfers.run([(file, self.args.author)], True, lambda: True, Mock(), self.url)
+        self.assertEqual(result.tone, "good")
+        self.assertFalse(marker.exists())
+        self.assertIsNone(library.describe(file, self.url).published)
+        self.assertEqual(lap_upload.publish_one(file, self.url, ""), "skipped")
+        self.assertEqual(json.loads(self.get())["total"], 1)
+
+    def test_pause_between_lap_and_photo_and_restart_without_extra_post(self):
+        source, _, _ = self.native_attachments()
+        box = lap_upload.Outbox(self.args, prefix="human_")
+        native_laps.import_one(self.root, source, self.root, "", lambda _: box)
+        marker, = box.pending.iterdir()
+        items = [(self.root / marker.name, self.args.author)]
+        allowed = threading.Event()
+        allowed.set()
+
+        def pause(request, **kwargs):
+            reply = urlopen(request, **kwargs)
+            if isinstance(request, Request):
+                allowed.clear()
+            return reply
+
+        with patch.object(lap_upload, "urlopen", side_effect=pause):
+            result = transfers.run(items, True, allowed.is_set, Mock(), self.url)
+        self.assertEqual(result.tone, "info")
+        self.assertTrue(marker.is_file())
+        self.assertEqual(json.loads(self.get("/1"))["photo"], "pending")
+        allowed.set()
+        with patch.object(lap_upload, "urlopen", wraps=urlopen) as network:
+            transfers.run(items, True, allowed.is_set, Mock(), self.url)
+            self.assertEqual(network.call_count, 2)
+        self.assertFalse(marker.exists())
+        self.assertEqual(json.loads(self.get())["total"], 1)
+        self.assertEqual(self.get("/1/photo"), png(16))
+        # A stale UI snapshot must not requeue an already delivered item.
+        with patch.object(lap_upload, "urlopen") as network:
+            transfers.run(items, True, allowed.is_set, Mock(), self.url)
+            network.assert_not_called()
+
+    def test_export_is_complete_and_cannot_overwrite(self):
+        source, pc, _ = self.native_attachments()
+        folder = self.root / "library"
+        native_laps.import_one(self.root, source, folder, "", None)
+        package, = lap_upload.folder_files(folder)
+        details = library.describe(package)
+        self.assertEqual(details.driver, self.args.author)
+        self.assertEqual(details.image, png(16))
+        self.assertEqual(details.setup, "test.pc")
+        target = self.root / "export.zip"
+        library.export(package, target)
+        before = target.read_bytes()
+        with self.assertRaises(FileExistsError):
+            library.export(package, target)
+        self.assertEqual(target.read_bytes(), before)
+        with zipfile.ZipFile(target) as export:
+            self.assertEqual(set(export.namelist()), {p.name for p in folder.iterdir()})
+            for file in folder.iterdir():
+                self.assertEqual(export.read(file.name), file.read_bytes())
+            with zipfile.ZipFile(io.BytesIO(export.read(package.name))) as share:
+                self.assertEqual(share.read("vehicles/car/test.pc"), pc)
+
+    def test_import_photo_write_failure_can_be_retried(self):
+        source, _, _ = self.native_attachments()
+        folder = self.root / "library"
+        with patch.object(lap_photo, "atomic", side_effect=PermissionError), self.assertRaises(OSError):
+            native_laps.import_one(self.root, source, folder, "", None)
+        self.assertFalse(source.with_suffix(".imported").exists())
+        self.assertEqual(native_laps.pending(self.root), [source])
+        native_laps.import_one(self.root, source, folder, "", None)
+        self.assertFalse(native_laps.pending(self.root))
+        self.assertEqual(library.describe(lap_upload.folder_files(folder)[0]).image, png(16))
+
+    def test_native_json_conflict_cannot_attach_a_different_setup_or_photo(self):
+        source, _, _ = self.native_attachments()
+        folder = self.root / "library"
+        folder.mkdir()
+        existing = folder / ("human_native_" + source.name)
+        existing.write_bytes(b"earlier recording")
+        with self.assertRaises(FileExistsError):
+            native_laps.import_one(self.root, source, folder, "", self.fail)
+        self.assertEqual(list(folder.iterdir()), [existing])
+        self.assertEqual(existing.read_bytes(), b"earlier recording")
+        self.assertFalse(source.with_suffix(".imported").exists())
+        existing.rename(self.root / "saved.json")
+        native_laps.import_one(self.root, source, folder, "", None)
+        self.assertTrue(source.with_suffix(".imported").exists())
+
+    def test_queued_file_with_different_embedded_driver_stays_local(self):
+        source, _, _ = self.native_attachments()
+        self.args.author = "Someone else"
+        box = lap_upload.Outbox(self.args, prefix="human_")
+        native_laps.import_one(self.root, source, self.root, "", lambda _: box)
+        marker, = box.pending.iterdir()
+        file = self.root / marker.name
+        with patch.object(lap_upload, "urlopen") as network:
+            result = transfers.run([(file, self.args.author)], True, lambda: True, Mock(), self.url)
+            network.assert_not_called()
+        self.assertEqual(result.blocked, (file,))
+        self.assertTrue(marker.is_file())
+
+    def test_closed_game_private_import_and_explicit_recovery(self):
+        # The inbox exists before the application starts. The game and MCP stay off.
+        source, pc, _ = self.native_attachments(public=False)
+        paths = storage.paths(self.root, {})
+        paths.legacy.mkdir()
+        paths.log.mkdir(parents=True)  # A log path conflict must not block importing or uploading.
+        (paths.legacy / "desktop.json").write_text(json.dumps(dict(author="Other", upload=True,
+                                                                   folder=str(self.root))))
+        view = Mock()
+        app = rubinho_recorder.RecorderWindow(view, paths, self.url)
+        self.enterContext(patch.object(storage, "old_libraries", return_value=()))
+        self.enterContext(patch.object(rubinho_recorder.game, "process_images", return_value=["steam"]))
+        self.addCleanup(app.close)
+        def until(predicate):
+            deadline = time.monotonic() + 6
+            while not predicate():
+                app.update()
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.005)
+        app.begin()
+        until(lambda: app.library.files and not app.jobs)
+        self.assertTrue(app.pref.upload)
+        self.assertIsNone(app.log_handler)
+        self.assertFalse(app.controls.enabled.is_set())
+        self.assertTrue(source.with_suffix(".imported").exists())
+        self.assertEqual(app.installation.game.state, "closed")
+        self.assertFalse(app.library.queue)
+        self.assertEqual(json.loads(self.get())["total"], 0)
+        view.ask.return_value = False
+        app.send(app.library.files, manual=True)
+        self.assertNotIn("transfer", app.jobs)
+        view.ask.return_value = True
+        app.send(app.library.files, manual=True)
+        until(lambda: app.online and not app.jobs)
+        self.assertEqual(self.get("/1/photo"), png(16))
+        self.assertEqual(self.get("/1/setup"), pc)
+        self.assertEqual(json.loads(self.get())["total"], 1)
 
     def test_native_import_retry_photo_and_configuration_only(self):
         source, lap, pc = self.native()
@@ -275,6 +480,20 @@ class SharingTests(unittest.TestCase):
         path = self.root / "Rubinho-Setup.exe"
         path.write_bytes(b"fixture")
         with patch.object(server, "INSTALLER", path):
+            linux = path.with_name(server.release.LINUX_ARCHIVE)
+            linux.write_bytes(b"Linux test release")
+            with urlopen(self.url + "/") as response:
+                body = response.read()
+                self.assertIn(linux.name.encode(), body)
+                self.assertIn(hashlib.sha256(linux.read_bytes()).hexdigest().encode(), body)
+            with urlopen(self.url + "/downloads/" + linux.name) as response:
+                self.assertEqual(response.headers.get_filename(), linux.name)
+                self.assertEqual(response.read(), linux.read_bytes())
+            linux.unlink()
+            with self.assertRaises(HTTPError) as missing:
+                urlopen(self.url + "/downloads/" + linux.name)
+            self.assertEqual(missing.exception.code, 404)
+            missing.exception.close()
             with urlopen(self.url + "/downloads/Rubinho-Setup.exe") as response:
                 self.assertEqual(response.headers.get_filename(), path.name)
                 self.assertEqual(response.read(), path.read_bytes())

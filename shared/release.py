@@ -1,7 +1,8 @@
 """Version of the local Rubinho distribution."""
 import re
 
-VERSION = "1.7.4"
+VERSION = "2.0.0"
+LINUX_ARCHIVE = "Rubinho-Installer-Linux-x86_64.tar.gz"
 
 
 def version(value):

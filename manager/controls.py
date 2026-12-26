@@ -9,14 +9,17 @@ POLL = 0.15  # seconds between control checks
 RETRY = 2  # seconds between connection attempts
 TIMEOUT = 2  # seconds per MCP request
 POLL_LUA = """
+if MPCoreNetwork and MPCoreNetwork.isMPSession() then return 'null' end
 if not FS:fileExists('/lua/ge/extensions/rubinhoRecorder.lua') then return 'null' end
 if not extensions.rubinhoRecorder then extensions.load('rubinhoRecorder') end
-return jsonEncode(extensions.rubinhoRecorder.poll({owner}, {status}, {sharing}))
+local result = extensions.rubinhoRecorder.poll({owner}, {status}, {sharing})
+result.scene = getCurrentLevelIdentifier() or ''
+return jsonEncode(result)
 """
 
 
 class Controls:
-    """Keep MCP timeouts off the Tk thread. The window serializes all attempts."""
+    """Keep MCP timeouts off the GUI thread. The window serializes all attempts."""
 
     def __init__(self, notify):
         self.notify = notify

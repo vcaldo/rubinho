@@ -7,7 +7,7 @@ import zipfile
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 
-from shared import packages
+from shared import packages, release
 from tracks import interlagos
 
 MODS = Path("/downloads/mods")
@@ -41,6 +41,28 @@ def byte_range(value, size):
 def archive_digest(path, mtime_ns, size):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def installer_links(template, windows):
+    """Only advertise packages present on this server. Never reuse an earlier build's digest."""
+    links, files = [], []
+    for path, label in ((windows, "Windows x64"), (windows.with_name(release.LINUX_ARCHIVE), "Steam Deck")):
+        try:
+            if path.is_symlink() or not path.is_file():
+                continue
+            info = path.stat()
+            if not info.st_size:
+                continue
+            checksum = archive_digest(path, info.st_mtime_ns, info.st_size)
+        except OSError:
+            continue
+        links.append(f'<a class="btn primary download" href="/downloads/{path.name}" download>'
+                     f'<svg class="icon"><use href="#i-download"/></svg>{label}'
+                     f'<span>{info.st_size / 1024**2:.1f} MiB</span></a>')
+        files.append(f"<p>{label} &middot; SHA-256</p><code>{checksum}</code>")
+    return (template.replace(b"<!-- version -->", release.VERSION.encode())
+            .replace(b"<!-- installers -->", "".join(links).encode() or b"<p>Downloads temporarily unavailable.</p>")
+            .replace(b"<!-- checksums -->", "".join(files).encode()))
 
 
 def mod_file(digest):

@@ -33,7 +33,7 @@ def proton_images(proc=Path("/proc")):
                 continue
             with (entry / "cmdline").open("rb") as stream:
                 image = stream.read(4096).partition(b"\0")[0]
-        except (FileNotFoundError, ProcessLookupError, PermissionError):
+        except (FileNotFoundError, ProcessLookupError):
             continue
         if image:
             yield PureWindowsPath(os.fsdecode(image)).name.lower()
@@ -47,12 +47,17 @@ def process_images():
     raise OSError("Unsupported platform")
 
 
-def require_closed():
+def is_open():
+    """Keep unknown process state distinct from a running game in the manager."""
     try:
         images = process_images()
         if not images:
             raise OSError("Empty process list")
     except (OSError, KeyError, subprocess.SubprocessError, csv.Error) as exc:
         raise GameOpenError("Could not check whether BeamNG is open. Mod unchanged.") from exc
-    if IMAGES.intersection(images):
+    return bool(IMAGES.intersection(images))
+
+
+def require_closed():
+    if is_open():
         raise GameOpenError("Close BeamNG and its launcher before installing the mod. Mod unchanged.")

@@ -10,6 +10,7 @@ from zipfile import ZipFile
 
 from installer import folders, setup, track
 from recorder import native
+from shared import storage
 from shared.release import VERSION
 from tracks import interlagos
 
@@ -24,7 +25,9 @@ class SetupTests(unittest.TestCase):
         self.game.mkdir(parents=True)
         (self.base / "BeamNG.drive.ini").write_text(f"installPath = {self.game}", encoding="utf-8")
         self.enterContext(patch.dict(os.environ, LOCALAPPDATA=str(self.root)))
+        self.enterContext(patch.object(folders.sys, "platform", "win32"))
         self.enterContext(patch.object(setup, "SETTINGS", self.root / "desktop.json"))
+        self.enterContext(patch.object(storage, "USER", storage.paths(self.root, {})))
         self.mods = self.default / "mods"
         self.target = self.mods / native.NAME
         self.images = self.enterContext(patch.object(native.game, "process_images", return_value=["explorer.exe"]))
@@ -76,6 +79,27 @@ class SetupTests(unittest.TestCase):
                     self.assertEqual(archive.read(native.VERSION_FILE), (VERSION + "\n").encode())
                     self.assertEqual(set(archive.namelist()), {*native.FILES, native.VERSION_FILE})
                 self.assertEqual([path.read_bytes() for path in user_files], [b"user data"] * 3)
+
+    def test_setup_preserves_unknown_mod_until_review(self):
+        self.recorder(changed=True)
+        before = self.target.read_bytes()
+        lines = []
+        self.assertEqual(setup.run(True, report=lines.append, replace_unknown=False), setup.FAILED)
+        self.assertIn("version unknown", lines[-1])
+        self.assertEqual(self.target.read_bytes(), before)
+        self.images.assert_not_called()
+        self.assertEqual(setup.run(True, replace_unknown=True), setup.MISSING)
+        native.verify(self.default)
+
+    def test_check_reports_disabled_recorder_without_changing_activation(self):
+        self.recorder(VERSION)
+        database = self.mods / "db.json"
+        database.write_text(json.dumps({"mods": {"app": {"fullpath": "/mods/" + native.NAME, "active": False}}}))
+        before = database.read_bytes()
+        lines = []
+        self.assertEqual(setup.run(False, report=lines.append), setup.FAILED)
+        self.assertIn("Mod Manager", lines[-1])
+        self.assertEqual(database.read_bytes(), before)
 
     def test_invalid_or_inaccessible_mod_and_bundle(self):
         self.recorder(marker=b"Another mod")
@@ -133,6 +157,8 @@ class SetupTests(unittest.TestCase):
         (pid / "cmdline").write_bytes(b"S:\\steamapps\\common\\BeamNG.drive\\Bin64\\BeamNG.drive.x64.exe\0-arg\0")
         with patch.object(os, "getuid", return_value=pid.stat().st_uid, create=True):
             self.assertEqual(list(native.game.proton_images(self.root)), ["beamng.drive.x64.exe"])
+            with patch.object(Path, "open", side_effect=PermissionError), self.assertRaises(PermissionError):
+                list(native.game.proton_images(self.root))
 
     def test_steam_deck_proton_and_custom_library(self):
         default = self.root / ".local/share/Steam/steamapps/compatdata/284160"
@@ -143,7 +169,7 @@ class SetupTests(unittest.TestCase):
             (path / tail).mkdir(parents=True)
         self.assertEqual(folders.proton(self.root), (default / tail).resolve())
         self.assertEqual(folders.proton(self.root, str(card)), (card / tail).resolve())
-        with patch.object(folders.sys, "platform", "linux"), patch.dict(os.environ, LOCALAPPDATA=""):
+        with patch.object(folders.sys, "platform", "linux"):
             os.environ["STEAM_COMPAT_DATA_PATH"] = str(card)
             self.assertEqual(setup.run(True), setup.MISSING)
             native.verify(card / tail)
@@ -193,6 +219,41 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(setup.run(True), setup.FAILED)
         self.assertFalse(self.mods.exists())
         self.assertFalse((self.game.parent / "missing").exists())
+
+    def test_missing_saved_folder_does_not_change_the_default_installation(self):
+        setup.SETTINGS.write_text(json.dumps({"folder": str(self.root / "offline volume/current")}))
+        self.assertEqual(setup.run(True), setup.FAILED)
+        self.assertFalse(self.mods.exists())
+        self.assertEqual(setup.run(True, folder=self.default), setup.MISSING)
+
+    def test_partial_settings_cannot_trigger_an_install_to_a_different_profile(self):
+        setup.SETTINGS.write_text('{"folder":')
+        lines = []
+        self.assertEqual(setup.run(True, report=lines.append), setup.FAILED)
+        self.assertIn("desktop.json", lines[-1])
+        self.assertFalse(self.mods.exists())
+
+    def test_map_install_rechecks_game_after_copy_and_never_replaces_a_competing_file(self):
+        source = self.root / "Downloads" / interlagos.ARCHIVE
+        self.course(source)
+        target = self.mods / interlagos.ARCHIVE
+        self.images.side_effect = [["steam"], ["beamng.drive.x64.exe"]]
+        with self.assertRaises(native.game.GameOpenError):
+            track.install(self.default, source, interlagos)
+        self.assertFalse(target.exists())
+        self.assertEqual(list(self.default.glob(".rubinho-map-*")), [])
+
+        def concurrent_install():
+            if self.images.call_count == 2:
+                target.write_bytes(b"Another map")
+            return ["steam"]
+
+        self.images.reset_mock()
+        self.images.side_effect = concurrent_install
+        with self.assertRaises(FileExistsError):
+            track.install(self.default, source, interlagos)
+        self.assertEqual(self.images.call_count, 2)
+        self.assertEqual(target.read_bytes(), b"Another map")
 
     def test_missing_map_still_installs_recorder_without_copying_any_map(self):
         self.assertEqual(setup.run(False), setup.FAILED)

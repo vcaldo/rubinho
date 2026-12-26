@@ -24,6 +24,7 @@ try {
     }
 
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "START HERE.txt") -Destination $packaged
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "licenses") -Destination $packaged -Recurse
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $stagedArchive = Join-Path $stage "Rubinho-Lap-Recorder-Windows-x64.zip"
     [System.IO.Compression.ZipFile]::CreateFromDirectory($packaged, $stagedArchive,

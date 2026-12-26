@@ -1,0 +1,3 @@
+# Desktop releases only. The game, CLI and headless installer use no third-party packages.
+PySide6-Essentials==6.11.3
+PyInstaller==6.22.3

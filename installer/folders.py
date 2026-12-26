@@ -35,7 +35,7 @@ def proton(home, compat=None):
 
 
 def detect(local=None):
-    if local is None and sys.platform == "linux" and not os.getenv("LOCALAPPDATA"):
+    if local is None and sys.platform == "linux":
         return proton(Path.home(), os.getenv("STEAM_COMPAT_DATA_PATH"))
     base = (local or Path(os.environ.get("LOCALAPPDATA", Path.home()))) / "BeamNG"
     ini = base / "BeamNG.drive.ini"
@@ -59,6 +59,6 @@ def detect(local=None):
 
 
 def selected(settings):
-    """Honor Browse when it still resolves, otherwise defer to the launcher."""
+    """A missing explicit location must not authorize writes to another profile."""
     saved = settings.get("folder")
     return user_folder(Path(saved)) if isinstance(saved, str) and saved else None
