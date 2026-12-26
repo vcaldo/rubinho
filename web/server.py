@@ -282,9 +282,10 @@ class Handler(BaseHTTPRequestHandler):
                         return self.attachment(path, course=True)
                 return self.reply(404, {"error": "Not found"})
             if self.command in ("HEAD", "GET") and url.path in (
-                    "/downloads/Rubinho-Setup.exe", f"/downloads/{release.LINUX_ARCHIVE}"):
+                    "/downloads/Rubinho-Setup.exe", f"/downloads/{release.LINUX_ARCHIVE}",
+                    f"/downloads/{release.WINDOWS_PORTABLE}"):
                 package = INSTALLER.with_name(url.path.rsplit("/", 1)[-1])
-                if package.is_symlink() or not package.is_file():
+                if not downloads.package_info(package):
                     return self.reply(404, {"error": "Installer unavailable"})
                 return self.attachment(package)
             if self.command in ("HEAD", "GET") and url.path == "/downloads/latest.json":

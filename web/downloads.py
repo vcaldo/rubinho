@@ -43,25 +43,42 @@ def archive_digest(path, mtime_ns, size):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def package_info(path):
+    """Only serve nonempty, regular installer files at the release paths."""
+    try:
+        if not path.is_symlink() and path.is_file():
+            info = path.stat()
+            if info.st_size:
+                return info
+    except OSError:
+        pass
+
+
 def installer_links(template, windows):
     """Only advertise packages present on this server. Never reuse an earlier build's digest."""
     links, files = [], []
-    for path, label in ((windows, "Windows x64"), (windows.with_name(release.LINUX_ARCHIVE), "Steam Deck")):
+    portable = ""
+    for path, label in ((windows, "Windows x64"), (windows.with_name(release.LINUX_ARCHIVE), "Steam Deck"),
+                        (windows.with_name(release.WINDOWS_PORTABLE), "Windows x64 portable")):
+        info = package_info(path)
+        if not info:
+            continue
         try:
-            if path.is_symlink() or not path.is_file():
-                continue
-            info = path.stat()
-            if not info.st_size:
-                continue
             checksum = archive_digest(path, info.st_mtime_ns, info.st_size)
         except OSError:
             continue
-        links.append(f'<a class="btn primary download" href="/downloads/{path.name}" download>'
-                     f'<svg class="icon"><use href="#i-download"/></svg>{label}'
-                     f'<span>{info.st_size / 1024**2:.1f} MiB</span></a>')
+        size = f"{info.st_size / 1024**2:.1f} MiB"
+        if path.name == release.WINDOWS_PORTABLE:
+            portable = (f'<p><a href="/downloads/{path.name}" download>{label} ZIP ({size})</a>'
+                        ' · Extract the whole folder and run <strong>Rubinho Lap Recorder.exe</strong>.</p>')
+        else:
+            links.append(f'<a class="btn primary download" href="/downloads/{path.name}" download>'
+                         f'<svg class="icon"><use href="#i-download"/></svg>{label}<span>{size}</span></a>')
         files.append(f"<p>{label} &middot; SHA-256</p><code>{checksum}</code>")
+    buttons = "".join(links) if files else "<p>Downloads temporarily unavailable.</p>"
     return (template.replace(b"<!-- version -->", release.VERSION.encode())
-            .replace(b"<!-- installers -->", "".join(links).encode() or b"<p>Downloads temporarily unavailable.</p>")
+            .replace(b"<!-- installers -->", buttons.encode())
+            .replace(b"<!-- portable -->", portable.encode())
             .replace(b"<!-- checksums -->", "".join(files).encode()))
 
 

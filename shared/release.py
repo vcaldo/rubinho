@@ -3,6 +3,7 @@ import re
 
 VERSION = "2.0.0"
 LINUX_ARCHIVE = "Rubinho-Installer-Linux-x86_64.tar.gz"
+WINDOWS_PORTABLE = "Rubinho-Lap-Recorder-Windows-x64.zip"
 
 
 def version(value):

@@ -64,6 +64,7 @@ class SharingTests(unittest.TestCase):
                 self.assertIn('href="/downloads/Rubinho-Setup.exe"', page)
                 self.assertIn(f'id="download-title">Rubinho Installer {recorder_update.VERSION}</h2>', page)
                 self.assertNotIn(server.release.LINUX_ARCHIVE, page)
+                self.assertNotIn(server.release.WINDOWS_PORTABLE, page)
                 self.assertIn("<strong>Install Mod</strong>", page)
                 self.assertEqual('id="map"' in page, path.startswith("/analyze"))
                 self.assertNotIn('id="target"', page)
@@ -476,7 +477,7 @@ class SharingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.validate(json.dumps(lap).encode())
 
-    def test_only_the_packaged_installer_is_exposed(self):
+    def test_only_the_packaged_installers_are_exposed(self):
         path = self.root / "Rubinho-Setup.exe"
         path.write_bytes(b"fixture")
         with patch.object(server, "INSTALLER", path):
@@ -501,6 +502,30 @@ class SharingTests(unittest.TestCase):
                 urlopen(self.url + "/downloads/Gheo_Interlagos.zip")
             self.assertEqual(caught.exception.code, 404)
             caught.exception.close()
+
+    def test_portable_download_requires_a_nonempty_file_and_shows_its_digest(self):
+        windows = self.root / "Rubinho-Setup.exe"
+        self.enterContext(patch.object(server, "INSTALLER", windows))
+        portable = self.root / server.release.WINDOWS_PORTABLE
+        url = self.url + "/downloads/" + portable.name
+        portable.touch()
+        with urlopen(self.url + "/") as response:
+            self.assertNotIn(portable.name.encode(), response.read())
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(url)
+        self.assertEqual(caught.exception.code, 404)
+        caught.exception.close()
+        portable.write_bytes(b"portable test package")
+        with urlopen(self.url + "/") as response:
+            body = response.read()
+            self.assertIn(portable.name.encode(), body)
+            self.assertIn(hashlib.sha256(portable.read_bytes()).hexdigest().encode(), body)
+            self.assertNotIn(b"Downloads temporarily unavailable", body)
+        with urlopen(Request(url, method="HEAD")) as response:
+            self.assertEqual(int(response.headers["Content-Length"]), portable.stat().st_size)
+        with urlopen(url) as response:
+            self.assertEqual(response.headers.get_filename(), portable.name)
+            self.assertEqual(response.read(), portable.read_bytes())
 
     def test_map_only_at_the_unlisted_address(self):
         maps = self.root / "maps"
