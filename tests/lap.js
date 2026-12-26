@@ -88,7 +88,8 @@ async function analysisPhotos() {
     return points.map(p=>p.chartGear);
   }
   assert.deepEqual(chart([0,2,0,0,3,0,2,0]),[0,2,2,2,3,3,2,0]);
-  for (const gears of [[3,0,0,0,0,0,2],[2,0,2],[2,0,-1],[2,0,null,3]]) {
+  assert.deepEqual(chart([3,0,0,0,0,0,0,2]),[3,3,3,3,3,3,3,2]);
+  for (const gears of [[3,0,0,0,0,0,0,0,2],[2,0,2],[2,0,-1],[2,0,null,3]]) {
     assert.deepEqual(chart(gears),gears);
   }
   assert.deepEqual(chart([2,0,3],[0,0.05,0.3]),[2,0,3]);

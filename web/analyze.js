@@ -4,7 +4,7 @@ const ids = new URLSearchParams(location.search).get("ids")?.split(",") || [];
 const format = (v, digits=1) => Number.isFinite(v) ? v.toFixed(digits) : "—";
 const signed = v => (v>0 ? "+" : "") + format(v,3);
 const extra = [];
-const shiftNeutralLimit = 0.4; // seconds in neutral between forward gears
+const shiftNeutralLimit = 0.6; // seconds in neutral between forward gears
 let pinned=false, comparison, sections;
 viewer.overlay=true;
 
@@ -398,7 +398,7 @@ function prepareGearChart({points,maxGap}) {
       continue;
     }
     if (start!==null && p.gear>0 && p.gear!==points[start-1].gear &&
-        p.t-points[start].t<=shiftNeutralLimit) {
+        p.t<=points[start].t+shiftNeutralLimit) {
       for (let j=start;j<i;j++) points[j].chartGear=points[start-1].gear;
     }
     start=null;
