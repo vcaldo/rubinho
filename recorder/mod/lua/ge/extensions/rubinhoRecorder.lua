@@ -58,12 +58,12 @@ local function prepareNative(a, car)
   armNative(a)
 end
 
-local function startNative(driver, course)
+local function startNative(driver, course, place)
   local car = getPlayerVehicle(0)
   local a = {id = newId(), vehicle = car:getID(), model = car:getJBeamFilename(),
     course = course, driver = driver, publish = sharing(), count = 0}
   a.key = a.id
-  if continuous then
+  if place then
     local p = course.shortStart
     a.pos, a.dir = vec3(p.x, p.y, p.z), vec3(p.dir.x, p.dir.y, 0)
     a.dir:normalize()
@@ -249,13 +249,15 @@ local function command(action)
   if action ~= 'record' and action ~= 'restart' and action ~= 'cancel' then return end
   if MPCoreNetwork and MPCoreNetwork.isMPSession() then return message('Single player only') end
   local course, problem = courseRules.current()
+  local native = not owner or attempt or (continuous and editable[status])
+  local place = continuous or action == 'restart'
   if action ~= 'cancel' then
     if not course then refresh(); return message(problem) end
     local car = getPlayerVehicle(0)
     if not car then return message('Choose a car') end
     if simTimeAuthority.getPause() then return message('Unpause first') end
     if action == 'record' and (pending or attempt) then return end
-    if continuous then
+    if native and place then
       if attempt then
         if not attempt.lab then return end
         if attempt.vehicle ~= car:getID() or attempt.course ~= course then return message('Car or track changed') end
@@ -265,7 +267,7 @@ local function command(action)
     end
   end
   detail = nil
-  if not owner or attempt or (continuous and editable[status]) then
+  if native then
     owner, pending, age = nil, nil, nil
     -- A finish can arrive from the vehicle VM just before Stop or Restart.
     if attempt and attempt.lab and continuous then
@@ -283,9 +285,9 @@ local function command(action)
       status = 'cancelled'
       if continuous then detail = 'Recording stopped' end
     else
-      local ok, err = pcall(startNative, cleanName(driver()) or '', course)
+      local ok, err = pcall(startNative, cleanName(driver()) or '', course, place)
       if not ok then log('E', 'rubinhoRecorder', tostring(err)) end
-      status = ok and (continuous and 'positioning' or 'ready') or 'failed'
+      status = ok and (place and 'positioning' or 'ready') or 'failed'
       publish = ok and attempt.publish or false
     end
     refresh()

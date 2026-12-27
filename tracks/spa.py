@@ -21,7 +21,8 @@ GATE_HALF_WIDTH = 8.0  # m, just beyond the 14.91 m paint, short of the pit lane
 SHORT_START = 1080  # m before the GP line, on the approach to Blanchimont
 CHECKPOINT_RADIUS = 12  # m, keeps the bike route outside the Speakers checkpoint
 EDGE_SEARCH = 8  # sections on either side, the inside stripe at La Source has 0.3 m segments
-STATIONS = (285, 710, 1013, 1184, 1760, 2388, 2550, 2950, 3200, 3750, 3938, 4410, 4555,
+# Check the exit of La Source. The hairpin itself is wider than the checkpoint diameter.
+STATIONS = (340, 710, 1013, 1184, 1760, 2388, 2550, 2950, 3200, 3750, 3938, 4410, 4555,
             4850, 5200, 5600, 6080, 6400, 6644, 6706)  # m along the GP, including all nine split nodes
 GROUPS = ("Grand_Prix_Circuit", "Grand_Prix_Cirxuit_Combined_Pits", "Bike_Grand_Prix_Circuit")
 # VFS member digests work on both Proton and Windows, independent of the ZIP filename.

@@ -1,4 +1,4 @@
-Rubinho Installer 2.1.0 for BeamNG.drive 0.41 (Steam)
+Rubinho Installer 2.1.1 for BeamNG.drive 0.41 (Steam)
 
 Set up once
 -----------
@@ -54,7 +54,8 @@ HUD to change the driver name. Auto restores your BeamNG name.
 
 One Lap starts where you are. Press Record, cross the yellow line forward,
 complete the circuit and cross again. The approach is untimed. Restart
-discards the attempt and arms again. Cancel discards the attempt.
+returns you to the short start, even without desktop controls. Hold the
+brake until ready. From idle, stop first. Cancel discards the attempt.
 
 In Continuous, stop and hold the brake. Record and Restart place the car
 1,080 m before the line. Wait for the prompt to drive. Each valid finish

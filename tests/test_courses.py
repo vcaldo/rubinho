@@ -82,6 +82,16 @@ def lap(course, speed=50, *, cut=False, standing=False):
 
 
 class CourseTests(unittest.TestCase):
+    def test_la_source_checkpoint_covers_both_racing_lines(self):
+        track = registry.calibration(spa)
+        first, second = registry.checkpoints(spa)[:2]
+        # A legal line can hug either stripe through the wide hairpin.
+        for edge in (0, 2):
+            line = [row[edge:edge+2] for row, segment in zip(track.sections, track.segments)
+                    if 265 <= segment[-1] <= 375]
+            self.assertLess(min(math.dist(p, first) for p in line), spa.CHECKPOINT_RADIUS)
+            self.assertGreater(min(math.dist(p, second) for p in line), spa.CHECKPOINT_RADIUS)
+
     def test_suzuka_bridge_uses_the_correct_deck(self):
         t = registry.calibration(suzuka)
         lower, upper = 1515, 3098

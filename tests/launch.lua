@@ -481,7 +481,7 @@ do
   assert(mod.setContinuous(true) == 'ok')
   local function open(action)
     mod.command(action or 'record')
-    if hud.continuous then
+    if hud.continuous or action == 'restart' then
       assert(hud.status == 'positioning' and not mod.state().timing)
       mod.onVehicleResetted(1)
       mod.onUpdate(.3, .3)
@@ -556,7 +556,18 @@ do
   sharing = false
   mod = dofile('recorder/mod/lua/ge/extensions/rubinhoRecorder.lua')
   assert(mod.setDriver('Offline') == 'ok')
+  speed = 10
+  mod.command('restart')
+  assert(not mod.isRecording() and moves == before)
+  speed = 0
+  open('restart')
+  assert(moves == before + 1 and not hud.continuous)
+  mod.command('cancel')
+  speed = 20
   open()
+  assert(moves == before + 1)
+  open('restart')
+  assert(moves == before + 2 and not hud.continuous)
   finish(2)
   mod.onUpdate(0, 114)
   assert(not mod.isRecording() and #laps == 6 and hud.status == 'localSave')

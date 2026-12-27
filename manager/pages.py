@@ -683,8 +683,8 @@ class Guide(Page):
             "At Nürburgring, choose GP-Strecke or Nordschleife in the HUD. For desktop controls, "
             "select the same layout in Tracks.",
             "For One Lap, press Record. Cross the yellow line forward to start timing. "
-            "Finish a full lap in the same direction. Cancel discards the attempt.",
-            "For Continuous, stop and hold the brake. Record or Restart moves you to the short start. "
+            "Cancel discards the attempt. In either mode, hold the brake and press Restart for the short start.",
+            "For Continuous, stop and hold the brake. Record moves you to the short start. "
             "Each valid finish starts the next lap. Stop keeps completed laps.",
             "Open Rubinho to import saved laps and photos. Review Privacy in Uploads before sharing.",
         ), 1):
