@@ -1,4 +1,5 @@
 """Exercise the Windows HTTPS fallback without publishing recordings."""
+import gzip
 import json
 import ssl
 import subprocess
@@ -45,6 +46,15 @@ class FallbackTests(unittest.TestCase):
         self.assertIn("Content-type: application/zip", command)
         self.assertIn("--data-binary", command)
         self.assertEqual(self.run.call_args.kwargs["input"], b"zip\x00\xff")
+
+    def test_large_json_keeps_its_content_encoding(self):
+        self.reply({"duplicate": False, "lap": {"id": 5}}, 201)
+        raw = b"{}" + b" " * 500
+        with patch.object(lap_upload, "MAX_SIZE", 100), patch.object(
+                lap_upload, "urlopen", side_effect=URLError(self.error)):
+            self.assertTrue(lap_upload.send(Path("human_2.json"), self.args, raw=raw))
+        self.assertIn("Content-encoding: gzip", self.run.call_args.args[0])
+        self.assertEqual(gzip.decompress(self.run.call_args.kwargs["input"]), raw)
 
     def test_no_retry_for_timeout_dns_or_other_host(self):
         for error in (TimeoutError(), URLError("unreachable"), ssl.SSLError("connection lost")):

@@ -3,9 +3,9 @@ import math
 
 from tracks import registry
 from . import catalog
+from .projection import HEIGHT
 from .telemetry import finite
 
-HEIGHT = 4  # m above or below the calibrated course surface
 JUMP = 8  # m of unexplained motion, same as the native timing lab
 GATE_TRAVEL = 12  # m beyond the plane, allowing for the first simulation frame
 MIN_LAP_FRACTION = .5  # same minimum integrated distance as the timing lab
@@ -44,7 +44,10 @@ def reason(data, course, points, outside):
             return "Off course"
         if modern:
             if track.heights:
-                index = track.locate(p["x"], p["y"])[0]
+                location = track.locate(p["x"], p["y"], p["z"])
+                if not location:
+                    return "Off course"
+                index = location[0]
                 if abs(p["z"] - track.heights[index]) > HEIGHT:
                     return "Off course"
             # A missing contact is never evidence that a tyre is on the tarmac.

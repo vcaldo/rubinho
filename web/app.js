@@ -2,6 +2,7 @@ const el = selector => document.querySelector(selector);
 const laps = [];
 const ranking = location.pathname === '/leaderboard';
 const course = el('#course').value;
+const filterKey = 'rubinho:leaderboard:' + course;
 const selected = new Set();
 const initial = Number(new URLSearchParams(location.search).get('compare'));
 let comparing = !!initial;
@@ -40,6 +41,10 @@ el('#cancel').onclick = () => {
   render();
 };
 function filters() {
+  // Keep the search in this tab. Public lap links carry no driver's filters.
+  let saved;
+  try { saved = JSON.parse(sessionStorage.getItem(filterKey)); } catch {}
+  el('#query').value = typeof saved?.query === 'string' ? saved.query : '';
   for (const [field,label] of Object.entries(fields)) {
     const select = document.createElement('select');
     select.name = field;
@@ -48,8 +53,20 @@ function filters() {
     for (const value of [...new Set(laps.map(l=>l[field]))].sort()) {
       select.add(new Option(field==='validity' ? validity[value] : value || 'Unknown',String(value)));
     }
+    if (saved?.[field] && [...select.options].some(o => o.value === saved[field])) {
+      select.value = saved[field];
+    }
     select.onchange = () => { limit=50; render(); };
     el('#facets').append(select);
+  }
+}
+function rememberFilters(active, query) {
+  try {
+    if (!active.length && !query.trim()) return sessionStorage.removeItem(filterKey);
+    const saved = Object.fromEntries(active.map(s => [s.name, s.value]));
+    sessionStorage.setItem(filterKey, JSON.stringify({...saved, query}));
+  } catch {
+    // Filtering still works when storage is disabled.
   }
 }
 let limit = 50;
@@ -61,6 +78,7 @@ function formatTime(seconds) {
 function render() {
   const query = el('#query').value.trim().toLowerCase();
   const active = [...el('#facets').children].filter(s=>s.value);
+  if (ranking) rememberFilters(active, el('#query').value);
   const matches = laps.filter(lap => active.every(s=>String(lap[s.name])===s.value) && [lap.author,lap.vehicle].join(' ').toLowerCase().includes(query));
   el('#reset').hidden = !query && !active.length;
   const order = el('#sort').value;

@@ -47,6 +47,14 @@ local nativeSpec = jsonDecode([=[{spec}]=])
 local courseRules = (function()
 {COURSE.read_text(encoding="utf-8")}
 end)()
+local requested = nativeSpec.courses[1]
+if requested.choice then
+  local hud = extensions.rubinhoRecorder
+  if not hud or not hud.state or hud.state().layout ~= requested.layout then
+    return 'Select the same layout in the Rubinho HUD'
+  end
+  courseRules.choose(requested.layout)
+end
 local verified, problem = courseRules.current()
 if not verified then return problem end
 """

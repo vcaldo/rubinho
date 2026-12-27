@@ -17,11 +17,13 @@ def select(url, db=None):
             if row:
                 return registry.resolve(*row)
     track, = query.get("track", [registry.DEFAULT.SLUG])
+    if "layout" not in query and sum(track in (c.SLUG, c.LEVEL) for c in registry.COURSES) > 1:
+        raise registry.UnsupportedCourse("Choose a layout")
     layout, = query.get("layout", [registry.DEFAULT.LAYOUT])
     for course in registry.COURSES:
         if track in (course.SLUG, course.LEVEL) and layout == course.LAYOUT:
             return course
-    raise ValueError("Unsupported track or layout")
+    raise registry.UnsupportedCourse("Unsupported track or layout")
 
 
 def query(course):

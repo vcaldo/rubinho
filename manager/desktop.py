@@ -24,7 +24,7 @@ STAGES = {
     "positioning": "Keep the car stopped. Rubinho is moving it to the short start.",
     "setup": "Keep holding the brake while Rubinho checks the position and saves your setup.",
     "ready": "Ready to drive. Check ignition and gear, then cross the yellow line to start the clock.",
-    "timing": "Lap in progress. Drive the GP circuit and cross the yellow line again to finish.",
+    "timing": "Lap in progress. Drive the circuit and cross the yellow line again to finish.",
     "saving": "Lap complete. Saving the recording and its share ZIP…",
 }
 
@@ -218,7 +218,8 @@ return jsonEncode({{pc = readHex({lab.lua_string(name)}),
             with tempfile.TemporaryFile(dir=self.folder):
                 pass
             args = SimpleNamespace(reference=None, laps=1, no_live=True, port=lab.DEFAULT_PORT,
-                                   request_timeout=REQUEST_TIMEOUT, timeout=lab.RUN_TIMEOUT,
+                                   request_timeout=REQUEST_TIMEOUT,
+                                   timeout=getattr(self.profile, "DESKTOP_TIMEOUT", lab.RUN_TIMEOUT),
                                    dir=self.folder)
             self.checkpoint()
             with ThreadPoolExecutor(max_workers=1) as self.worker:

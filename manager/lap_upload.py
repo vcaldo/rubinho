@@ -1,5 +1,6 @@
 """Public sharing and persistent retries for Rubinho recordings."""
 import argparse
+import gzip
 import hashlib
 import json
 import logging
@@ -17,13 +18,14 @@ from urllib.request import Request, urlopen
 from beamng import lap_photo
 from manager.recorder_https import open_verified
 from shared import packages, recording, storage
+from tracks import registry
 
 DEFAULT_SERVER = "https://rubinho.dibre.fun"
 CONFIG = storage.USER.config / "sharing.json"
 TIMEOUT = 15  # seconds per network operation
 RETRY = (1, 3)  # seconds between manual attempts
 RESCAN = 60  # seconds between background retries
-MAX_SIZE = 24 * 1024**2  # bytes per recording
+MAX_SIZE = 24 * 1024**2  # bytes per HTTP request, including compressed recordings
 
 
 LOG_FILE = storage.USER.log
@@ -119,6 +121,16 @@ def configure(args):
     return False
 
 
+def local_bytes(file):
+    """Keep JSON-only laps readable up to the same limit as the JSON in a share ZIP."""
+    limit = MAX_SIZE if file.name.endswith("_share.zip") else packages.MAX_LAP
+    with file.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f"File exceeds {limit // 1024**2} MiB")
+    return raw
+
+
 def send(file, args, published=None, *, raw=None, raise_busy=False, resume=None, permitted=None):
     """True for accepted, False for rejected, None for a transient failure."""
     photo = png = None
@@ -127,12 +139,12 @@ def send(file, args, published=None, *, raw=None, raise_busy=False, resume=None,
     try:
         LOG.info("Uploading %s", file.name)
         if raw is None:
-            with file.open("rb") as source:
-                raw = source.read(MAX_SIZE + 1)
-        if len(raw) > MAX_SIZE:
-            LOG.error("%s exceeds 24 MiB", file.name)
-            print(f"{file.name}: exceeds 24 MiB", flush=True)
-            return False
+            try:
+                raw = local_bytes(file)
+            except ValueError as error:
+                LOG.error("%s: %s", file.name, error)
+                print(f"{file.name}: {error}", flush=True)
+                return False
         package = file.name.endswith("_share.zip")
         content = "application/zip" if package else "application/json"
         author = quote(args.author, safe="")
@@ -143,9 +155,18 @@ def send(file, args, published=None, *, raw=None, raise_busy=False, resume=None,
         if resume is not None:
             result = dict(duplicate=True, lap=resume)
         else:
+            # Only compress on the wire. Photos and receipts refer to the unchanged JSON.
+            body = raw
+            if not package and MAX_SIZE < len(raw) <= packages.MAX_LAP:
+                body = gzip.compress(raw, compresslevel=3, mtime=0)
+                headers["Content-Encoding"] = "gzip"
+            if len(body) > MAX_SIZE:
+                LOG.error("%s exceeds 24 MiB on upload", file.name)
+                print(f"{file.name}: upload exceeds 24 MiB", flush=True)
+                return False
             if permitted and not permitted():
                 return None
-            request = Request(args.server + "/api/laps", data=raw, headers=headers)
+            request = Request(args.server + "/api/laps", data=body, headers=headers)
             with open_verified(urlopen, request, TIMEOUT, 8192) as response:
                 result = json.loads(response.read(8192))
         if type(result["duplicate"]) is not bool or type(result["lap"]["id"]) is not int:
@@ -315,10 +336,7 @@ def folder_files(folder):
 def read_recording(file):
     if storage.linked(file) or not file.is_file():
         raise ValueError("Select an original recording")
-    with file.open("rb") as stream:
-        raw = stream.read(MAX_SIZE + 1)
-    if len(raw) > MAX_SIZE:
-        raise ValueError("File exceeds 24 MiB")
+    raw = local_bytes(file)
     if file.name.endswith("_share.zip"):
         _, data, _, _ = packages.read_package(raw, recording.parse)
     else:
@@ -377,6 +395,11 @@ def checked_upload(file, server, fallback, *, queued=False, permitted=None):
         complete = existing is not None and (not package or existing["has_setup"])
         if existing is not None and type(existing["id"]) is not int:
             raise ValueError("Invalid archive reply")
+        # A trajectory fingerprint predates layout metadata. Never bind a retry to another circuit.
+        if existing and "layout" in existing:
+            course = registry.identify(data)
+            if (existing.get("level"), existing["layout"]) != (course.LEVEL, course.LAYOUT):
+                raise ValueError("The archived lap belongs to a different layout")
         if complete and existing.get("photo") != "pending":
             LOG.info("%s already published as lap #%s", file.name, existing["id"])
             status = "skipped"

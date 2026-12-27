@@ -5,7 +5,7 @@
     "ctx": "tlua",
     "onDown": "extensions.load('rubinhoRecorder') extensions.rubinhoRecorder.command('record')",
     "title": "Rubinho: Record lap",
-    "desc": "Start timing at the next forward GP crossing. In Continuous, stop and hold the brake for the short start."
+    "desc": "Start timing at the next forward crossing. Choose a layout in the HUD at Nürburgring. In Continuous, stop and hold the brake for the short start."
   },
   "rubinho_cancel": {
     "cat": "gameplay",

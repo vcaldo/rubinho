@@ -63,5 +63,5 @@ def run(install, *, folder=None, report=None, course=None, archive=None, replace
         else:
             ready = True
             if report:
-                report(f"GP calibration verified. {path.name} ({selected.MAP_VERSION})")
+                report(f"{registry.title(selected)} calibration verified. {path.name} ({selected.MAP_VERSION})")
     return 0 if ready else MISSING

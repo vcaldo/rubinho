@@ -19,6 +19,10 @@ from web import analysis, server
 
 
 class AnalysisTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the leaderboard checks")
+    def test_leaderboard_filter_return(self):
+        subprocess.run(["node", "tests/public_leaderboard.js"], cwd=catalog.ROOT, check=True)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for the map checks")
     def test_section_map(self):
         subprocess.run(["node", "tests/sections.js"], cwd=catalog.ROOT, check=True)

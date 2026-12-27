@@ -156,7 +156,7 @@ class Overview(Page):
         self.detail.setText(detail)
         self.go.setText(action)
         self.go.setEnabled("install" not in app.jobs)
-        self.course.setText(f"{app.profile.NAME.upper()}  /  GP")
+        self.course.setText(f"{app.profile.NAME.upper()}  /  {registry.layout_name(app.profile)}")
         self.circuit.select(app.profile)
         game = result.game
         if app.connection and game.state == "open":
@@ -209,7 +209,7 @@ class TrackPanel(QWidget):
         content.addWidget(self.circuit, 1)
         details = stack(gap=6)
         content.addLayout(details, 3)
-        details.addWidget(label(f"{course.NAME} GP", "section"))
+        details.addWidget(label(registry.title(course), "section"))
         self.status = StatusLine()
         self.detail = label(role="muted")
         details.addWidget(self.status)
@@ -220,11 +220,11 @@ class TrackPanel(QWidget):
         self.install = button("Install ZIP…", self.add_zip, "download")
         self.open = button("Open mods", page.open_mods, "folder")
         for item in (self.select, get, self.install, self.open):
-            item.setAccessibleName(f"{item.text()} · {course.NAME} GP")
+            item.setAccessibleName(f"{item.text()} · {registry.title(course)}")
         details.addLayout(row(self.select, self.install, self.open, get, None, gap=7))
 
     def add_zip(self):
-        path, _ = QFileDialog.getOpenFileName(self, f"Original {self.course.NAME} GP map", "", "Map ZIP (*.zip *.ZIP)")
+        path, _ = QFileDialog.getOpenFileName(self, f"Original {registry.title(self.course)} map", "", "Map ZIP (*.zip *.ZIP)")
         if path:
             self.page.app.install(self.course, Path(path))
 
@@ -244,8 +244,8 @@ class TrackPanel(QWidget):
 class Tracks(Page):
     def __init__(self, window):
         super().__init__(window)
-        self.body.addWidget(label("Select a GP layout for setup and desktop controls. "
-                                  "The mod detects the track in the game. Both tracks import automatically."))
+        self.body.addWidget(label("Select a layout for setup and desktop controls. "
+                                  "For Nürburgring, select the same layout in the HUD. All supported laps import automatically."))
         self.condition = StatusLine()
         self.body.addWidget(self.condition)
         self.panels = [TrackPanel(self, c) for c in registry.COURSES]
@@ -343,7 +343,9 @@ class Recordings(Page):
 
         def failed(error):
             if self.selected == file:
-                self.problem = "Cannot read this lap. Check the original file in the recordings folder."
+                self.problem = (f"{error}. Check the layout and release in Tracks."
+                                if isinstance(error, registry.UnsupportedCourse) else
+                                "Cannot read this lap. Check the original file in the recordings folder.")
 
         self.app.task("details", lambda: library.describe(file, self.app.server), loaded, failed)
 
@@ -611,7 +613,7 @@ class Diagnostics(Page):
         super().__init__(window)
         info = self.add(section("Installation checks"))
         self.rows = []
-        for name in ("BeamNG.drive", "Recorder mod", *(c.NAME for c in registry.COURSES), "Active map"):
+        for name in ("BeamNG.drive", "Recorder mod", *(registry.title(c) for c in registry.COURSES), "Active map"):
             if self.rows:
                 info.addWidget(line())
             title, value, detail = label(name, "strong"), StatusLine(), label(role="muted")
@@ -649,7 +651,7 @@ class Diagnostics(Page):
     def render(self, result, active):
         app = self.app
         if result.game.state == "closed":
-            active = checks.Status("closed", "Game closed", "Choose a GP track after starting BeamNG.")
+            active = checks.Status("closed", "Game closed", "Choose a track after starting BeamNG.")
         for (layout, value, detail), status in zip(self.rows, (result.game, result.mod, *result.tracks.values(), active)):
             layout.setDirection(QBoxLayout.TopToBottom if self.win.compact else QBoxLayout.LeftToRight)
             layout.setSpacing(4 if self.win.compact else 10)
@@ -676,8 +678,10 @@ class Guide(Page):
         super().__init__(window)
         drive = self.add(section("Record with the game alone"))
         for n, text in enumerate((
-            "Load a verified GP track in single-player Freeroam. Choose a car and unpause.",
+            "Load a verified track in single-player Freeroam. Choose a car and unpause.",
             "Add Rubinho Lap Recorder in UI Apps, or search for Rubinho in Options → Controls → Gameplay.",
+            "At Nürburgring, choose GP-Strecke or Nordschleife in the HUD. For desktop controls, "
+            "select the same layout in Tracks.",
             "For One Lap, press Record. Cross the yellow line forward to start timing. "
             "Finish a full lap in the same direction. Cancel discards the attempt.",
             "For Continuous, stop and hold the brake. Record or Restart moves you to the short start. "
@@ -729,7 +733,7 @@ class Guide(Page):
         elif app.connection.get("native"):
             reason = "Finish the in-game recording first."
         elif result.tracks[app.profile].state != "verified":
-            reason = "Verify the selected GP layout in Tracks."
+            reason = "Verify the selected layout in Tracks."
         elif active.state != "match":
             reason = active.detail
         else:

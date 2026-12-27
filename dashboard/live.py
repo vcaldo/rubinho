@@ -118,6 +118,7 @@ class Session:
         check = check or {}
         self.state = dict(session=uuid.uuid4().hex, origin=origin, source="ai" if self.ai else "human",
                           clock="wall" if self.motion else "simulation", level=check.get("level", LEVEL),
+                          layout=check.get("layout", "gp"),
                           vehicle=check.get("vehicle", "Unknown"), configuration=check.get("configuration"),
                           gate=gate, lap=1, total=total, start="standing" if self.standing else None,
                           status="waiting", elapsed=0, signal=time.time(), provisional=self.motion,

@@ -8,7 +8,7 @@ import zlib
 from pathlib import PurePosixPath
 
 MAX_SETUP = 1024**2  # bytes for each vehicle file
-MAX_LAP = 48 * 1024**2  # uncompressed telemetry bytes
+MAX_LAP = 64 * 1024**2  # bytes for a full Nordschleife recording before ZIP compression
 
 
 def dependencies(data):

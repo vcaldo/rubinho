@@ -5,7 +5,7 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
     template: `
       <style>
         .rubinho-hud {
-          background:rgba(10,16,24,.45); color:white; padding:8px 10px; border-radius:6px;
+          background:rgba(10,16,24,.45); color:white; padding:5px 10px; border-radius:6px;
           font:14px/1.3 Roboto,sans-serif; text-shadow:0 1px 3px #000,0 0 5px #000;
           transition:background .2s;
         }
@@ -14,6 +14,11 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
         .rubinho-hud .rh-row { display:flex; gap:6px; align-items:center }
         .rubinho-hud .rh-title { justify-content:space-between; font-size:11px; letter-spacing:.8px }
         .rubinho-hud .rh-title b { color:#ffc15c; font-size:12px }
+        .rubinho-hud .rh-title select {
+          min-width:0; height:19px; color:#ffca76; font:600 12px Roboto,sans-serif;
+          border:1px solid #ffbf5780; border-radius:4px; background:#141a22;
+        }
+        .rubinho-hud .rh-title span { white-space:nowrap }
         .rubinho-hud .rh-status { margin:5px 0 7px; font-weight:600 }
         .rubinho-hud .rh-status span { color:#ff6559; margin-right:5px }
         .rubinho-hud button {
@@ -42,7 +47,12 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
       <div class="rubinho-hud" ng-class="{driving: lap.status === 'ready' || lap.status === 'timing', editing: editing}">
         <div ng-show="!editing">
           <div class="rh-row rh-title">
-            <b>{{lap.course || 'RUBINHO'}}</b>
+            <b ng-if="!lap.choices">{{lap.course || 'RUBINHO'}}</b>
+            <select ng-if="lap.choices" ng-disabled="!lap.editable" aria-label="Track layout"
+              ng-model="lap.course" ng-options="item.label as item.label for item in lap.choices"
+              ng-change="chooseLayout()">
+              <option value="" disabled>Choose a layout</option>
+            </select>
             <span>{{lap.publish ? 'AUTO UPLOAD' : 'PRIVATE'}}</span>
           </div>
           <div class="rh-row">
@@ -77,6 +87,12 @@ angular.module('beamng.apps').directive('rubinhoRecorder', function () {
       const input = element[0].querySelector('input')
       scope.lap = { status: 'offline', label: 'Native recorder ready' }
       scope.actions = ['record', 'cancel', 'restart']
+      scope.chooseLayout = () => {
+        const choice = scope.lap.choices.find(item => item.label === scope.lap.course)
+        if (choice && /^[a-z]+$/.test(choice.layout)) {
+          bngApi.engineLua(load + "chooseLayout('" + choice.layout + "')")
+        }
+      }
       scope.setMode = continuous => {
         if (!scope.lap.editable || continuous === scope.lap.continuous) return
         // Callback requests need a single Lua expression. refresh() already loaded the extension.

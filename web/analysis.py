@@ -12,10 +12,10 @@ from shared import catalog, eligibility, projection, telemetry
 from tracks import registry
 from shared.telemetry import finite
 
-MAX_POINTS = 24000  # samples per lap
+MAX_POINTS = 54000  # samples per lap
 MAX_WHEELS = 8  # wheels per sample
-MAX_DISTANCE = 20000  # m per recording
-MAX_BYTES = 32 * 1024**2  # uncompressed bytes per response
+MAX_DISTANCE = 25000  # m per recording
+MAX_BYTES = 64 * 1024**2  # uncompressed bytes per response
 BRAKE = .1  # fraction of applied pedal travel
 THROTTLE = .9  # fraction of applied pedal travel
 VERSION = hashlib.sha256(b"".join(p.read_bytes() for p in (
@@ -50,7 +50,8 @@ def corner_stats(points, duration, course):
         elapsed = (times[stop] - times[a]) % duration if a in times and stop in times else None
         samples = sorted((p for p in points if p["s"] is not None and a <= p["s"] < b),
                          key=lambda p: p["s"])
-        row = dict(name=f"T{number} · {name}", start=a, end=b, time=elapsed)
+        prefix = "T" if course in (registry.interlagos, registry.spa) else "S"
+        row = dict(name=f"{prefix}{number} · {name}", start=a, end=b, time=elapsed)
         result.append(row)
         if not samples:
             continue
@@ -104,8 +105,9 @@ def analyse(data, row):
         if not isinstance(p.get("gearbox"), str):
             p.pop("gearbox", None)
     course = registry.identify(data)
-    if course is not registry.resolve(row["level"], row["layout"]):
-        raise ValueError("Mismatched archive layout")
+    if (course is not registry.resolve(row["level"], row["layout"])
+            or data.get("map_version") != row["map_version"]):
+        raise ValueError("Mismatched archive layout or map version")
     data["level"] = course.LEVEL
     view = catalog.analyse(data, registry.calibration(course))
     samples = view["points"]
@@ -124,8 +126,9 @@ def analyse(data, row):
             or not isinstance(gate.get("dir"), dict) or not all(finite(gate["dir"].get(k)) for k in "xy")):
         view["gate"] = points[0]
     view["finish"] = ("Session line" if row["clock"] == "wall" else
-                      "GP line" if data.get("reference") == course.GP_REFERENCE else "Recorded line")
-    view.update(dict(row), track_name=course.NAME, eligible=reason is None, reason=reason,
+                      f"{registry.layout_name(course)} line" if data.get("reference") == course.GP_REFERENCE else "Recorded line")
+    view.update(dict(row), track_name=course.NAME, layout_name=registry.layout_name(course),
+                eligible=reason is None, reason=reason,
                 vehicle=row["vehicle"] or "Unknown",
                 configuration=data.get("vehicle_config_path"), validity=validity, track_exit=outside,
                 wheels=any(p["wheels"] for p in samples), minimum=min(p["v"] for p in samples),
@@ -155,14 +158,17 @@ def fetch(db, key, summary=False):
         try:
             if row["count"] > MAX_POINTS:
                 raise ValueError
-            raw = db.execute("SELECT original FROM laps WHERE id=?", (key,)).fetchone()[0]
-            view = analyse(json.loads(raw), row)
+            # Release the original before building the full wheel and chart data.
+            data = json.loads(db.execute("SELECT original FROM laps WHERE id=?", (key,)).fetchone()[0])
+            view = analyse(data, row)
+            del data
+            validity, splits = view["validity"], view["splits"]
+            eligible, reason = view["eligible"], view["reason"]
             encoded = json.dumps(view, separators=(",", ":"), allow_nan=False).encode()
+            del view
             if len(encoded) > MAX_BYTES:
                 raise ValueError
             payload = gzip.compress(encoded, compresslevel=2)
-            validity, splits = view["validity"], view["splits"]
-            eligible, reason = view["eligible"], view["reason"]
         except (ValueError, KeyError, TypeError, RecursionError, OverflowError, AttributeError):
             payload, validity, splits = None, "unknown", []
             eligible, reason = False, "Unsupported recording"

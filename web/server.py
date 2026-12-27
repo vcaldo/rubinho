@@ -8,6 +8,7 @@ import shutil
 import sqlite3
 import threading
 import time
+import zlib
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -28,7 +29,7 @@ ROOT = Path(__file__).parent
 DASH = ROOT.resolve().parent / "dashboard"
 DB = Path(os.environ.get("RUBINHO_DB", "laps.sqlite3"))
 INSTALLER = Path("/downloads/Rubinho-Setup.exe")
-MAX_SIZE = 24 * 1024**2  # bytes per recording
+MAX_SIZE = 24 * 1024**2  # bytes per HTTP request
 RESERVE = 5 * 1024**3  # free bytes reserved for other stacks
 PAGE = 50  # laps per page
 UPLOAD_LIMIT = 60  # requests per IP per minute
@@ -308,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
                     if match := re.fullmatch(r"/api/laps/([1-9][0-9]{0,17})/photo", url.path):
                         return self.upload(db, int(match[1]))
                 elif match := re.fullmatch(r"/api/laps/check/([a-f0-9]{64})", url.path):
-                    row = db.execute("SELECT id,has_setup FROM laps WHERE fingerprint=?",
+                    row = db.execute("SELECT id,has_setup,level,layout FROM laps WHERE fingerprint=?",
                                      (match[1],)).fetchone()
                     lap = dict(row, photo=photo_status(db, row["id"])) if row else None
                     return self.reply(200, {"lap": lap})
@@ -379,10 +380,13 @@ class Handler(BaseHTTPRequestHandler):
                         downloads.link_mods(details["dependencies"])
                         return self.reply(200, dict(row, setup=details, photo=photo_status(db, key),
                                                    track_name=course.NAME, track=course.SLUG,
+                                                   layout_name=registry.layout_name(course),
                                                    validity=result and result["validity"],
                                                    eligible=result and bool(result["eligible"]),
                                                    reason=result and result["reason"]))
             self.reply(404, {"error":"Not found"})
+        except registry.UnsupportedCourse as error:
+            self.reply(400, {"error": str(error)})
         except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
             self.reply(400, {"error":"Invalid request or inconsistent Rubinho data"})
         except sqlite3.Error:
@@ -392,6 +396,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def upload(self, db, photo_id=None):
         content = self.headers.get_content_type()
+        encoding = ",".join(self.headers.get_all("Content-Encoding", ["identity"])).strip().lower()
+        if encoding != "identity" and (encoding != "gzip" or content != "application/json"):
+            return self.reply(415, {"error":"Unsupported content encoding"})
         photo = self.headers.get("X-Rubinho-Photo")
         if photo_id:
             if content != "image/png":
@@ -418,17 +425,30 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(size)
             if len(raw) != size:
                 raise ValueError
+            if encoding == "gzip":
+                # Bound expansion even if the declared length is small. Accept one complete member.
+                stream = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                try:
+                    raw = stream.decompress(raw, packages.MAX_LAP + 1)
+                except zlib.error as error:
+                    raise ValueError("Invalid gzip recording") from error
+                if len(raw) > packages.MAX_LAP:
+                    return self.reply(413, {"error":"Expanded lap exceeds 64 MiB"})
+                if not stream.eof or stream.unused_data:
+                    raise ValueError
             if photo_id:
                 view = attach(db, photo_id, author, raw)
-                if not view:
-                    return self.reply(409, {"error":"Photo does not match the original submission"})
-                return self.reply(200, {"photo": view})
-            status, row = save(db, author, raw, content == "application/zip", photo)
-            if status == 409:
-                return self.reply(409, {"error":"A different submission already owns this lap"})
-            self.reply(status, dict(lap=row, duplicate=status == 200))
+                status = 200 if view else 409
+                result = {"photo": view} if view else {"error": "Photo does not match the original submission"}
+            else:
+                status, row = save(db, author, raw, content == "application/zip", photo)
+                result = ({"error": "A different submission already owns this lap"} if status == 409
+                          else dict(lap=row, duplicate=status == 200))
+            del raw
         finally:
             uploads.release()
+        # A client may send the photo as soon as it receives the lap ID.
+        self.reply(status, result)
 
 
 if __name__ == "__main__":

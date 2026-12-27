@@ -68,7 +68,7 @@ class Checks(unittest.TestCase):
         self.assertEqual(checks.track_status(self.user, course).state, "multiple")
 
     def test_no_guessing_from_an_installed_or_selected_track(self):
-        a, b = registry.COURSES
+        a, b = registry.COURSES[:2]
         for request, state in ((None, "unknown"), (dict(driver="Alex"), "unknown"),
                                (dict(scene="", problem="Unsupported track or layout"), "unknown"),
                                (dict(scene=b.LEVEL, level=a.LEVEL, layout=a.LAYOUT), "unknown"),
@@ -230,12 +230,15 @@ class InstallerUI(unittest.TestCase):
         self.assertFalse(page.apply.isVisible())
         self.assertFalse(json.loads(self.model.pref.path.read_bytes())["upload"])
 
-    def test_active_map_warning_clears_after_selecting_the_matching_course(self):
+    def connect_verified_tracks(self):
         native.install(self.user)
         self.images.return_value = ["beamng.drive.x64.exe"]
         self.enterContext(patch.object(track, "check", side_effect=lambda u, c: u / "mods" / c.ARCHIVE))
         self.start()
         self.model.controls.enabled.set()
+
+    def test_active_map_warning_clears_after_selecting_the_matching_course(self):
+        self.connect_verified_tracks()
         other = registry.COURSES[1]
         self.model.inbox.put(("controls", dict(driver="Test", level=other.LEVEL, layout=other.LAYOUT)))
         self.model.update()
@@ -259,8 +262,43 @@ class InstallerUI(unittest.TestCase):
         self.assertEqual(overview.target, "recordings")
         self.model.inbox.put(("controls", None))
         self.model.update()
-        self.assertEqual(overview.title.text(), "Check the GP in BeamNG")
+        self.assertEqual(overview.title.text(), "Check the layout in BeamNG")
         self.assertIn("launcher", overview.states[0].caption.text())
+
+    def test_short_start_needs_matching_hud_and_desktop_layouts_on_the_same_map(self):
+        self.connect_verified_tracks()
+        gp, nord = registry.gp_strecke, registry.nordschleife
+        panels = {p.course: p for p in self.w.pages["tracks"].panels}
+        guide = self.w.pages["guide"]
+
+        def select(course):
+            self.w.navigate("tracks")
+            panels[course].select.click()
+            self.model.update()
+            self.assertIs(self.model.profile, course)
+            self.w.navigate("guide")
+
+        def hud(**state):
+            self.model.inbox.put(("controls", dict(driver="Test", scene=gp.LEVEL, **state)))
+            self.model.update()
+
+        select(gp)
+        hud(problem="Choose a layout")
+        self.assertFalse(guide.start.isEnabled())
+        self.assertIn("HUD", guide.reason.text())
+        hud(level=gp.LEVEL, layout=gp.LAYOUT)
+        self.assertTrue(guide.start.isEnabled())
+        hud(level=nord.LEVEL, layout=nord.LAYOUT)
+        self.assertFalse(guide.start.isEnabled())
+        self.assertIn("GP-Strecke", guide.reason.text())
+        select(nord)
+        self.assertTrue(guide.start.isEnabled())
+        hud(level=gp.LEVEL, layout=gp.LAYOUT)
+        self.assertFalse(guide.start.isEnabled())
+        self.assertIn("Nordschleife", guide.reason.text())
+        hud(problem="Unsupported map version")
+        self.assertFalse(guide.start.isEnabled())
+        self.assertIn("verified release", guide.reason.text())
 
     def test_private_inbox_photo_setup_export_and_manual_upload_recovery(self):
         from PySide6.QtWidgets import QFileDialog

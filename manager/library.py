@@ -99,6 +99,8 @@ def import_laps(inbox, user, folder, fallback, worker, notify):
                 imported.append(detail)
         except FileExistsError as error:
             errors.append(str(error) + " Move that lap and its attachments aside, then retry.")
+        except registry.UnsupportedCourse as error:
+            errors.append(f"{source.name} · {error}. Check the layout and release in Tracks.")
         except OSError:
             errors.append(f"Could not save {source.name}. Check space and access to both folders, then retry.")
         except (ValueError, KeyError, AttributeError, IndexError, TypeError, RecursionError, OverflowError):

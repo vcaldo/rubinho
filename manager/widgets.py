@@ -8,6 +8,7 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
                                QSizePolicy, QStyle, QStyleOptionButton, QVBoxLayout, QWidget)
 
+from tracks import registry
 from tracks.outline import outline
 
 MINT = "#69fabb"
@@ -182,7 +183,7 @@ class Progress(QProgressBar):
 
 
 class Circuit(QWidget):
-    """Draw the actual calibrated GP outline at its original aspect ratio."""
+    """Draw the calibrated layout at its original aspect ratio."""
     def __init__(self):
         super().__init__()
         self.course = self.svg = None
@@ -197,7 +198,7 @@ class Circuit(QWidget):
             self.svg = QSvgRenderer(outline(course))
         except (OSError, ValueError, KeyError, TypeError):
             self.svg = None
-        self.setAccessibleName(f"{course.NAME} GP circuit")
+        self.setAccessibleName(f"{registry.title(course)} circuit")
         self.update()
 
     def paintEvent(self, event):

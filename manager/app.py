@@ -208,7 +208,7 @@ class RecorderWindow:
         except OSError as error:
             return self.failure(error)
         self.profile = course
-        self.show(f"Selected {course.NAME} GP. All supported laps still import.", "good")
+        self.show(f"Selected {registry.title(course)}. All supported laps still import.", "good")
 
     def save_driver(self, name):
         try:
@@ -269,7 +269,7 @@ class RecorderWindow:
             if course:
                 track.install(folder, source, course)
                 track.check(folder, course)
-                return f"{course.NAME} GP verified."
+                return f"{registry.title(course)} verified."
             native.install(folder, replace_unknown=replace_unknown)
             native.verify(folder)
             inbox.preference(folder, sharing)

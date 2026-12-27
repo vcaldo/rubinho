@@ -1,4 +1,4 @@
-"""Record human laps between forward crossings of a supported GP timing line."""
+"""Record human laps between forward crossings of a supported timing line."""
 import argparse
 import math
 import sys
@@ -131,8 +131,19 @@ def record(args, spawn_distance=None, desktop=None):
     if args.reference is not None:
         name, lap = lab.load_lap(args.reference)
     client, check = lab.connect(args.port, args.request_timeout)
-    profile = (desktop.profile if desktop else
-               registry.resolve(check["level"].lower(), "gp") if args.reference is None else track)
+    level = check["level"].lower()
+    if desktop:
+        profile = desktop.profile
+    elif args.reference is not None:
+        profile = track
+    else:
+        layout = "gp"
+        if any(c.LEVEL == level and getattr(c, "CHOICE", False) for c in registry.COURSES):
+            layout = client.lua("local r=extensions.rubinhoRecorder; return r and r.state().layout or ''")
+            if not layout:
+                raise lab.McpError("Choose a layout in the Rubinho HUD")
+        profile = registry.resolve(level, layout)
+    check = dict(check, layout=profile.LAYOUT)
     if check["level"].lower() != profile.LEVEL:
         raise lab.McpError(f"Load {profile.NAME} in single player")
     points = lab.prepare_lap(lap, check) if args.reference is not None else None
@@ -174,7 +185,7 @@ def record_session(args, spawn_distance, client, check, points, name, desktop, p
                             f"{gate['z']}, {direction['x']}, {direction['y']}, "
                             f"{profile.GP_LENGTH}, {profile.GATE_HALF_WIDTH})")
         if answer != "ok":
-            raise lab.McpError(f"could not set GP gate: {answer}")
+            raise lab.McpError(f"could not set timing gate: {answer}")
     else:
         lab.install(client, points)
         gate = {k: points[0][k] for k in ("x", "y", "z", "dir") if k in points[0]}
@@ -194,7 +205,7 @@ def record_session(args, spawn_distance, client, check, points, name, desktop, p
 
 
 def capture(args, name, client, check, gate, preview, vehicle, *, desktop=None, verify=""):
-    profile = registry.resolve(check["level"].lower(), "gp")
+    profile = registry.resolve(check["level"].lower(), check.get("layout", "gp"))
     course = (track.load_track(getattr(desktop, "mod", None) or default_mod())
               if profile is track else registry.calibration(profile))
     if course.sections:
@@ -260,7 +271,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--laps", type=int, help="stop after N laps (default: until Ctrl+C)")
     parser.add_argument("--no-live", action="store_true", help="disable the dashboard preview")
-    parser.add_argument("--reference", type=Path, help="use a recorded lap's gate instead of the GP timing line")
+    parser.add_argument("--reference", type=Path, help="use a recorded lap's gate instead of the layout's timing line")
     start = parser.add_mutually_exclusive_group()
     start.add_argument("--show-start", type=outlap.metres, metavar="METRES",
                        help="print a manual start position and direction offline, then exit")

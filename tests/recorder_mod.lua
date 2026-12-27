@@ -102,3 +102,29 @@ assert(mod.setDriver("") == "ok" and not hud.custom and poll().driver == "Local"
 mod = dofile(source)
 name = "Updated"
 assert(poll().driver == "Updated" and hud.driver == "Updated")
+
+-- A single level can expose two independent finish lines in Freeroam.
+function getCurrentLevelIdentifier() return "ring" end
+gameplay_missions_missionManager = nil
+local gp = {level = "ring", layout = "gp", label = "GP", groups = {"Arena", "Nord", "Sprint"},
+  choice = true, signatures = {}, mission = "gameplay/missions/gp/race.race.json"}
+local nord = {level = "ring", layout = "nordschleife", label = "Nordschleife",
+  groups = {"Nord", "Arena", "Sprint"}, choice = true, signatures = {},
+  mission = "gameplay/missions/nord/race.race.json"}
+nativeSpec.courses = {gp, nord}
+local visible
+scenetree.findObject = function(group)
+  return {isHidden = function() return visible ~= group end}
+end
+mod.refresh()
+assert(not hud.course and #hud.choices == 2 and hud.label == "Choose a layout")
+assert(mod.chooseLayout("sprint") == "Unsupported layout")
+assert(mod.chooseLayout("gp") == "ok" and mod.state().layout == "gp")
+assert(mod.chooseLayout("nordschleife") == "ok" and poll().layout == "nordschleife")
+visible = "Sprint"
+assert(mod.state().reason == "Unsupported track or layout")
+visible = "Arena"
+assert(not mod.state().layout and mod.chooseLayout("gp") == "ok")
+visible = nil
+mod.onClientEndMission()
+assert(not mod.state().layout)

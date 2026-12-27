@@ -12,7 +12,7 @@ from installer import folders, setup, track
 from recorder import native
 from shared import storage
 from shared.release import VERSION
-from tracks import interlagos
+from tracks import interlagos, registry
 
 
 class SetupTests(unittest.TestCase):
@@ -265,7 +265,8 @@ class SetupTests(unittest.TestCase):
             self.assertFalse(any(name.lower().endswith(".zip") for name in mod.namelist()))
             code = mod.read(native.FILES[0]).decode()
             spec = json.loads(code.split("[=[", 1)[1].split("]=]", 1)[0])
-            self.assertEqual([c["level"] for c in spec["courses"]], ["gheo_interlagos", "gheo_spa_2026"])
+            self.assertEqual([(c["level"], c["layout"]) for c in spec["courses"]],
+                             [(c.LEVEL, c.LAYOUT) for c in registry.COURSES])
             spec = spec["courses"][0]
             self.assertEqual(spec["level"], "gheo_interlagos")
             self.assertEqual(spec["reference"], "001-InterlagosGPTT/startNode/5")

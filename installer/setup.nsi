@@ -18,7 +18,7 @@ BrandingText "Rubinho | BeamNG.drive"
 !define MUI_ICON "rubinho.ico"
 !define MUI_UNICON "rubinho.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "Close BeamNG, its launcher and any older copy of Rubinho. Setup installs the app and recording mod, then checks your GP tracks. Add maps separately in Tracks.$\r$\n$\r$\nRecord with BeamNG alone. Open Rubinho to import and share laps. Your first launch copies old recordings and settings without removing the originals."
+!define MUI_WELCOMEPAGE_TEXT "Close BeamNG, its launcher and any older copy of Rubinho. Setup installs the app and recording mod, then checks your tracks. Add maps separately in Tracks.$\r$\n$\r$\nRecord with BeamNG alone. Open Rubinho to import and share laps. Your first launch copies old recordings and settings without removing the originals."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_CUSTOMFUNCTION_PRE LoadPreferences
@@ -73,6 +73,9 @@ Section "Rubinho Installer and recording mod"
   DetailPrint "Select a track and click Get Map in Rubinho for the original ZIP."
   DetailPrint "Interlagos GP  https://buymeacoffee.com/gheolei/e/577459"
   DetailPrint "Spa-Francorchamps GP  https://buymeacoffee.com/gheolei/e/570029"
+  DetailPrint "Suzuka  https://www.beamng.com/threads/suzuka-circuit-free.111784/"
+  DetailPrint "Marina Bay  https://www.beamng.com/threads/singapore-marina-bay-circuit-free.112962/"
+  DetailPrint "Nürburgring  https://www.beamng.com/threads/nordschleife-n%C3%BCrburgring-2026-free.111335/"
   shortcuts:
   CreateShortcut "$SMPROGRAMS\Rubinho Installer.lnk" "$INSTDIR\Rubinho Lap Recorder.exe"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rubinho" "DisplayName" "Rubinho Installer"

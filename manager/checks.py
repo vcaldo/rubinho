@@ -78,9 +78,9 @@ def track_status(folder, course):
         return Status("unknown", "Track status unknown", "Check folder access and BeamNG’s Mod Manager.", "warn")
     except ValueError:
         return Status("incompatible", "Unrecognized ZIP or layout",
-                      f"Use the original GP release {course.MAP_VERSION}. Move other versions out of mods first.",
+                      f"Use the original release {course.MAP_VERSION}. Move other versions out of mods first.",
                       "warn")
-    return Status("verified", "GP verified", f"{course.MAP_VERSION}  ·  {path.name}", "good")
+    return Status("verified", f"{registry.layout_name(course)} verified", f"{course.MAP_VERSION}  ·  {path.name}", "good")
 
 
 def signature(folder):
@@ -126,6 +126,8 @@ def active_map(request, course):
         return Status("unknown", "Active map unknown", UNKNOWN_MAP)
     if request.get("scene") and request.get("level") and str(request["scene"]).lower() != request["level"]:
         return Status("unknown", "Active map unknown", UNKNOWN_MAP)
+    if request.get("problem") == "Choose a layout":
+        return Status("unknown", "Choose a layout", "Select the matching layout in the Rubinho HUD.", "warn")
     if request.get("problem") == "Unsupported map version":
         return Status("version", "Map version not recognized", "Load a verified release from Tracks.", "warn")
     if request.get("problem") or request.get("level"):
@@ -133,11 +135,11 @@ def active_map(request, course):
             active = registry.resolve(request.get("level"), request.get("layout"))
         except ValueError:
             return Status("unsupported", "Unsupported track or layout",
-                          "Open a supported GP circuit in single-player Freeroam.", "warn")
+                          "Open a supported circuit in single-player Freeroam.", "warn")
         if active is not course:
-            return Status("different", f"{active.NAME} GP is active",
-                          f"Select it in Tracks or load {course.NAME} GP in BeamNG.", "warn")
-        return Status("match", f"{active.NAME} GP active", "The in-game layout matches your selection.", "good")
+            return Status("different", f"{registry.title(active)} is active",
+                          f"Select it in Tracks or load {registry.title(course)} in BeamNG.", "warn")
+        return Status("match", f"{registry.title(active)} active", "The in-game layout matches your selection.", "good")
     return Status("unknown", "Active map unknown", UNKNOWN_MAP)
 
 
@@ -155,21 +157,21 @@ def next_step(result, course, active):
         action = {"missing": "Install Mod", "outdated": "Update mod", "unknown": "Reinstall mod"}[mod.state]
         if mod.state == "missing":
             return ("Set up the recorder", "Install and verify the Rubinho mod in your BeamNG user folder. "
-                    "You can add GP tracks separately.", action, "install")
+                    "You can add tracks separately.", action, "install")
         return (mod.title, mod.detail, action, "install")
     if mod.state != "current":
         page = "settings" if mod.state in ("newer", "unavailable") else "diagnostics"
         return mod.title, mod.detail, "Settings" if page == "settings" else "View checks", page
     selected = result.tracks[course]
     if selected.state != "verified":
-        return f"Check {course.NAME} GP", selected.detail, "View tracks", "tracks"
+        return f"Check {registry.title(course)}", selected.detail, "View tracks", "tracks"
     if result.game.state != "closed" and active.tone == "warn":
         return active.title, active.detail, "View tracks", "tracks"
     if result.game.state != "closed" and active.state == "unknown":
-        return ("Check the GP in BeamNG", f"Open {course.NAME} GP in single-player Freeroam. "
+        return ("Check the layout in BeamNG", f"Open {registry.title(course)} in single-player Freeroam. "
                 "Check the active layout in the Rubinho HUD before driving.", "How to record", "guide")
     if result.game.state != "closed" and active.state == "match":
-        return ("Ready to record", f"{course.NAME} GP is active. Stop and hold the brake, "
+        return ("Ready to record", f"{registry.title(course)} is active. Stop and hold the brake, "
                 "then press Record in the Rubinho HUD.", "View controls", "guide")
-    return ("Ready to record", f"Open {course.NAME} GP in single-player Freeroam. "
+    return ("Ready to record", f"Open {registry.title(course)} in single-player Freeroam. "
             "Press Record in the Rubinho HUD.", "How to record", "guide")

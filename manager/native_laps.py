@@ -29,6 +29,12 @@ def picture(user, key):
     for view, suffix in (("external", ""), ("current", "_current")):
         path = user / "screenshots/rubinho" / f"rubinho_{key}{suffix}.png"
         try:
+            if view == "current":
+                # With rendering suspended BeamNG can flush several screenshots of a later menu.
+                finish = user / ROOT / "laps" / f"{key}.json"
+                if abs(path.stat().st_mtime - finish.stat().st_mtime) > PHOTO_WAIT:
+                    LOG.warning("Ignoring delayed driver view for %s", key)
+                    continue
             return view, photos.opaque(read(path, photos.LIMIT))
         except FileNotFoundError:
             continue

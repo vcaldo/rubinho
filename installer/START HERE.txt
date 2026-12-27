@@ -1,4 +1,4 @@
-Rubinho Installer 2.0.0 for BeamNG.drive 0.41 (Steam)
+Rubinho Installer 2.1.0 for BeamNG.drive 0.41 (Steam)
 
 Set up once
 -----------
@@ -23,6 +23,16 @@ release enabled per track in BeamNG's Mod Manager.
   Spa-Francorchamps GP (V11122026)
   https://buymeacoffee.com/gheolei/e/570029
 
+  Suzuka (V23122026)
+  https://www.beamng.com/threads/suzuka-circuit-free.111784/
+  Marina Bay (V23122026)
+  https://www.beamng.com/threads/singapore-marina-bay-circuit-free.112962/
+  Nürburgring (V05112026)
+  https://www.beamng.com/threads/nordschleife-n%C3%BCrburgring-2026-free.111335/
+
+For Nürburgring, choose GP-Strecke or Nordschleife in the HUD and select
+the same layout in Tracks for desktop control.
+
 Choose your privacy
 -------------------
 Open Uploads before driving. New installations start private. Upgrades keep
@@ -37,7 +47,7 @@ confirmation. Upload lap sends only the selected recording.
 
 Drive with BeamNG alone
 -----------------------
-Open a verified GP track in single-player Freeroam. Choose a car and unpause.
+Open a verified track in single-player Freeroam. Choose a car and unpause.
 Add Rubinho Lap Recorder in UI Apps or search for Rubinho in Options >
 Controls > Gameplay. Bind Record, Cancel and Restart. Use the pencil in the
 HUD to change the driver name. Auto restores your BeamNG name.

@@ -4,11 +4,11 @@ Use [the quick start](../README.md#local-telemetry-dashboard) for recording and 
 
 ## Recordings
 
-Select the circuit and layout above the library. Each choice filters recordings, leaderboard entries and comparisons together. Native GP recordings identify their level, layout and calibrated release. Legacy recordings default to Interlagos. See the [course profiles](../tracks/README.md) for gates, limits and eligibility.
+Select the circuit and layout above the library. Each choice filters recordings, leaderboard entries and comparisons together. Native recordings identify their level, layout and calibrated release. GP-Strecke and Nordschleife use the same Nürburgring level and have separate results. Only legacy Interlagos recordings may omit the layout and map version. See the [course profiles](../tracks/README.md) for gates, limits and eligibility.
 
 Select **Skip AI laps** to skip scanning the AI archive and any configured AI folder. The tab remembers this choice across refreshes. Clear it to restore the previous AI folder.
 
-The **Track limits** badge marks a lap with at least one sample showing all four tyres outside the calibrated lines. Detected exits and failed GP checks exclude laps from the leaderboard. The **Exit** control only changes the events shown during inspection. Missing wheel data or calibration can prevent detection.
+The **Track limits** badge marks a lap with at least one sample showing all four tyres outside the calibrated lines. Detected exits and failed course checks exclude laps from the leaderboard. The **Exit** control only changes the events shown during inspection. Missing wheel data or calibration can prevent detection.
 
 ## Live telemetry
 

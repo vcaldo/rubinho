@@ -166,7 +166,7 @@ local labels = {
   positioning = 'Positioning • Hold the brake',
   setup = 'Checking setup • Hold the brake',
   ready = 'Drive across the yellow line',
-  timing = 'Recording GP lap',
+  timing = 'Recording lap',
   saving = 'Saving lap',
   stopping = 'Cancelling',
   restarting = 'Restarting • Hold the brake',
@@ -207,14 +207,14 @@ end
 local function refresh()
   if not attempt and (not owner or continuous) then publish = sharing() end
   shownDriver = attempt and attempt.driver or driver()
-  local course, problem = courseRules.current()
+  local course, problem, choices = courseRules.current()
   shownCourse, shownProblem = course, problem
   local label = continuous and (status == 'idle' or status == 'offline')
       and 'Stop and hold the brake' or labels[status]
   guihooks.trigger('RubinhoStatus', {
     status = status, label = problem or detail or label, publish = publish,
     saved = continuous and attempt and attempt.count or nil,
-    course = course and course.label, continuous = continuous,
+    course = course and course.label, choices = choices, continuous = continuous,
     driver = shownDriver, custom = custom ~= '', editable = editable[status] == true
   })
 end
@@ -413,6 +413,12 @@ M.state = function()
     saved = attempt and attempt.count, timing = attempt and attempt.lab and attempt.lab.state()}
 end
 M.command = command
+M.chooseLayout = function(layout)
+  if not editable[status] or pending or attempt then return 'Finish the attempt first' end
+  if not courseRules.choose(layout) then return 'Unsupported layout' end
+  refresh()
+  return shownProblem or 'ok'
+end
 M.setDriver = setDriver
 M.setContinuous = setContinuous
 M.refresh = refresh

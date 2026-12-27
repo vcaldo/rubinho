@@ -1,8 +1,8 @@
 {
   "name": "Rubinho Lap Recorder",
-  "description": "Record a single GP lap or keep timing at every finish.",
+  "description": "Record one lap or keep timing at each finish. Choose a layout at Nürburgring.",
   "author": "Rubinho",
-  "version": "1.7.2",
+  "version": "2.1.0",
   "directive": "rubinhoRecorder",
   "domElement": "<rubinho-recorder></rubinho-recorder>",
   "types": ["ui.apps.categories.vehicle_control"],

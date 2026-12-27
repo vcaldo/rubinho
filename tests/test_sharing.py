@@ -1,8 +1,10 @@
 """Exercise the public archive and the standard-library recorder client offline."""
 import argparse
+import gzip
 import hashlib
 import io
 import json
+import os
 import tempfile
 import threading
 import time
@@ -27,6 +29,8 @@ from web import server
 class SharingTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # Separate HTTP fixtures should not consume each other's per-minute upload budget.
+        self.enterContext(patch.object(server, "rates", {}))
         self.enterContext(patch.object(server, "DB", self.root / "archive.db"))
         self.enterContext(patch.object(server, "RESERVE", 0))
         self.enterContext(patch.object(storage, "USER", storage.paths(self.root, {})))
@@ -95,6 +99,68 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.get("/1/download"), original)
         self.assertIsNone(json.loads(self.get("/1"))["photo"])
 
+    def test_long_json_only_lap_keeps_its_photo_and_retries_once(self):
+        source, _, shot = self.native_attachments()
+        source.with_suffix(".setup").unlink()
+        data = json.loads(source.read_bytes())
+        data["configuration"] = "Long recording " * 400
+        source.write_text(json.dumps(data))
+        queue = lap_upload.Outbox(self.args, prefix="human_")
+        status = native_laps.import_one(self.root, source, self.root, "", lambda _: queue)
+        self.assertIn("No setup", status)
+        marker, = queue.pending.iterdir()
+        file = self.root / marker.name
+        original = file.read_bytes()
+        self.enterContext(patch.object(lap_upload, "MAX_SIZE", 1024))
+        self.enterContext(patch.object(server, "MAX_SIZE", 1024))
+        self.assertGreater(len(original), server.MAX_SIZE)
+        self.assertEqual(library.describe(file, self.url).image, shot.read_bytes())
+
+        def drop_reply(request, **kwargs):
+            if isinstance(request, Request) and request.data:
+                self.assertEqual(request.get_header("Content-encoding"), "gzip")
+                self.assertLessEqual(len(request.data), server.MAX_SIZE)
+                self.assertEqual(gzip.decompress(request.data), original)
+                with urlopen(request, **kwargs) as response:
+                    self.assertEqual(response.status, 201)
+                raise TimeoutError
+            return urlopen(request, **kwargs)
+
+        args = file, self.url, self.args.author
+        with patch.object(lap_upload, "urlopen", side_effect=drop_reply):
+            self.assertEqual(lap_upload.checked_upload(*args, queued=True), ("retry", None))
+        self.assertTrue(marker.exists())
+        self.assertEqual(json.loads(self.get("/1"))["photo"], "pending")
+        self.assertEqual(lap_upload.checked_upload(*args, queued=True), ("uploaded", 1))
+        self.assertFalse(marker.exists())
+        self.assertEqual(lap_upload.checked_upload(*args), ("skipped", 1))
+        self.assertEqual(json.loads(self.get())["total"], 1)
+        self.assertEqual(self.get("/1/download"), original)
+        self.assertEqual(self.get("/1/photo"), shot.read_bytes())
+        self.assertEqual(library.describe(file, self.url).published, 1)
+        self.assertFalse(json.loads(self.get("/1"))["has_setup"])
+
+    def test_gzip_requires_a_single_bounded_json_recording(self):
+        raw = self.file.read_bytes()
+        self.enterContext(patch.object(server.packages, "MAX_LAP", len(raw)))
+        body = gzip.compress(raw)
+        for encoded, content, status in (
+                (body[:-1], "application/json", 400),
+                (b"bad", "application/json", 400),
+                (body + gzip.compress(b""), "application/json", 400),
+                (gzip.compress(raw + b" "), "application/json", 413),
+                (body, "application/zip", 415)):
+            with self.subTest(status=status), self.assertRaises(HTTPError) as caught:
+                urlopen(Request(self.url + "/api/laps", data=encoded, headers={
+                    "Content-Type": content, "Content-Encoding": "gzip", "X-Author": "Driver"}))
+            self.assertEqual(caught.exception.code, status)
+            caught.exception.close()
+        self.assertEqual(json.loads(self.get())["total"], 0)
+        limit = len(raw) - 1
+        with patch.object(lap_upload, "MAX_SIZE", limit), patch.object(server, "MAX_SIZE", limit):
+            self.assertTrue(lap_upload.send(self.file, self.args))
+        self.assertEqual(self.get("/1/download"), raw)
+
     def test_photo_retries_independently_of_original_json(self):
         lap_photo.save(self.file, ("external", png()))
         queue = lap_upload.Outbox(self.args)
@@ -113,6 +179,24 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(json.loads(self.get())["total"], 1)
         self.assertFalse(list(queue.pending.iterdir()))
         self.assertTrue(lap_upload.send(self.file, self.args))
+
+    def test_finish_photo_can_follow_the_lap_reply_immediately(self):
+        lap_photo.save(self.file, ("external", png()))
+        finished = threading.Event()
+        reply = server.Handler.reply
+
+        def delayed_return(handler, status, *args, **kwargs):
+            reply(handler, status, *args, **kwargs)
+            if status == 201:
+                # The client can read the reply before the first handler returns.
+                finished.wait(5)
+
+        try:
+            with patch.object(server.Handler, "reply", delayed_return):
+                self.assertTrue(lap_upload.send(self.file, self.args))
+        finally:
+            finished.set()
+        self.assertEqual(self.get("/1/photo"), png())
 
     def test_photo_cannot_be_substituted_and_png_is_bounded(self):
         self.args.author = "Driver"
@@ -303,6 +387,30 @@ class SharingTests(unittest.TestCase):
         native_laps.import_one(self.root, source, folder, "", None)
         self.assertFalse(native_laps.pending(self.root))
         self.assertEqual(library.describe(lap_upload.folder_files(folder)[0]).image, png(16))
+
+    def test_driver_view_must_belong_to_the_finish_window(self):
+        source, pc, shot = self.native_attachments()
+        current = shot.rename(shot.with_name(shot.stem + "_current.png"))
+        finish = time.time() - 90
+        os.utime(source, (finish, finish))
+        os.utime(current, (finish + 1, finish + 1))
+        self.assertEqual(native_laps.picture(self.root, source.stem), ("current", png(16)))
+
+        # A queued render may capture a menu minutes after the lap. Keep it private.
+        current.touch()
+        self.args.dir = folder = self.root / "library"
+        queue = lap_upload.Outbox(self.args, prefix="human_")
+        with self.assertLogs("rubinho", level="WARNING"):
+            result = native_laps.import_one(self.root, source, folder, "", lambda _: queue)
+        self.assertIn("No photo", result)
+        self.assertEqual(current.read_bytes(), png(16))
+        share, = lap_upload.folder_files(folder)
+        details, image = lap_photo.read(share, share.read_bytes())
+        self.assertEqual(details["view"], "failed")
+        self.assertIsNone(image)
+        queue.drain()
+        self.assertEqual(self.get("/1/setup"), pc)
+        self.assertEqual(json.loads(self.get("/1"))["photo"], "failed")
 
     def test_native_json_conflict_cannot_attach_a_different_setup_or_photo(self):
         source, _, _ = self.native_attachments()

@@ -192,7 +192,7 @@ def has_track_exit(data, track):
         wheels = point.get("wheels", {})
         if not all(name in wheels for name in WHEELS):
             continue
-        projection = track.locate(point["x"], point["y"])
+        projection = track.locate(point["x"], point["y"], point.get("z"))
         if all(wheel_limit(track, point, wheels[name], projection) == "outside" for name in WHEELS):
             return True
     return False
@@ -210,7 +210,7 @@ class Trajectory:
         if self.previous is not None:
             self.length += distance(p, self.previous)
         self.previous = p
-        projection = self.track.locate(p["x"], p["y"]) if self.track else None
+        projection = self.track.locate(p["x"], p["y"], p.get("z")) if self.track else None
         wheels = {}
         for name, w in p.get("wheels", {}).items():
             status = wheel_limit(self.track, p, w, projection)

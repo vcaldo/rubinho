@@ -4,13 +4,15 @@ from collections import defaultdict
 
 CELL = 16  # m per spatial index cell
 RANGE = 30  # m from reference beyond which projection is ambiguous
+HEIGHT = 4  # m above or below the calibrated course surface
 MARGIN = 0.35  # m beyond each tyre edge, conservative allowance for stripe and hub projection
 
 
 class Track:
     def __init__(self, sections, outlines=None, road=None, *, level=None, layout=None,
-                 heights=None, edge_search=4):
+                 heights=None, edge_search=4, stacked=False):
         self.level, self.layout = level, layout
+        self.stacked = stacked
         self.edge_search = edge_search
         self.heights = heights or []
         self.sections = sections
@@ -36,7 +38,7 @@ class Track:
         return dict(sections=self.sections, road=self.road, outlines=self.outlines,
                     length=self.length, margin=MARGIN)
 
-    def locate(self, x, y):
+    def locate(self, x, y, z=None):
         """Project onto the reference, independent of start position or driven distance."""
         best, found = RANGE ** 2, None
         for i in self.cells.get((x // CELL, y // CELL), ()):
@@ -46,6 +48,11 @@ class Track:
                 continue
             along = max(0, min(along, size))
             dist = (x - a - along * dx) ** 2 + (y - b - along * dy) ** 2
+            # At the Suzuka bridge both decks share XY coordinates.
+            if self.stacked and z is not None:
+                if abs(z - self.heights[i]) > HEIGHT:
+                    continue
+                dist += (z - self.heights[i]) ** 2
             if dist < best:
                 best, found = dist, (i, (s + along) % self.length)
         return found

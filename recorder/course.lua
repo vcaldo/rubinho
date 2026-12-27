@@ -5,6 +5,7 @@ local RANGE = 30 -- m maximum distance from a reference segment
 local HEIGHT = 4 -- m from the surface, allowing for the vehicle reference point
 local WHEELS = {'FL', 'FR', 'RL', 'RR'}
 local verified = {}
+local selected
 
 ---------------------------------------------------------------- layout
 local function active(course)
@@ -21,8 +22,20 @@ local function active(course)
   return true
 end
 
+function M.choose(layout)
+  local level = (getCurrentLevelIdentifier() or ''):lower()
+  for _, course in ipairs(nativeSpec.courses) do
+    if course.level == level and course.choice and course.layout == layout then
+      selected = course
+      return true
+    end
+  end
+end
+
 function M.current()
   local level = (getCurrentLevelIdentifier() or ''):lower()
+  local choices = {}
+  local current
   for _, course in ipairs(nativeSpec.courses) do
     if level == course.level and active(course) then
       if verified[course] == nil then
@@ -34,15 +47,19 @@ function M.current()
           end
         end
       end
-      if verified[course] then return course end
-      return nil, 'Unsupported map version'
+      if not verified[course] then return nil, 'Unsupported map version' end
+      if not course.choice then return course end
+      choices[#choices+1] = {label = course.label, layout = course.layout}
+      if selected == course then current = course end
     end
   end
+  if current then return current, nil, choices end
+  if #choices > 0 then return nil, 'Choose a layout', choices end
   return nil, 'Unsupported track or layout'
 end
 
 function M.reset()
-  verified = {}
+  verified, selected = {}, nil
 end
 
 ---------------------------------------------------------------- limits
@@ -64,7 +81,7 @@ local function build(course)
   course.cells, course.segments = cells, segments
 end
 
-local function locate(course, x, y)
+local function locate(course, x, y, z)
   if not course.cells then build(course) end
   local cx, cy = math.floor(x/CELL), math.floor(y/CELL)
   local best, index = RANGE*RANGE
@@ -80,6 +97,10 @@ local function locate(course, x, y)
             if along >= -1 and along <= s[5]+1 then
               along = math.max(0, math.min(along, s[5]))
               local dist = (u-along*s[3])^2 + (v-along*s[4])^2
+              if course.stacked then
+                local dz = z-course.heights[k]
+                dist = math.abs(dz) <= HEIGHT and dist+dz*dz or math.huge
+              end
               if dist < best then best, index = dist, k end
             end
           end
@@ -119,7 +140,7 @@ local function outside(course, index, p, w)
 end
 
 function M.invalid(course, frame)
-  local index = locate(course, frame.x, frame.y)
+  local index = locate(course, frame.x, frame.y, frame.z)
   if not index or (course.heights[index] and math.abs(frame.z-course.heights[index]) > HEIGHT) then
     return 'Off course'
   end

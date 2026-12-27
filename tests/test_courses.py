@@ -12,14 +12,15 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 from beamng import outlap
 from installer import track as install
+from manager import lap_upload, library
 from recorder import game, native
 from shared import catalog, eligibility, recording, telemetry
-from tracks import interlagos, registry, spa
+from tracks import gp_strecke, interlagos, marina_bay, nordschleife, registry, spa, suzuka
 from web import analysis, server
 
 SPA_BRANCHES = {  # XY metres in the map, alongside other roads
@@ -27,6 +28,19 @@ SPA_BRANCHES = {  # XY metres in the map, alongside other roads
     "pit_lane": (140.25, -785.372),
     "bike_shortcut": (-529.667, 823.061),
     "kart_track": (286.4, 484.2),
+}
+# Midpoints between nonadjacent sections and between the two Nürburgring references, in metres.
+T13_GAP = (-306.812, -2094.543)
+BRANCHES = {  # XY metres on shortcuts, parallel lanes and the gaps between close sections
+    spa: SPA_BRANCHES,
+    suzuka: {"pit_lane": (564.762, 8.533), "moto": (19.2, 190.6),
+             "hairpin_bypass": (-592, -62), "west_pits": (-740.3, -189.6)},
+    marina_bay: {"pit_lane": (611.752, 49.892), "between_streets": (-400.845, -4.228)},
+    gp_strecke: {"pit_lane": (-488.829, -2340.764), "fast_chicane": (-558.7, -2203),
+                 "sprint": (-1153.5, -3034.9), "arena_bypass": (-966.7, -2711.6),
+                 "between_bends": (-1253.03, -3422.065), "between_layouts": T13_GAP},
+    nordschleife: {"pit_lane": (-346.511, -2000.356), "tourist": (832.4, -1225.7),
+                   "inside_banking": (2450.047, 1706.803), "between_layouts": T13_GAP},
 }
 
 
@@ -68,6 +82,28 @@ def lap(course, speed=50, *, cut=False, standing=False):
 
 
 class CourseTests(unittest.TestCase):
+    def test_suzuka_bridge_uses_the_correct_deck(self):
+        t = registry.calibration(suzuka)
+        lower, upper = 1515, 3098
+        self.assertLess(math.dist(t.segments[lower][:2], t.segments[upper][:2]), 1.3)
+        self.assertGreater(t.heights[upper] - t.heights[lower], 6)
+        for i in (lower, upper):
+            x, y = t.segments[lower][:2]
+            location = t.locate(x, y, t.heights[i] + .4)
+            self.assertLess(abs(location[0] - i), 2)
+        self.assertIsNone(t.locate(x, y, t.heights[upper] + 8))
+
+    def test_branches_and_edges(self):
+        from tests.in_game_course import ACCEPTED, frames
+        for c in BRANCHES:
+            t = registry.calibration(c)
+            for name, point in frames(c).items():
+                with self.subTest(layout=registry.title(c), sample=name):
+                    if name == "pit_lane":
+                        self.assertGreater(eligibility.gate_coordinates(point, c.GP_GATE)[1], c.GATE_HALF_WIDTH)
+                    data = dict(level=c.LEVEL, layout=c.LAYOUT, path=[point])
+                    self.assertEqual(catalog.has_track_exit(data, t), name not in ACCEPTED)
+
     def test_native_profiles_and_gate_direction(self):
         src = native.payload()[native.FILES[0]]
         spec = json.loads(src.split(b"[=[", 1)[1].split(b"]=]", 1)[0])
@@ -79,9 +115,10 @@ class CourseTests(unittest.TestCase):
                 self.assertEqual(profile["gate"], course.GP_GATE)
                 self.assertEqual(profile["signatures"], course.SIGNATURES)
                 self.assertEqual(profile["edgeSearch"], course.EDGE_SEARCH)
+                self.assertEqual(profile["stacked"], course is suzuka)
                 self.assertEqual(profile["checkpoints"], registry.checkpoints(course))
                 self.assertEqual(profile["margin"], .35)
-                self.assertEqual(len(profile["checkpoints"]), 11 if course is interlagos else 20)
+                self.assertEqual(len(profile["checkpoints"]), 11 if course is interlagos else len(course.STATIONS))
                 gate = course.GP_GATE
                 i, start = t.locate(gate["x"], gate["y"])
                 self.assertGreater(sum(a * gate["dir"][k] for a, k in zip(t.segments[i][2:4], "xy")), .98)
@@ -204,6 +241,50 @@ class CourseArchiveTests(unittest.TestCase):
             self.assertTrue(analysis.fetch(self.db, row["id"]))
         return row["id"]
 
+    def test_unknown_release_is_reported_and_left_private(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        folder = root / "recordings"
+        source = root / "20261226_123456_123456.json"
+        data = lap(gp_strecke)
+        raw = json.dumps(dict(data, map_version="unknown")).encode()
+        source.write_bytes(raw)
+        status, message = library.import_laps([source], root, folder, None, None, lambda *_: None)
+        self.assertEqual(status, "error")
+        self.assertIn("Unsupported map version", message)
+        self.assertFalse(folder.exists())
+        self.assertFalse(source.with_suffix(".imported").exists())
+        self.assertEqual(source.read_bytes(), raw)
+        request = Request(self.base + "/api/laps", data=raw,
+                          headers={"Content-Type": "application/json", "X-Author": "Offline"})
+        with patch.object(server, "rates", {}), self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=10)
+        with caught.exception as response:
+            self.assertEqual(response.code, 400)
+            self.assertIn("Unsupported map version", json.load(response)["error"])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM laps").fetchone()[0], 0)
+
+        key = self.save(data, analyse=False)
+        with self.db:
+            self.db.execute("UPDATE laps SET map_version='unknown' WHERE id=?", (key,))
+        self.assertIsNone(analysis.fetch(self.db, key))
+        self.assertEqual(self.get("/api/leaderboard?track=nurburgring&layout=gp")["laps"], [])
+
+    def test_retry_cannot_link_the_same_trajectory_to_another_layout(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = root / "human_test.json"
+        data = lap(gp_strecke)
+        key = self.save(data)
+        other = nordschleife
+        different = dict(data, layout=other.LAYOUT, gate=other.GP_GATE, reference=other.GP_REFERENCE)
+        raw = json.dumps(different).encode()
+        self.assertEqual(server.save(self.db, "Offline", raw), (409, None))
+        path.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError, "different layout"):
+            lap_upload.checked_upload(path, self.base, "Offline")
+        self.assertIsNone(lap_upload.published_id(path, raw, self.base))
+        path.write_bytes(json.dumps(data).encode())
+        self.assertEqual(lap_upload.checked_upload(path, self.base, "Offline"), ("skipped", key))
+
     def test_links_ranking_pagination_and_isolation(self):
         old = lap(interlagos)
         del old["layout"], old["map_version"]
@@ -273,3 +354,46 @@ class CourseArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.save(self.db, "Offline", json.dumps(dict(data, eligible=True)).encode())
         self.assertEqual(self.get("/api/laps?track=spa")["total"], 0)
+
+    def test_layout_links_leaderboards_and_forged_identity(self):
+        from web import courses
+        ids = {}
+        for c in (suzuka, marina_bay, gp_strecke, nordschleife):
+            with self.subTest(course=registry.title(c)):
+                route = "?" + courses.query(c)
+                data = lap(c)
+                for bad in (dict(map_version="next"), dict(layout="sprint"), dict(level="other"),
+                            dict(reference=spa.GP_REFERENCE), dict(eligible=True)):
+                    with self.assertRaises(ValueError):
+                        server.save(self.db, "Offline", json.dumps(dict(data, **bad)).encode())
+                slow = self.save(data)
+                fast = self.save(lap(c, 56))
+                ids[c] = fast
+                cut = lap(c, 60)
+                p = cut["path"][80]
+                track = registry.calibration(c)
+                i = track.locate(p["x"], p["y"], p["z"])[0]
+                row = track.sections[i]
+                p.update(sample(c, i, math.dist(row[:2], row[2:4]) / 2 + 2.4))
+                path = cut["path"]
+                cut["info"]["distance_m"] = sum(math.dist([a[k] for k in "xyz"], [b[k] for k in "xyz"])
+                                                for a, b in zip(path, path[1:]))
+                invalid = self.save(cut)
+                self.assertEqual(self.get(f"/api/laps/{invalid}")["reason"], "Track exit")
+                self.assertEqual(self.get("/api/laps" + route)["total"], 3)
+                ranks = self.get("/api/leaderboard" + route)["laps"]
+                self.assertEqual([(r["id"], r["position"], r["driver_best"]) for r in ranks],
+                                 [(fast, 1, 1), (slow, 2, 0)])
+                self.assertEqual(self.get("/api/track" + route)["layout"], c.LAYOUT)
+                encoded = route.replace("&", "&amp;")
+                for page in (f"/laps/{fast}", f"/analyze?ids={fast},{slow}", "/leaderboard" + route):
+                    html = self.get(page)
+                    self.assertIn(f'href="/leaderboard{encoded}"'.encode(), html)
+                    self.assertIn(f'{encoded[1:]}" selected'.encode(), html)
+                self.assertTrue(self.get(f"/api/compare?ids={fast},{slow}")["delta_s"][1])
+        for route in ("/api/track?track=nurburgring", "/api/leaderboard?track=nurburgring&layout=24h",
+                      f"/api/compare?ids={ids[gp_strecke]},{ids[nordschleife]}"):
+            with self.assertRaises(HTTPError) as caught:
+                self.get(route)
+            self.assertEqual(caught.exception.code, 400)
+            caught.exception.close()

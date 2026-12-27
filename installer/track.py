@@ -71,7 +71,7 @@ def verify(path, course=registry.DEFAULT):
             registry.verify_layout(archive, course)
     except (BadZipFile, EOFError, zlib.error, KeyError, TypeError, AttributeError, RuntimeError,
             ValueError, RecursionError) as exc:
-        raise ValueError(f"{path.name} is unreadable or incompatible with {course.NAME} GP.") from exc
+        raise ValueError(f"{path.name} is unreadable or incompatible with {registry.title(course)}.") from exc
 
 
 def check(folder, course=registry.DEFAULT):

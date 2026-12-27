@@ -107,7 +107,7 @@ async function loadLap() {
   const setup = lap.setup;
   document.title = lap.author + ' · Rubinho lap #' + lap.id;
   const course = el('#course').value;
-  el('#identity').textContent = [lap.track_name, lap.layout?.toUpperCase(), 'Lap #' + lap.id].filter(Boolean).join(' / ');
+  el('#identity').textContent = [lap.track_name, lap.layout_name || lap.layout?.toUpperCase(), 'Lap #' + lap.id].filter(Boolean).join(' / ');
   showResult(lap);
   el('#telemetry').textContent = [lap.map_version, lap.clock === 'simulation' ? 'Simulation' : 'Wall time',
     lap.start, lap.points + ' samples'].filter(Boolean).join(' · ');
