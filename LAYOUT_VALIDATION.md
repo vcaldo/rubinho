@@ -358,3 +358,30 @@ Chrome tested the download dialog for all six selections at 360 × 740 and 1280 
 | `Rubinho-Lap-Recorder-Windows-x64.zip` | 40,753,612 | `12f9711c93362cc7c16a18f474cb13d89fbb53b4ec72a4c3974239175d7c486e` |
 | `Rubinho-Installer-Linux-x86_64.tar.gz` | 62,061,285 | `4f2c597ce351e284bcea33065c9619aa12847469fafe29d4b340ae60d982e285` |
 | `latest.json` | 640 | `8622da0f6df70f3d978fb61eee7c340c32ee50c5157f928dba2aeaabd205469e` |
+
+## Published release
+
+The remote `main` branch reached [8ec9815](https://github.com/vcaldo/rubinho/commit/8ec98155afe8729d7c649b6686e69fd59b0c9e9d) by fast-forward. The source manifest for the 50 server files had SHA-256 `6960cbcbfeeb7b63dd001cad02410bec07d1d3944a807158796910c96354dd9e`. The 2.1.0 image passed isolated HTTP tests locally and on the server with an empty database. A SQLite online backup of the live 2.0.0 archive passed integrity checks on the host and off the host. Both copies had SHA-256 `e90fcffb65d5ee45e53e1493e169ca946bff3b0b5eaff658fd6f3aaa05d42486`.
+
+The rollout preserved the previous code and five downloads and installed the signed manifest last. Docker Compose rebuilt only Rubinho. The container started on December 27, 2026 at 16:53:18 UTC, passed its health check and ran as user 10001 with a read-only root filesystem. Its application files and the mounted downloads matched the release manifests.
+
+All five downloads passed GET and HEAD checks over HTTPS with the byte counts and hashes above. The published dialog listed five distinct GheoLei sources. An isolated Windows 2.0.0 client authenticated the published 2.1.0 update, waited for release of the busy executable, replaced it and retained the old copy. The 2.1.0 client reported no newer version. This did not update the maintainer's Windows app. On SteamOS the downloaded package matched the one tested. The existing Rubinho menu entry now starts the 2.1.0 executable. The previous entry was backed up and the 1.7.0 files remain available.
+
+The public leaderboard pages and API accepted the original [Interlagos](https://rubinho.dibre.fun/leaderboard?track=interlagos) and [Spa](https://rubinho.dibre.fun/leaderboard?track=spa) selections without a layout. They rejected Nürburgring without an explicit layout and eight unsupported variants with HTTP 400. Chrome on Linux rendered the six leaderboard links, the Suzuka and Nordschleife libraries, [lap 84](https://rubinho.dibre.fun/laps/84) and its [analysis](https://rubinho.dibre.fun/analyze?ids=84) over HTTPS. The historical lap still showed 1:53.106.
+
+After the background analysis completed, Windows and SteamOS independently checked the public archive at 16:56 UTC. The reports were byte-identical with SHA-256 `fd08a3833685bec6ebff8bc487650890f9ba30d84adf86ac67f83f764af76a63`. They verified pagination, ordering, positions, leader gaps, driver records, exclusion of exits and direct links. All six outlines, the 12 static assets, and lap 84 with 5,656 samples, splits, original download, external photo and configuration matched the private rehearsal. The configuration ZIP contained the vehicle save and its companion metadata.
+
+| Public leaderboard at that check | Recorded | Ranked | Excluded |
+|---|---:|---:|---:|
+| [Interlagos GP](https://rubinho.dibre.fun/leaderboard?track=interlagos&layout=gp) | 104 | 90 | 14 |
+| [Spa GP](https://rubinho.dibre.fun/leaderboard?track=spa&layout=gp) | 0 | 0 | 0 |
+| [Suzuka GP](https://rubinho.dibre.fun/leaderboard?track=suzuka&layout=gp) | 0 | 0 | 0 |
+| [Marina Bay GP](https://rubinho.dibre.fun/leaderboard?track=marina-bay&layout=gp) | 0 | 0 | 0 |
+| [Nürburgring GP-Strecke](https://rubinho.dibre.fun/leaderboard?track=nurburgring&layout=gp) | 0 | 0 | 0 |
+| [Nürburgring Nordschleife](https://rubinho.dibre.fun/leaderboard?track=nurburgring&layout=nordschleife) | 0 | 0 | 0 |
+
+The empty pages are the public results at rollout. All test uploads, including the cut fixtures and the historical Spa checks, stayed in the private archives. The three original GheoLei downloads still matched the map digests above after publication.
+
+The second online backup passed SQLite integrity and foreign key checks and had SHA-256 `7fe3aa52231f6a71091786992a2a2c4a79e40f2e542164a6ab5514a1efe9e4a2` both on and off the server. It contained every previous row in the recording, setup and photo tables unchanged, including 102 original recordings, 102 setups and 30 photos. Two new public submissions arrived with their setups and photos. The 104 analyses were current and no photo was pending.
+
+All 102 historical eligibility decisions, exclusion reasons, validity flags and split arrays matched. The decompressed analyses retained all previous values, including 556,925 samples, 2,227,700 wheel readings, 4,488 split entries and 813 events. The only new field in those views was the GP layout label. The service had no restarts or out-of-memory events during the checks.
