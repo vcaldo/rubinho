@@ -20,7 +20,8 @@ GP_LENGTH = 7003.099  # m along the horizontal painted reference
 GATE_HALF_WIDTH = 8.0  # m, just beyond the 14.91 m paint, short of the pit lane
 SHORT_START = 1080  # m before the GP line, on the approach to Blanchimont
 CHECKPOINT_RADIUS = 12  # m, keeps the bike route outside the Speakers checkpoint
-EDGE_SEARCH = 8  # sections on either side, the inside stripe at La Source has 0.3 m segments
+EDGE_SEARCH = 40  # sections each way to follow the compressed inside stripe at La Source
+END_MARGIN = 2  # m along the tangent, covers the gap between projections at the outer hairpin
 # Check the exit of La Source. The hairpin itself is wider than the checkpoint diameter.
 STATIONS = (340, 710, 1013, 1184, 1760, 2388, 2550, 2950, 3200, 3750, 3938, 4410, 4555,
             4850, 5200, 5600, 6080, 6400, 6644, 6706)  # m along the GP, including all nine split nodes

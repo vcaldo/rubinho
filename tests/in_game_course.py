@@ -11,7 +11,7 @@ from .check_edges import BENDS, INSIDE, across
 from .test_courses import BRANCHES, hubs, sample
 
 TIMEOUT = 15  # s for a loopback request
-ACCEPTED = {"inside", "kerb", "bridge_lower", "bridge_upper"} | {
+ACCEPTED = {"inside", "kerb", "bridge_lower", "bridge_upper", "la_source_outer"} | {
     f"near_{index}" for bends in BENDS.values() for index, _ in bends}
 EDGE_STATIONS = {"spa": 2050, "interlagos": 1100, "suzuka": 4780, "marina-bay": 193,
                  "nurburgring": 4050, "nordschleife": 18250}  # m along the reference
@@ -75,6 +75,8 @@ def frames(course):
     if course is registry.suzuka:
         inputs["bridge_lower"] = sample(course, 1515)
         inputs["bridge_upper"] = sample(course, 3098)
+    if course is registry.spa:
+        inputs["la_source_outer"] = across(track, 202, 2, INSIDE)
     for index, distance in BENDS.get(course, ()):
         inputs[f"near_{index}"] = across(track, index, 0, INSIDE)
         inputs[f"cut_{index}"] = across(track, index, 0, distance)

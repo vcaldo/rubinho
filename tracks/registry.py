@@ -5,7 +5,7 @@ import math
 from bisect import bisect_left
 from functools import lru_cache
 
-from shared.projection import MARGIN, Track
+from shared.projection import END_MARGIN, MARGIN, Track
 from . import gp_strecke, interlagos, marina_bay, nordschleife, spa, suzuka
 
 COURSES = (interlagos, spa, suzuka, marina_bay, gp_strecke, nordschleife)
@@ -70,7 +70,7 @@ def calibration(course):
     data = json.loads(course.REFERENCE.read_bytes())
     return Track(data["sections"], data["outlines"], level=course.LEVEL,
                  layout=course.LAYOUT, heights=data.get("heights"), edge_search=course.EDGE_SEARCH,
-                 stacked=getattr(course, "STACKED", False))
+                 stacked=getattr(course, "STACKED", False), end_margin=getattr(course, "END_MARGIN", END_MARGIN))
 
 
 def viewer_data(course):
@@ -99,7 +99,8 @@ def native_spec(course):
     track = calibration(course)
     return dict(**identity(course), gate=course.GP_GATE, length=course.GP_LENGTH, reference=course.GP_REFERENCE,
                 halfWidth=course.GATE_HALF_WIDTH, checkpoints=checkpoints(course), radius=course.CHECKPOINT_RADIUS,
-                sections=track.sections, heights=track.heights, stacked=track.stacked, margin=MARGIN, edgeSearch=track.edge_search)
+                sections=track.sections, heights=track.heights, stacked=track.stacked,
+                margin=MARGIN, edgeSearch=track.edge_search, endMargin=track.end_margin)
 
 
 def verify_layout(archive, course):

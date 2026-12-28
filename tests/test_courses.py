@@ -109,6 +109,8 @@ class CourseTests(unittest.TestCase):
             t = registry.calibration(c)
             for name, point in frames(c).items():
                 with self.subTest(layout=registry.title(c), sample=name):
+                    if name in ACCEPTED:
+                        self.assertIsNotNone(t.locate(point["x"], point["y"], point["z"]))
                     if name == "pit_lane":
                         self.assertGreater(eligibility.gate_coordinates(point, c.GP_GATE)[1], c.GATE_HALF_WIDTH)
                     data = dict(level=c.LEVEL, layout=c.LAYOUT, path=[point])
@@ -125,6 +127,7 @@ class CourseTests(unittest.TestCase):
                 self.assertEqual(profile["gate"], course.GP_GATE)
                 self.assertEqual(profile["signatures"], course.SIGNATURES)
                 self.assertEqual(profile["edgeSearch"], course.EDGE_SEARCH)
+                self.assertEqual(profile["endMargin"], 2 if course is spa else 1)
                 self.assertEqual(profile["stacked"], course is suzuka)
                 self.assertEqual(profile["checkpoints"], registry.checkpoints(course))
                 self.assertEqual(profile["margin"], .35)

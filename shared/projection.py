@@ -6,14 +6,16 @@ CELL = 16  # m per spatial index cell
 RANGE = 30  # m from reference beyond which projection is ambiguous
 HEIGHT = 4  # m above or below the calibrated course surface
 MARGIN = 0.35  # m beyond each tyre edge, conservative allowance for stripe and hub projection
+END_MARGIN = 1  # m beyond a segment end before skipping the projection
 
 
 class Track:
     def __init__(self, sections, outlines=None, road=None, *, level=None, layout=None,
-                 heights=None, edge_search=4, stacked=False):
+                 heights=None, edge_search=4, stacked=False, end_margin=END_MARGIN):
         self.level, self.layout = level, layout
         self.stacked = stacked
         self.edge_search = edge_search
+        self.end_margin = end_margin
         self.heights = heights or []
         self.sections = sections
         self.outlines = outlines or {}
@@ -44,7 +46,7 @@ class Track:
         for i in self.cells.get((x // CELL, y // CELL), ()):
             a, b, dx, dy, size, s = self.segments[i]
             along = (x - a) * dx + (y - b) * dy
-            if along < -1 or along > size + 1:
+            if along < -self.end_margin or along > size + self.end_margin:
                 continue
             along = max(0, min(along, size))
             dist = (x - a - along * dx) ** 2 + (y - b - along * dy) ** 2

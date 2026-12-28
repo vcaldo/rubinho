@@ -94,7 +94,7 @@ local function locate(course, x, y, z)
             local s = course.segments[k]
             local u, v = x-s[1], y-s[2]
             local along = u*s[3]+v*s[4]
-            if along >= -1 and along <= s[5]+1 then
+            if along >= -course.endMargin and along <= s[5]+course.endMargin then
               along = math.max(0, math.min(along, s[5]))
               local dist = (u-along*s[3])^2 + (v-along*s[4])^2
               if course.stacked then

@@ -1,4 +1,4 @@
-"""Sweep the four new references offline with python -B -m tests.check_edges."""
+"""Sweep the height-calibrated references offline with python -B -m tests.check_edges."""
 import math
 
 from shared import catalog
@@ -11,6 +11,7 @@ EXCURSIONS = (2.35, 4, 5, 7)  # m beyond either calibrated stripe
 # Section indices and offsets in metres at tight bends where the inside paint
 # turns much more sharply than the midline. Also checked in the game VM.
 BENDS = {
+    registry.spa: ((183, 2.35), (190, 4), (209, 7)),
     registry.suzuka: ((1450, 7), (3414, 4)),
     registry.marina_bay: ((1762, 2.35),),
     registry.gp_strecke: ((427, 2.35), (447, 7), (804, 2.35)),
