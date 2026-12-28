@@ -65,11 +65,16 @@ ai = {
 }
 
 local lab = dofile('beamng/lapLab.lua')
-local clock, writes = nil, 0
+local clock, discard, writes = nil, nil, 0
 local warning = false
 be = {}
 function be:executeJS(js)
   writes = writes + 1
+  if js:find('rubinho-discard', 1, true) then
+    discard = js:match('notice.textContent = "([^"]+)"')
+    assert(discard or js:find('remove()', 1, true))
+    return
+  end
   local color = js:match("style.color='([^']+)'")
   if color then
     warning = color == '#ffda25'
@@ -472,7 +477,9 @@ do
   end
   function photograph(_, key) photos[key] = true end
   guihooks = {trigger=function(_, data) hud = data end}
-  function ui_message() end
+  local notice
+  function ui_message(text) notice = text end
+  function be:getPlayerVehicleID() return obj:getID() end
   simTimeAuthority = {getPause=function() return false end}
   local mod = dofile('recorder/mod/lua/ge/extensions/rubinhoRecorder.lua')
   assert(not mod.state().continuous)
@@ -523,9 +530,24 @@ do
     assert(lap.lap == i and lap.path[1].t == 0 and lap.path[#lap.path].t == 114)
     if i > 1 then assert(lap.run_id ~= laps[i-1].run_id) end
   end
+  -- A cut after a saved finish must warn, preserve the count and wait for a fresh crossing.
+  courseRules.invalid = function() return 'Track exit' end
   pass(404, -12, 30)
+  mod.onUpdate(0, 60)
+  assert(hud.status == 'ready' and hud.saved == 3 and not clock)
+  assert(hud.label == 'Track exit · Cross again' and notice == 'Rubinho: ' .. hud.label)
+  mod.onUpdate(4.5, 0)
+  assert(discard == 'TRACK LIMITS EXCEEDED')
+  courseRules.invalid = function() end
+  pass(1, -1, 0)
+  pass(2, 1, 0)
+  mod.onUpdate(0, 2)
+  assert(hud.status == 'timing' and hud.label == 'Recording lap' and hud.saved == 3 and not discard)
+  mod.onVehicleResetted(1)
+  mod.onUpdate(0, .1)
+  assert(discard == 'RESET' and not clock)
   mod.command('cancel')
-  assert(not mod.isRecording() and #laps == 3 and moves == 2)
+  assert(not mod.isRecording() and #laps == 3 and moves == 2 and not discard)
   local markers = 0
   for path in pairs(files) do if path:match('%.publish$') then markers = markers+1 end end
   assert(markers == 3)

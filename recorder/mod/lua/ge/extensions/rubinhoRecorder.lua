@@ -140,8 +140,35 @@ local function saveCompleted(a, state)
   while a.saved < #state.laps do finishNative(a, state) end
 end
 
+-- The timer belongs to the discarded lab. Keep the reason visible in its place
+-- while the replacement lab waits for a new forward crossing, even without the app.
+local function discardNotice(a, reason)
+  if a.notice == reason then return end
+  a.notice = reason
+  if not reason then
+    be:executeJS("document.getElementById('rubinho-discard')?.remove()")
+    return
+  end
+  local title = reason == 'Track exit' and 'TRACK LIMITS EXCEEDED' or reason:upper()
+  be:executeJS([[
+    (() => {
+      let notice = document.getElementById('rubinho-discard');
+      if (!notice) {
+        notice = document.createElement('div');
+        notice.id = 'rubinho-discard';
+        notice.style.cssText = 'position:fixed;top:2%;left:50%;transform:translateX(-50%);' +
+          'z-index:10000;pointer-events:none;background:#ffda25;color:#151515;' +
+          'font:bold min(2.2vw,24px)/1.4 Arial,sans-serif;padding:7px 14px;border-radius:6px;white-space:nowrap';
+        document.body.appendChild(notice);
+      }
+      notice.textContent = ]] .. string.format('%q', title) .. [[;
+    })()
+  ]])
+end
+
 local function stopNative()
   if attempt then
+    discardNotice(attempt)
     local lab = attempt.lab
     attempt = nil
     if lab then lab.onExtensionUnloaded() end
@@ -355,12 +382,16 @@ local function tickNative(dtReal, dtSim)
       a.lab.onExtensionUnloaded()
       a.id = newId()
       armNative(a)
+      discardNotice(a, detail)
       detail = detail .. ' · Cross again'
       return 'ready'
     end
     return 'discarded'
   end
-  if state.cuts[1] then detail = nil end
+  if state.cuts[1] and detail then
+    discardNotice(a)
+    detail = nil
+  end
   return state.cuts[1] and 'timing' or 'ready'
 end
 
