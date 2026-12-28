@@ -1,7 +1,7 @@
 """Version of the local Rubinho distribution."""
 import re
 
-VERSION = "2.1.1"
+VERSION = "2.1.2"
 LINUX_ARCHIVE = "Rubinho-Installer-Linux-x86_64.tar.gz"
 WINDOWS_PORTABLE = "Rubinho-Lap-Recorder-Windows-x64.zip"
 

@@ -44,7 +44,7 @@ Choose **Analyze Lap** in the [library](https://rubinho.dibre.fun/) or [leaderbo
 
 ### Windows installer
 
-**Rubinho Installer 2.1.1** installs and verifies the native recorder. The mod records with BeamNG alone. Open the app after driving and keep it open while it imports and sends laps. All desktop packages include Python and Qt. Get the package for your system from the [download dialog](https://rubinho.dibre.fun/) when available. Check the displayed SHA-256 against the file you downloaded.
+**Rubinho Installer 2.1.2** installs and verifies the native recorder. The mod records with BeamNG alone. Open the app after driving and keep it open while it imports and sends laps. All desktop packages include Python and Qt. Get the package for your system from the [download dialog](https://rubinho.dibre.fun/) when available. Check the displayed SHA-256 against the file you downloaded.
 
 For a portable Windows installation, extract the entire ZIP into a writable folder and run `Rubinho Lap Recorder.exe` inside. Keep `_internal` next to it. This skips Start menu shortcuts and uninstaller registration. Recordings and preferences still use your Windows profile.
 

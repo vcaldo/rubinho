@@ -1,4 +1,4 @@
-Rubinho Installer 2.1.1 for BeamNG.drive 0.41 (Steam)
+Rubinho Installer 2.1.2 for BeamNG.drive 0.41 (Steam)
 
 Set up once
 -----------
@@ -61,6 +61,8 @@ In Continuous, stop and hold the brake. Record and Restart place the car
 1,080 m before the line. Wait for the prompt to drive. Each valid finish
 saves one lap and starts another. Stop discards only the unfinished lap.
 A cut, missed checkpoint, reset or teleport invalidates the current lap.
+The yellow banner shows the reason until you cross the line again.
+TRACK LIMITS EXCEEDED means all four loaded tyres went beyond the limit.
 
 No desktop app or MCP server is needed. Optional desktop short starts
 require One Lap and the single-player MCP server. Connect in Driving guide
