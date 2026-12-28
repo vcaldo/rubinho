@@ -48,6 +48,15 @@ def waiting(result):
     return ""
 
 
+def launch_action(control, app, course):
+    status = app.installation
+    control.setVisible(course is app.profile and status.tracks[course].state == "verified")
+    control.setEnabled(bool(app.can_launch()))
+    control.setText("Opening…" if "launch" in app.jobs else
+                    "Switch track…" if status.game.state == "open" else "Open BeamNG…")
+    control.setAccessibleName(f"{control.text()} · {registry.title(course)}")
+
+
 class Page(QWidget):
     def __init__(self, window):
         super().__init__()
@@ -81,7 +90,8 @@ class Overview(Page):
         intro.addWidget(self.title)
         intro.addWidget(self.detail)
         intro.addSpacing(5)
-        intro.addLayout(row(self.go, None))
+        self.launch = button("Open BeamNG…", window.open_track)
+        intro.addLayout(row(self.go, self.launch, None))
         content.addLayout(intro, 3)
         art = stack(gap=4)
         self.circuit = Circuit()
@@ -156,6 +166,7 @@ class Overview(Page):
         self.detail.setText(detail)
         self.go.setText(action)
         self.go.setEnabled("install" not in app.jobs)
+        launch_action(self.launch, app, app.profile)
         self.course.setText(f"{app.profile.NAME.upper()}  /  {registry.layout_name(app.profile)}")
         self.circuit.select(app.profile)
         game = result.game
@@ -216,11 +227,13 @@ class TrackPanel(QWidget):
         details.addWidget(self.detail)
         details.addSpacing(4)
         self.select = button("Select", lambda: page.app.select_course(course))
+        self.launch = button("Open BeamNG…", page.win.open_track, role="primary")
         get = button("Get map", lambda: page.win.web(course.DISTRIBUTION), "external", "subtle")
         self.install = button("Install ZIP…", self.add_zip, "download")
         self.open = button("Open mods", page.open_mods, "folder")
         for item in (self.select, get, self.install, self.open):
             item.setAccessibleName(f"{item.text()} · {registry.title(course)}")
+        details.addWidget(self.launch, 0, Qt.AlignLeft)
         details.addLayout(row(self.select, self.install, self.open, get, None, gap=7))
 
     def add_zip(self):
@@ -235,9 +248,10 @@ class TrackPanel(QWidget):
         self.status.show_text(status.title + ("  ·  Selected" if picked else ""), status.tone)
         self.detail.setText(break_long_words(status.detail))
         self.select.setVisible(not picked)
-        self.select.setEnabled(not app.attempt)
+        self.select.setEnabled(not app.attempt and "launch" not in app.jobs)
+        launch_action(self.launch, app, self.course)
         self.install.setVisible(status.state == "missing")
-        self.install.setEnabled(not waiting(result) and "install" not in app.jobs)
+        self.install.setEnabled(not waiting(result) and app.jobs.isdisjoint({"install", "launch"}))
         self.open.setVisible(status.state != "missing" and bool(result.folder))
 
 

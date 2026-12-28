@@ -5,15 +5,16 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QLockFile, QTimer, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPalette, QPixmap
-from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QInputDialog, QMainWindow,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QFileDialog, QInputDialog, QMainWindow,
                                QMessageBox, QScrollArea, QStackedWidget, QWidget)
 
-from manager import checks, pages
+from manager import checks, launch, pages
 from manager.app import UI_POLL, RecorderWindow
 from manager.widgets import (MINT, TEXT, Progress, StatusLine, button, card, label, line,
                              mark, row, stack, symbol)
 from shared import storage
 from shared.release import VERSION
+from tracks import registry
 
 PAGES = {
     "overview": ("Overview", pages.Overview),
@@ -237,6 +238,66 @@ class Window(QMainWindow):
                                                   str(self.model.user or self.model.paths.home))
         if folder:
             self.model.change_folder(folder)
+
+    def open_track(self):
+        app = self.model
+        if not app.can_launch():
+            return
+        course = app.profile
+        title = registry.title(course)
+        if app.installation.game.state == "open":
+            if self.ask(f"Switch to {title}?",
+                        "Changing maps ends the current session. Save any changes and stop the car first. "
+                        "Rubinho will use the local MCP server in single player and keep the current car "
+                        "if its configuration is available. Press Record when ready."):
+                app.open_track(True)
+            return
+
+        executable = None
+        if sys.platform == "win32":
+            executable = launch.windows_executable()
+            if not executable:
+                path, _ = QFileDialog.getOpenFileName(self, "Find BeamNG in Bin64", "", f"BeamNG ({launch.EXE})")
+                if not path:
+                    return
+                executable = Path(path)
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Open BeamNG")
+        dialog.setFixedWidth(460)
+        body = stack(dialog, padding=22, gap=14)
+        body.addWidget(label(title, "section"))
+        method = "without Steam" if sys.platform == "win32" else "through Steam"
+        body.addWidget(label(f"Start Freeroam {method} at the default spawn point. "
+                             "Press Record in the HUD when ready."))
+        cars = QComboBox()
+        cars.setAccessibleName("Vehicle configuration")
+        cars.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        for key in launch.recent_vehicles(app.user):
+            cars.addItem(("Last selected · " if not cars.count() else "") + key, key)
+        cars.addItem("BeamNG default")
+
+        def browse():
+            path, _ = QFileDialog.getOpenFileName(dialog, "Saved vehicle", str(app.user / "vehicles"),
+                                                  "BeamNG configuration (*.pc)")
+            if path:
+                try:
+                    key = launch.saved_vehicle(app.user, Path(path))
+                except (ValueError, OSError):
+                    self.warn("Choose a .pc file under vehicles/<model> in the current BeamNG user folder.")
+                    return
+                if cars.findData(key) == -1:
+                    cars.addItem(key, key)
+                cars.setCurrentIndex(cars.findData(key))
+
+        body.addLayout(row(cars, button("Browse…", browse)))
+        body.addWidget(label("Browse for a saved .pc configuration or change vehicles in Freeroam.", "muted"))
+        if getattr(course, "CHOICE", False):
+            body.addWidget(label(f"Choose {registry.layout_name(course)} in the Rubinho HUD.", "strong"))
+        body.addLayout(row(None, button("Cancel", dialog.reject),
+                           button("Open BeamNG", dialog.accept, role="primary")))
+        if dialog.exec() == QDialog.Accepted:
+            app.open_track(False, cars.currentData(), executable)
+        dialog.deleteLater()
 
     def install_mod(self):
         unknown = self.model.installation.mod.state == "unknown"

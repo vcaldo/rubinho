@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from installer import folders, track
-from manager import checks, lap_upload, library, migration, recorder_update as updater, transfers
+from manager import checks, lap_upload, launch, library, migration, recorder_update as updater, transfers
 from manager.controls import Controls
 from manager.desktop import Attempt, driver_names, remove_setups, saved_setups
 from manager.preferences import Preferences, capture_choice
@@ -210,6 +210,31 @@ class RecorderWindow:
         self.profile = course
         self.show(f"Selected {registry.title(course)}. All supported laps still import.", "good")
 
+    def can_launch(self):
+        return (self.user and self.installation and not self.attempt
+                and not (self.connection and self.connection.get("native"))
+                and self.jobs.isdisjoint({"install", "launch"})
+                and self.installation.game.state in ("open", "closed")
+                and self.installation.tracks[self.profile].state == "verified")
+
+    def open_track(self, running, vehicle=None, executable=None):
+        if not self.can_launch():
+            return
+        user, course = self.user, self.profile
+
+        def finished(text):
+            self.show(text, "good")
+            self.refresh()
+
+        def failed(error):
+            self.show(str(error) if isinstance(error, ValueError) else
+                      "Check the game installation, selected track and running processes.", "warn")
+            self.refresh()
+
+        self.show(f"Opening {registry.title(course)} in BeamNG…")
+        self.task("launch", lambda: launch.open_track(user, course, running, vehicle, executable),
+                  finished, failed)
+
     def save_driver(self, name):
         try:
             self.pref.save_driver(name)
@@ -260,6 +285,9 @@ class RecorderWindow:
         self.sync_privacy()
 
     def install(self, course=None, source=None, *, replace_unknown=False):
+        if "launch" in self.jobs:
+            self.show("Wait for BeamNG to finish opening.", "warn")
+            return
         folder, sharing = self.user, self.pref.upload
         if not folder:
             self.show("Choose your BeamNG user folder first.", "warn")
@@ -429,7 +457,7 @@ class RecorderWindow:
                 self.restart_request = request
 
     def start(self, request=None, *, restart=False):
-        if self.attempt or not self.user or not self.ready:
+        if self.attempt or not self.user or not self.ready or "launch" in self.jobs:
             return
         self.dirty = True
         status = checks.active_map(self.connection, self.profile)

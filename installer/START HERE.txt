@@ -1,4 +1,4 @@
-Rubinho Installer 2.1.3 for BeamNG.drive 0.41 (Steam)
+Rubinho Installer 2.2.0 for BeamNG.drive 0.41 (Steam)
 
 Set up once
 -----------
@@ -32,6 +32,13 @@ release enabled per track in BeamNG's Mod Manager.
 
 For Nürburgring, choose GP-Strecke or Nordschleife in the HUD and select
 the same layout in Tracks for desktop control.
+
+Open BeamNG from Overview or Tracks to start the selected verified map in
+Freeroam. Windows uses -nosteam. Steam Deck uses Steam and Proton. Pick a
+recent configuration or BeamNG default. Press Record when ready.
+If the game is open, Switch track uses Options > Advanced > Enable MCP
+server in single player. Save changes, finish recording and stop the car
+first. Changing maps ends the current session. Check the layout in the HUD.
 
 Choose your privacy
 -------------------

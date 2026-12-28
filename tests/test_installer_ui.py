@@ -129,6 +129,51 @@ class InstallerUI(unittest.TestCase):
         self.w.begin()
         self.until(lambda: self.model.installation and not self.model.jobs)
 
+    def test_open_selected_track_and_confirm_switch_without_desktop_controls(self):
+        from manager import launch, window
+        from PySide6.QtWidgets import QPushButton
+        course = registry.COURSES[2]
+        self.enterContext(patch.object(checks, "track_status", return_value=checks.Status("verified", "OK", "")))
+        self.enterContext(patch.object(launch, "windows_executable", return_value=Path("game")))
+        self.enterContext(patch.object(launch, "recent_vehicles", return_value=["vivace/race_SQ"]))
+        run = self.enterContext(patch.object(launch, "open_track", return_value="Opening"))
+        self.start()
+        self.w.resize(780, 545)
+        self.w.navigate("tracks")
+        tracks = self.w.pages["tracks"]
+        tracks.panels[2].select.click()
+        self.until(lambda: tracks.panels[2].launch.isVisible())
+        self.assertEqual(self.w.area.currentWidget().horizontalScrollBar().maximum(), 0)
+        self.assertFalse(tracks.panels[0].launch.isVisible())
+
+        def accept():
+            dialog = self.qt.activeModalWidget()
+            if dialog:
+                for button in dialog.findChildren(QPushButton):
+                    if button.text() == "Open BeamNG":
+                        button.click()
+                        return
+                dialog.reject()
+
+        window.QTimer.singleShot(0, accept)
+        tracks.panels[2].launch.click()
+        self.until(lambda: not self.model.jobs)
+        self.assertEqual(run.call_args.args[:4], (self.user, course, False, "vivace/race_SQ"))
+        self.images.return_value = ["beamng.drive.x64.exe"]
+        self.model.recheck()
+        self.w.navigate("overview")
+        control = self.w.pages["overview"].launch
+        self.until(lambda: control.text() == "Switch track…")
+        self.assertEqual(self.w.area.currentWidget().horizontalScrollBar().maximum(), 0)
+        with patch.object(self.w, "ask", side_effect=[False, True]):
+            control.click()
+            self.assertEqual(run.call_count, 1)
+            control.click()
+        self.until(lambda: not self.model.jobs)
+        self.assertEqual(run.call_args.args, (self.user, course, True, None, None))
+        self.assertFalse(self.model.controls.enabled.is_set())
+        self.assertIsNone(self.model.attempt)
+
     def test_first_run_closed_game_install_and_disabled_copy_recovery(self):
         self.images.return_value = ["beamng.drive.x64.exe"]
         self.start()

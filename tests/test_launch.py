@@ -3,10 +3,13 @@ import ctypes
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from bench import ai as ai_lap
+from manager import launch
 from shared import telemetry
 
 
@@ -16,6 +19,50 @@ class LaunchTests(unittest.TestCase):
 
     def test_mod_controls(self):
         self.run_lua("tests/recorder_mod.lua")
+
+    def test_freeroam_switch_guards(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "switch.lua"
+            path.write_text("""
+local target = 'gheo_interlagos'
+local function switch()
+""" + launch.SWITCH + """
+end
+local function yes() return true end
+local function no() return false end
+MPCoreNetwork = {isMPSession = yes}
+assert(switch():find('multiplayer'))
+MPCoreNetwork = nil
+core_gamestate = {loading = yes, state = {state = 'freeroam'}}
+assert(switch():find('loading'))
+core_gamestate.loading = no
+function getCurrentLevelIdentifier() return 'other' end
+career_career = {isActive = yes}
+assert(switch():find('main menu'))
+career_career = nil
+gameplay_missions_missionManager = {getForegroundMissionId = yes}
+assert(switch():find('main menu'))
+gameplay_missions_missionManager = nil
+extensions = {rubinhoRecorder = {isRecording = yes}}
+assert(switch():find('recording'))
+extensions.rubinhoRecorder.isRecording = no
+local speed = 5
+local function velocity() return {length = function() return speed end} end
+be = {getPlayerVehicle = function() return {getVelocity = velocity} end}
+assert(switch():find('Stop'))
+speed = 0
+function getCurrentLevelIdentifier() return target end
+assert(switch() == 'same')
+core_gamestate.state.state = 'menu'
+function getCurrentLevelIdentifier() return nil end
+function be.getPlayerVehicle() return nil end
+freeroam_freeroam = {startFreeroamByName = function(name, spawn, delayed, car)
+  assert(name == target and not spawn and not delayed and not car)
+  return true
+end}
+assert(switch() == 'loading')
+""", encoding="utf-8")
+            self.run_lua(str(path))
 
     def run_lua(self, path):
         # A standalone Lua 5.1 VM is optional. No game files or Python bindings are needed.
