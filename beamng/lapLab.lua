@@ -692,7 +692,14 @@ local function accept(id, t, frame)
   if crossed or ((run.lapStart or run.opts.startIndex) and t >= (run.nextSample or 0)) then
     if native and native.invalid then
       local reason = native.invalid(frame)
-      if reason then run.status = reason; return end
+      -- Keep the start gate strict (including pit lane crossings). Only a
+      -- timed native Continuous lap can carry an exit through to the finish.
+      if reason == 'Track exit' and run.opts.laps == 0 and run.lapStart then
+        warnTrackLimits(run.opts.startToken, #run.laps + 1)
+      elseif reason then
+        run.status = reason
+        return
+      end
     end
     frame.t = t
     run.trace[#run.trace + 1] = frame
@@ -705,8 +712,14 @@ local function accept(id, t, frame)
     run.cuts[#run.cuts + 1] = run.offset + #run.trace
     if run.lapStart then
       run.laps[#run.laps + 1] = t - run.lapStart
-      displayTime(run.laps[#run.laps], #run.laps)
-      hold = RESULT_HOLD
+      if native and run.warnings[#run.laps] then
+        -- Do not carry the yellow warning into the next timed lap.
+        hold = 0
+        displayTime(0, #run.laps + 1)
+      else
+        displayTime(run.laps[#run.laps], #run.laps)
+        hold = RESULT_HOLD
+      end
       if run.opts.laps ~= 0 and #run.laps >= (run.opts.laps or 2) then
         -- the last timed lap is done; the AI is still on its extra lap
         run.status = 'finished'
@@ -739,6 +752,7 @@ local function state()
     label = r.label, status = r.status, t = r.t, laps = r.laps, gearbox = r.gearbox,
     phase = r.phase, car = r.car, resetAt = r.resetAt, modeChange = r.modeChange, released = r.released,
     cuts = r.cuts, samples = r.offset + #r.trace, lastTime = r.lastTime,
+    warnings = r.opts.native and r.warnings or nil,
     shortStart = r.opts.startIndex, startToken = r.opts.startToken, entry = r.entry,
     speed = veh and veh:getVelocity():length() or 0, topSpeed = r.maxSpeed, damage = r.maxDamage,
   }

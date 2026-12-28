@@ -116,6 +116,7 @@ local function finishNative(a, state)
     driver = a.driver, transmission = trace[1].transmission,
     clock = 'simulation', start = trace[1].v >= nativeSpec.rolling and 'rolling' or 'standing', units = nativeSpec.units,
     reference = course.reference, gate = course.gate, path = trace,
+    track_exit = state.warnings[n],
     info = {time_s = state.laps[n], distance_m = length, top_speed_kmh = peak * 3.6, points = #trace}
   }
   local base = DIR .. a.key
@@ -373,7 +374,8 @@ local function tickNative(dtReal, dtSim)
     saveCompleted(a, state)
     if not continuous then return 'localSave' end
     refresh()
-    message('Lap ' .. a.count .. ' saved')
+    local suffix = state.warnings[a.saved] and ' · Track limits' or ''
+    message('Lap ' .. a.count .. ' saved' .. suffix)
   end
   if state.status ~= 'running' or state.t - a.since > MAX_TIME then
     detail = state.status == 'running' and 'Attempt timed out' or state.status

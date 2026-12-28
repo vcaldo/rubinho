@@ -8,7 +8,7 @@ Select the circuit and layout above the library. Each choice filters recordings,
 
 Select **Skip AI laps** to skip scanning the AI archive and any configured AI folder. The tab remembers this choice across refreshes. Clear it to restore the previous AI folder.
 
-The **Track limits** badge marks a lap with at least one sample showing all four tyres outside the calibrated lines. Detected exits and failed course checks exclude laps from the leaderboard. The **Exit** control only changes the events shown during inspection. Missing wheel data or calibration can prevent detection.
+The **Track limits** badge marks a native warning or a sample showing all four tyres outside the calibrated lines. The leaderboard hides those laps before choosing each run's best. **Include exits** shows them while keeping other course checks in force. The **Exit** control only changes the events shown during inspection. Missing wheel data or calibration can prevent detection.
 
 ## Live telemetry
 

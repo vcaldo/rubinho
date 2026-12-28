@@ -157,6 +157,7 @@ nav [aria-pressed=true] { color:white; background:#28303a; border-color:#373e47 
 .ranking .track,.ranking .detail,.ranking .speed { display:none }
 #filters { display:grid; gap:15px; padding:3px 16px 16px }
 #filters label { display:grid; gap:5px; min-width:0; color:var(--muted); font-size:12px }
+#filters .includeExits { display:flex; align-items:center; min-height:32px }
 #filters select { margin:0; width:100%; padding:7px; font-size:14px }
 #filters button { color:var(--blue); font-size:13px; padding:8px; background:none }
 #filters button:hover { background:#20262e }

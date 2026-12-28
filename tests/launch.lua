@@ -439,6 +439,23 @@ assert(lab.state().status == 'incomplete or reversed lap' and #lab.state().laps 
 continuous()
 rules.invalid = function() return 'Track exit' end
 pass(5, 1, 5)
+assert(lab.state().status == 'running' and lab.state().warnings[1] and warning)
+rules.invalid = function() return 'Off course' end
+pass(6, 1, 6)
+assert(lab.state().status == 'Off course' and #lab.state().laps == 0)
+lab.stop()
+assert(not warning and not clock)
+rules.invalid = function() return 'Track exit' end
+assert(lab.arm(0, nil, rules) == 'ok')
+pass(1, -1, 0)
+pass(2, 1, 0)
+assert(lab.state().status == 'Track exit' and #lab.state().cuts == 0)
+rules.invalid = nil
+assert(lab.arm(1, nil, rules) == 'ok')
+pass(1, -1, 0)
+pass(2, 1, 0)
+rules.invalid = function() return 'Track exit' end
+pass(3, 1, 5)
 assert(lab.state().status == 'Track exit' and #lab.state().laps == 0)
 lab.stop()
 
@@ -520,34 +537,49 @@ do
   assert(moves == 2)
   assert(#laps == 0 and mod.setContinuous(false) ~= 'ok')
   for i = 1, 3 do
+    if i == 2 then
+      courseRules.invalid = function() return 'Track exit' end
+      pass(120, 1, 5)
+      mod.onUpdate(0, 4)
+      assert(hud.status == 'timing' and warning and not discard and clock == '0:04.00')
+      courseRules.invalid = function() end
+      mod.onUpdate(1, 1)
+      assert(warning and clock == '0:05.00' and hud.saved == 1)
+    end
     finish(2+(i-1)*114)
-    mod.onUpdate(0, 114)
+    mod.onUpdate(0, i == 2 and 109 or 114)
     assert(mod.poll('manager', 'idle', true).native and hud.saved == i)
     local lap = laps[i]
+    assert((lap.track_exit == true) == (i == 2))
+    if i == 2 then
+      assert(not warning and clock == '0:00.00' and notice:find('Track limits'))
+      assert(lap.path[2].t == 4 and hud.status == 'timing')
+    end
     local key = lap.run_id:match('^human_native_(.+)$')
     local base = '/settings/rubinho/laps/' .. key
     assert(files[base .. '.json'] == lap and files[base .. '.publish'].enabled and photos[key])
     assert(lap.lap == i and lap.path[1].t == 0 and lap.path[#lap.path].t == 114)
     if i > 1 then assert(lap.run_id ~= laps[i-1].run_id) end
   end
-  -- A cut after a saved finish must warn, preserve the count and wait for a fresh crossing.
+  -- A reset still discards a flagged lap and waits for a new crossing.
   courseRules.invalid = function() return 'Track exit' end
   pass(404, -12, 30)
   mod.onUpdate(0, 60)
-  assert(hud.status == 'ready' and hud.saved == 3 and not clock)
-  assert(hud.label == 'Track exit · Cross again' and notice == 'Rubinho: ' .. hud.label)
-  mod.onUpdate(4.5, 0)
-  assert(discard == 'TRACK LIMITS EXCEEDED')
+  assert(hud.status == 'timing' and hud.saved == 3 and warning and clock == '1:00.00')
+  mod.onVehicleResetted(1)
+  mod.onUpdate(0, .1)
+  assert(discard == 'RESET' and not clock and not warning)
   courseRules.invalid = function() end
   pass(1, -1, 0)
   pass(2, 1, 0)
   mod.onUpdate(0, 2)
   assert(hud.status == 'timing' and hud.label == 'Recording lap' and hud.saved == 3 and not discard)
-  mod.onVehicleResetted(1)
-  mod.onUpdate(0, .1)
-  assert(discard == 'RESET' and not clock)
+  courseRules.invalid = function() return 'Track exit' end
+  pass(3, 1, 5)
+  assert(warning)
   mod.command('cancel')
-  assert(not mod.isRecording() and #laps == 3 and moves == 2 and not discard)
+  assert(not mod.isRecording() and #laps == 3 and moves == 2 and not discard and not warning and not clock)
+  courseRules.invalid = function() end
   local markers = 0
   for path in pairs(files) do if path:match('%.publish$') then markers = markers+1 end end
   assert(markers == 3)

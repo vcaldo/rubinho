@@ -304,7 +304,8 @@ class CourseArchiveTests(unittest.TestCase):
         historical = self.save(old)
         slow = self.save(lap(spa, 44))
         fast = self.save(lap(spa, 52))
-        cut = self.save(lap(spa, 53, cut=True))
+        # Sample the excursion within the telemetry gap limit.
+        cut = self.save(lap(spa, 70, cut=True))
         pending = self.save(lap(spa, 48), analyse=False)
         held = self.save(lap(spa, 49, standing=True))
         route = "?track=spa&layout=gp"
@@ -320,6 +321,12 @@ class CourseArchiveTests(unittest.TestCase):
             last = self.get("/api/leaderboard" + route + "&before=" + str(first["next_before"]))
             self.assertEqual([(x["id"], x["position"]) for x in last["laps"]], [(held, 1)])
             self.assertIsNone(last["next_before"])
+            included = "/api/leaderboard" + route + "&include_exits=1"
+            first = self.get(included)
+            self.assertEqual([x["id"] for x in first["laps"]], [cut, fast])
+            self.assertEqual([x["driver_best"] for x in first["laps"]], [1, 0])
+            last = self.get(included + "&before=" + str(first["next_before"]))
+            self.assertEqual([(x["id"], x["position"]) for x in last["laps"]], [(slow, 3), (held, 1)])
         self.assertEqual(self.get(f"/api/laps/{cut}")["reason"], "Track exit")
         self.assertIsNone(self.get(f"/api/laps/{pending}")["eligible"])
         self.assertTrue(self.get(f"/api/laps/{slow}")["eligible"])
@@ -341,6 +348,25 @@ class CourseArchiveTests(unittest.TestCase):
                 self.get(bad)
             self.assertEqual(caught.exception.code, 400)
             caught.exception.close()
+
+    def test_exit_evidence_and_course_failures(self):
+        old = lap(interlagos, 54, cut=True)
+        del old["layout"], old["map_version"]
+        historical = self.save(old)
+        native = self.save(dict(lap(interlagos, 55), track_exit=True))
+        denied = self.save(dict(lap(interlagos, 70, cut=True), track_exit=False))
+        invalid = dict(lap(interlagos, 57), track_exit=True)
+        del invalid["path"][10]["wheels"]["FL"]
+        broken = self.save(invalid)
+        self.assertEqual(self.get(f"/api/laps/{broken}")["reason"], "Incomplete wheel telemetry")
+        with self.assertRaises(ValueError):
+            recording.validate(dict(invalid, track_exit="false"))
+        self.assertEqual(self.get("/api/leaderboard")["laps"], [])
+        self.assertEqual(self.get("/api/leaderboard?include_exits=0")["laps"], [])
+        rows = self.get("/api/leaderboard?include_exits=1")["laps"]
+        self.assertEqual({r["id"] for r in rows}, {historical, native, denied})
+        self.assertTrue(all(r["validity"] == "exit" and not r["eligible"] for r in rows))
+        self.assertEqual(self.get("/api/laps")["total"], 4)
 
     def test_server_rechecks_progress_contacts_and_direction(self):
         data = lap(spa)

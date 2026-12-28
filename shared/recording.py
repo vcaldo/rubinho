@@ -36,13 +36,15 @@ def validate(raw):
     simulation = lap.get("schema") == SCHEMA
     if simulation:
         registry.identify(lap)
+        if "track_exit" in lap and not isinstance(lap["track_exit"], bool):
+            raise ValueError("Invalid track exit flag")
         if (lap["source"] != "human" or lap["clock"] != "simulation"
                 or not isinstance(lap["level"], str)
                 or lap["start"] not in (("rolling", "standing") if "layout" in lap else ("rolling",))):
             raise ValueError
         setup -= {"schema", "source", "clock", "level", "layout", "map_version", "start", "run_id", "lap", "game",
                   "configuration", "transmission", "units", "reference", "gate", "entry", "driver",
-                  "vehicle_dependencies"}
+                  "vehicle_dependencies", "track_exit"}
         packages.dependencies(lap)
     if simulation and setup == {"vehicle"}:
         if not isinstance(lap["vehicle"], str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", lap["vehicle"]):

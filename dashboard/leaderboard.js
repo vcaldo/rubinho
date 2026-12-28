@@ -131,7 +131,9 @@ function rankedLap(row, run) {
 
 function renderLeaderboard() {
   const filters = Object.fromEntries(new FormData($("filters")));
-  const rows = rankLaps(standings.filter(row=>!row.lap.reason),filters);
+  const include = $("includeExits").checked;
+  const rows = rankLaps(standings.filter(({lap}) =>
+    lap.reason ? include && lap.reason==="Track exit" : include || !lap.track_exit),filters);
   const count = rows.length, totalRuns = libraryRuns.length;
   $("resultCount").textContent = (count === totalRuns ? "" : count + " of ") +
     totalRuns + (totalRuns === 1 ? " run" : " runs");

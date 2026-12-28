@@ -525,6 +525,10 @@ class SharingTests(unittest.TestCase):
         def finish(number):
             path = folder / f"20261225_133300_{number:06d}.json"
             lap.update(lap=number, run_id="human_native_" + path.stem, driver=self.args.author)
+            if number == 2:
+                lap["track_exit"] = True
+            else:
+                lap.pop("track_exit", None)
             lap["info"]["time_s"] = lap["path"][-1]["t"] = number
             setup = dict(path=lap["vehicle_config_path"], pc=pc.decode(), mods={}, unknown=[])
             path.with_suffix(".setup").write_text(json.dumps(setup))
@@ -547,7 +551,9 @@ class SharingTests(unittest.TestCase):
         queue.drain()
         self.assertFalse(list(queue.pending.iterdir()))
         self.assertEqual(json.loads(self.get())["total"], 3)
-        self.assertEqual({json.loads(self.get(f"/{i}/download"))["lap"] for i in range(1, 4)}, {1, 2, 3})
+        saved = [json.loads(self.get(f"/{i}/download")) for i in range(1, 4)]
+        self.assertEqual({lap["lap"] for lap in saved}, {1, 2, 3})
+        self.assertEqual([lap["lap"] for lap in saved if lap.get("track_exit")], [2])
 
     def test_native_without_setup_or_picture_stays_private(self):
         source, lap, pc = self.native()

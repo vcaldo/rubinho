@@ -33,7 +33,7 @@ async function open(layout, sessionStorage=storage, rows=laps) {
     URLSearchParams, sessionStorage, location:{pathname:'/leaderboard', search:'?'+course},
     Option:class {constructor(label, value) {this.value=value;}},
     fetch:async url=>{
-      assert.equal(url, '/api/leaderboard?'+course);
+      assert.equal(url, '/api/leaderboard?'+course+'&include_exits=1');
       return {ok:true,json:async()=>({laps:rows})};
     }
   });
@@ -64,4 +64,20 @@ async function open(layout, sessionStorage=storage, rows=laps) {
   stale.el('#reset').onclick();
   assert.equal(saved.size,0);
   assert.equal((await open('gp', null)).times().length,3);
+  const mixed=[...laps,{...laps[0],id:4,time_s:79,validity:'exit'},
+               {...laps[1],id:5,time_s:81,validity:'unknown'}];
+  const board=await open('gp',storage,mixed);
+  assert.deepEqual(board.times(),['1:21.000','1:22.000','1:23.000','1:25.000']);
+  assert.equal(board.el('#rows').children[0].children[2].textContent,'+0.000 s');
+  board.facets.validity.value='all';
+  board.facets.validity.onchange();
+  assert.equal(board.times()[0],'1:19.000');
+  assert.equal(board.el('#rows').children[1].children[2].textContent,'+2.000 s');
+  assert.deepEqual((await open('gp',storage,mixed)).times(),board.times());
+  board.facets.validity.value='exit';
+  board.facets.validity.onchange();
+  assert.deepEqual(board.times(),['1:19.000']);
+  board.el('#reset').onclick();
+  assert.equal(board.times().length,4);
+  assert.equal(saved.size,0);
 })().catch(error=>{console.error(error);process.exitCode=1;});

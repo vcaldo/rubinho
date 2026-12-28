@@ -237,7 +237,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, registry.viewer_data(courses.select(url)))
             if url.path == "/api/leaderboard":
                 course = courses.select(url)
-                before = int(parse_qs(url.query).get("before", [0])[0])
+                query = parse_qs(url.query, keep_blank_values=True)
+                before = int(query.get("before", [0])[0])
+                include_exits = query.get("include_exits") == ["1"]
                 # The container has no writable temporary directory for window sorts.
                 db.execute("PRAGMA temp_store=MEMORY")
                 rows = db.execute(f"""WITH ranked AS (
@@ -249,11 +251,13 @@ class Handler(BaseHTTPRequestHandler):
                         substr(coalesce(json_extract(details,'$.configuration'),json_extract(details,'$.path')),1,200)
                         AS configuration, json_extract(details,'$.sha256') AS setup_hash
                     FROM laps JOIN analyses ON id=lap_id AND version=?
-                    WHERE level=? AND layout=? AND eligible=1)
+                    WHERE level=? AND layout=? AND (
+                        (eligible=1 AND validity!='exit') OR
+                        (? AND validity='exit' AND reason='Track exit')))
                     SELECT * FROM ranked WHERE ordinal > COALESCE(
                         (SELECT ordinal FROM ranked WHERE id=?), 0)
                     ORDER BY ordinal LIMIT ?""",
-                    (analysis.VERSION, course.LEVEL, course.LAYOUT, before, PAGE + 1)).fetchall()
+                    (analysis.VERSION, course.LEVEL, course.LAYOUT, include_exits, before, PAGE + 1)).fetchall()
                 return self.reply(200, dict(laps=list(map(dict, rows[:PAGE])),
                                             next_before=rows[PAGE-1]["id"] if len(rows)>PAGE else None))
             if url.path == "/api/compare":

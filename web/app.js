@@ -49,7 +49,8 @@ function filters() {
     const select = document.createElement('select');
     select.name = field;
     select.setAttribute('aria-label',label);
-    select.add(new Option(label,''));
+    select.add(new Option(field==='validity' ? 'Exclude exits' : label,''));
+    if (field==='validity') select.add(new Option('Include exits','all'));
     for (const value of [...new Set(laps.map(l=>l[field]))].sort()) {
       select.add(new Option(field==='validity' ? validity[value] : value || 'Unknown',String(value)));
     }
@@ -79,7 +80,12 @@ function render() {
   const query = el('#query').value.trim().toLowerCase();
   const active = [...el('#facets').children].filter(s=>s.value);
   if (ranking) rememberFilters(active, el('#query').value);
-  const matches = laps.filter(lap => active.every(s=>String(lap[s.name])===s.value) && [lap.author,lap.vehicle].join(' ').toLowerCase().includes(query));
+  const limits = active.find(s=>s.name==='validity')?.value;
+  const other = active.filter(s=>s.name!=='validity');
+  const matches = laps.filter(lap =>
+    (!ranking || limits==='all' || (limits ? lap.validity===limits : lap.validity!=='exit')) &&
+    other.every(s=>String(lap[s.name])===s.value) &&
+    [lap.author,lap.vehicle].join(' ').toLowerCase().includes(query));
   el('#reset').hidden = !query && !active.length;
   const order = el('#sort').value;
   if (order === 'time') matches.sort((a,b) => a.time_s - b.time_s);
@@ -180,7 +186,7 @@ el('#reset').onclick = () => {
 el('#more').onclick = () => { limit += 50; render(); };
 el('#query').oninput = el('#sort').onchange = () => { limit = 50; render(); };
 async function load() {
-  const endpoint = (ranking ? '/api/leaderboard' : '/api/laps') + '?' + course;
+  const endpoint = ranking ? '/api/leaderboard?' + course + '&include_exits=1' : '/api/laps?' + course;
   let url = endpoint;
   while (url) {
     const response = await fetch(url);

@@ -94,12 +94,16 @@ def handler(track, root=ROOT, demo_path=None):
                     item = dict(summary(data, key), course=registry.metadata(course)["label"])
                     previous, flagged, reason = exits.get(path, (None, False, None))
                     if previous != stamp:
-                        flagged = item["wheels"] and has_track_exit(data, road)
-                        reason = "Track exit" if flagged else None
-                        if "layout" in data and not flagged:
+                        flagged = data.get("track_exit") is True
+                        if "layout" in data:
                             view = analyse(data, registry.calibration(course))
-                            reason = eligibility.reason(data, course, view["points"],
-                                                        any(e["kind"] == "exit" for e in view["events"]))
+                            flagged = flagged or any(e["kind"] == "exit" for e in view["events"])
+                            reason = eligibility.reason(data, course, view["points"], flagged)
+                        else:
+                            # Older Interlagos files may be opened without the map installed.
+                            limits = road if road.sections else registry.calibration(course)
+                            flagged = flagged or (item["wheels"] and has_track_exit(data, limits))
+                            reason = "Track exit" if flagged else None
                         exits[path] = stamp, flagged, reason
                     item.update(track_exit=flagged, reason=reason)
                     if source:

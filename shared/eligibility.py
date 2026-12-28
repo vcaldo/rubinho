@@ -21,8 +21,7 @@ def gate_coordinates(p, gate):
 
 def reason(data, course, points, outside):
     """Return a displayable exclusion reason. Old session gates can be anywhere on Interlagos."""
-    if outside:
-        return "Track exit"
+    # An opt-in ranking may include exits only after every course check passes.
     track = registry.calibration(course)
     path = data["path"]
     modern = "layout" in data
@@ -89,4 +88,4 @@ def reason(data, course, points, outside):
         return "Incomplete lap"
     if abs(progress - track.length) > MAX_STEP:
         return "Incomplete or reversed lap"
-    return None
+    return "Track exit" if outside else None

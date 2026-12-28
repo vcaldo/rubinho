@@ -113,7 +113,9 @@ def analyse(data, row):
     samples = view["points"]
     view["exits"] = {n: [e for e in catalog.find_events(samples, n) if e["kind"] == "exit"]
                      for n in (1, 2, 3)}
-    outside = any(e["kind"] == "exit" for e in view["events"])
+    # The native warning survives rounding and calibration changes. Never let
+    # a missing or negative flag override evidence in the recorded samples.
+    outside = data.get("track_exit") is True or any(e["kind"] == "exit" for e in view["events"])
     # A single definitely inside tyre rules out a four-wheel exit at this sample.
     covered = (all(t is not None for t in view["splits"])
                and all(b["t"] - a["t"] <= catalog.MAX_GAP for a, b in zip(samples, samples[1:]))
