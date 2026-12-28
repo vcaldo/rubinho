@@ -6,7 +6,6 @@ const filterKey = 'rubinho:leaderboard:' + course;
 const selected = new Set();
 const initial = Number(new URLSearchParams(location.search).get('compare'));
 let comparing = !!initial;
-const validity = {exit:'Track exit', clear:'No exit detected', unknown:'Unknown', null:'Pending'};
 const fields = {author:'Driver',vehicle:'Vehicle',setup:'Configuration',validity:'Track limits',clock:'Clock',start:'Start'};
 
 if (ranking) {
@@ -49,10 +48,15 @@ function filters() {
     const select = document.createElement('select');
     select.name = field;
     select.setAttribute('aria-label',label);
-    select.add(new Option(field==='validity' ? 'Exclude exits' : label,''));
-    if (field==='validity') select.add(new Option('Include exits','all'));
-    for (const value of [...new Set(laps.map(l=>l[field]))].sort()) {
-      select.add(new Option(field==='validity' ? validity[value] : value || 'Unknown',String(value)));
+    if (field==='validity') {
+      select.add(new Option('Valid only',''));
+      select.add(new Option('Include exits','all'));
+      select.add(new Option('Track exit','exit'));
+    } else {
+      select.add(new Option(label,''));
+      for (const value of [...new Set(laps.map(l=>l[field]))].sort()) {
+        select.add(new Option(value || 'Unknown',String(value)));
+      }
     }
     if (saved?.[field] && [...select.options].some(o => o.value === saved[field])) {
       select.value = saved[field];
@@ -83,7 +87,7 @@ function render() {
   const limits = active.find(s=>s.name==='validity')?.value;
   const other = active.filter(s=>s.name!=='validity');
   const matches = laps.filter(lap =>
-    (!ranking || limits==='all' || (limits ? lap.validity===limits : lap.validity!=='exit')) &&
+    (!ranking || limits==='all' || (limits==='exit' ? lap.validity==='exit' : lap.eligible)) &&
     other.every(s=>String(lap[s.name])===s.value) &&
     [lap.author,lap.vehicle].join(' ').toLowerCase().includes(query));
   el('#reset').hidden = !query && !active.length;
@@ -146,8 +150,8 @@ function render() {
       row.children[2].textContent='+'+(lap.time_s-leaders.get(group)).toFixed(3)+' s';
       row.children[4].dataset.label='Track limits';
       const status=document.createElement('span');
-      status.textContent=validity[lap.validity];
-      status.className='validity '+lap.validity;
+      status.textContent=lap.eligible ? 'Valid' : 'Track exit';
+      status.className='validity '+(lap.eligible ? 'clear' : 'exit');
       row.children[4].replaceChildren(status);
     } else if (lap.reason) {
       const reason = document.createElement('span');

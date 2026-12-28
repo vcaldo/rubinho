@@ -28,9 +28,8 @@ function showPhoto(lap) {
 }
 
 function showResult(lap, remaining = refreshCount) {
-  const limits = {exit:'Track exit', clear:'No exit detected', unknown:'Limits unknown'};
   const result = el('#eligibility');
-  result.textContent = lap.reason || (lap.eligible ? 'Ranked · ' + limits[lap.validity] : 'Analysis pending');
+  result.textContent = lap.reason || (lap.eligible ? 'Ranked · Valid' : 'Analysis pending');
   result.className = lap.reason ? 'invalid' : '';
   if (!remaining || (lap.eligible !== null && lap.photo !== 'pending')) return;
   // The recorder can open a share link before either background job is done.

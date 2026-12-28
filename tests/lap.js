@@ -130,7 +130,8 @@ async function analysisPhotos() {
     request: async path => {
       calls.push(path);
       const id = Number(path.split("/")[3]);
-      return path.endsWith("/analysis") ? {id, distance_m: 4250, events: []}
+      return path.endsWith("/analysis") ? {id, distance_m: 4250, events: [],
+        eligible:id!==2, validity:id===2?"exit":"unknown", reason:id===2?"Track exit":null}
         : {photo: states[id-1], setup: {id}};
     }
   };
@@ -158,6 +159,8 @@ async function analysisPhotos() {
     assert.equal(lap.setup.id, id);
     context.card(lap, i%4);
     const card = find("summary").children.at(-1);
+    assert.equal(card.children.find(child=>child.tag==="p").textContent,
+      "4250.0 m · "+(id===2?"Track exit":"Valid"));
     const shot = card.children.find(child => child.className === "lapShot");
     if (state !== "external" && state !== "current") {
       assert.equal(shot, undefined);
@@ -181,8 +184,11 @@ async function test() {
   assert.match(html, /<a id="configuration"[^>]+download hidden>/);
   const fields = {time_s: 125, distance_m: 4250, top_speed_kmh: 200, setup: {}};
   await render({...fields, id: 21, photo: "pending", eligible: null}, [
-    [{eligible: true, validity: "clear"}, "Ranked · No exit detected"],
-    [{photo: "external"}, "Ranked · No exit detected"]
+    [{eligible: true, validity: "unknown"}, "Ranked · Valid"],
+    [{photo: "external"}, "Ranked · Valid"]
+  ]);
+  await render({...fields, id: 23, eligible: null}, [
+    [{eligible: true, validity: "clear"}, "Ranked · Valid"]
   ]);
   await render({...fields, id: 22, eligible: null}, [
     [{eligible: false, reason: "Track exit"}, "Track exit"]

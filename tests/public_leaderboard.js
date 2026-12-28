@@ -11,7 +11,7 @@ const storage = {
 };
 const laps = [85, 82, 83].map((time_s, i) => ({
   time_s, id:i+1, clock:'simulation', start:'rolling', author:i===1?'B':'A',
-  vehicle:'sunburst2', configuration:'Track', validity:'clear', distance_m:5135, top_speed_kmh:200
+  vehicle:'sunburst2', configuration:'Track', eligible:1, validity:'clear', distance_m:5135, top_speed_kmh:200
 }));
 
 async function open(layout, sessionStorage=storage, rows=laps) {
@@ -31,7 +31,7 @@ async function open(layout, sessionStorage=storage, rows=laps) {
   await vm.runInNewContext(script, {
     document:{querySelector:el, querySelectorAll:()=>[], createElement:node},
     URLSearchParams, sessionStorage, location:{pathname:'/leaderboard', search:'?'+course},
-    Option:class {constructor(label, value) {this.value=value;}},
+    Option:class {constructor(label, value) {this.label=label;this.value=value;}},
     fetch:async url=>{
       assert.equal(url, '/api/leaderboard?'+course+'&include_exits=1');
       return {ok:true,json:async()=>({laps:rows})};
@@ -64,9 +64,13 @@ async function open(layout, sessionStorage=storage, rows=laps) {
   stale.el('#reset').onclick();
   assert.equal(saved.size,0);
   assert.equal((await open('gp', null)).times().length,3);
-  const mixed=[...laps,{...laps[0],id:4,time_s:79,validity:'exit'},
+  const mixed=[...laps,{...laps[0],id:4,time_s:79,eligible:0,validity:'exit'},
                {...laps[1],id:5,time_s:81,validity:'unknown'}];
+  saved.set('rubinho:leaderboard:track=nurburgring&layout=gp',JSON.stringify({validity:'unknown'}));
   const board=await open('gp',storage,mixed);
+  assert.deepEqual(board.facets.validity.options.map(o=>o.label),['Valid only','Include exits','Track exit']);
+  const badges=()=>board.el('#rows').children.map(row=>row.children[4].children[0].textContent);
+  assert.deepEqual(badges(),['Valid','Valid','Valid','Valid']);
   assert.deepEqual(board.times(),['1:21.000','1:22.000','1:23.000','1:25.000']);
   assert.equal(board.el('#rows').children[0].children[2].textContent,'+0.000 s');
   board.facets.validity.value='all';
@@ -77,6 +81,7 @@ async function open(layout, sessionStorage=storage, rows=laps) {
   board.facets.validity.value='exit';
   board.facets.validity.onchange();
   assert.deepEqual(board.times(),['1:19.000']);
+  assert.deepEqual(badges(),['Track exit']);
   board.el('#reset').onclick();
   assert.equal(board.times().length,4);
   assert.equal(saved.size,0);

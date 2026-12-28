@@ -328,7 +328,6 @@ function card(lap,i,status) {
   link.append(swatch(i),element("span","",letters[i]+" · "+lap.author+" / "+lap.vehicle+" · #"+lap.id+"\u00a0↗"));
   const stats=element("div","lapStats");
   stats.append(element("strong","",clock(lap.time_s)),element("span","",measurement(lap)));
-  const limits={clear:"No exit detected",exit:"Estimated track exit",unknown:"Limits unknown"};
   const speeds=element("div","speeds");
   for (const [label,v] of [["Min",lap.minimum],["Avg",lap.average],["Max",lap.top_speed_kmh]]) {
     const item=element("span","",label+" ");
@@ -337,7 +336,7 @@ function card(lap,i,status) {
   }
   speeds.append("km/h");
   box.append(link,stats,element("p","",lap.distance_m.toFixed(1)+" m · "+
-    (lap.reason || limits[lap.validity]) + (lap.start ? " · " + lap.start : "")),speeds);
+    (lap.reason || (lap.eligible ? "Valid" : "Unranked")) + (lap.start ? " · " + lap.start : "")),speeds);
   if (status) {
     const badge=element("a","setupStatus "+status,{
       reference:"Reference setup",same:"Same car and setup",
