@@ -43,6 +43,14 @@
 .lapStats strong { white-space:nowrap; font:700 26px/1.35 var(--mono); letter-spacing:-1px; color:var(--text) }
 .speeds { flex-wrap:wrap; gap:3px 12px; color:var(--muted) }
 .speeds b { color:var(--text); font-weight:600 }
+.setupStatus {
+  grid-column:1/-1; justify-self:start; margin-top:4px; padding:4px 9px;
+  border-radius:6px; background:var(--raised); color:var(--soft); font-weight:600;
+}
+.setupStatus::after { content:" ↓" }
+.setupStatus.same { background:var(--tint); color:var(--mint) }
+.setupStatus.changed { background:#392725; color:var(--warn) }
+.setupStatus:hover { text-decoration:underline }
 #warning { margin-top:12px; font-size:14px; padding:10px 14px; background:#392725; border-radius:8px }
 #warning,.loss { color:var(--warn) }
 .gain { color:var(--mint) }
@@ -174,6 +182,7 @@ body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:n
 /* Scroll wide tables independently, retaining the field and column labels. */
 #tables { min-width:0; color:var(--soft); padding-top:10px }
 #tables h2 { font-size:22px; color:var(--text) }
+#setups { margin-top:28px; scroll-margin-top:calc(var(--cursor-height) + 16px) }
 #tables details { margin-top:12px; overflow:hidden }
 #tables summary { padding:16px 18px; font-size:16px }
 #tables p { margin-top:6px; font-size:14px }
@@ -187,8 +196,8 @@ body:has(#lab[hidden]) #message { position:static; margin:48px auto; transform:n
 .scroll th:first-child { z-index:2 }
 .scroll td:first-child { background:var(--panel) }
 .scroll td { scroll-margin-left:160px }
-.scroll tr.different { background:#69fabb0a }
 .scroll tr:hover td { background:#1c2a38 }
+.scroll tr td.different { background:#392725; color:var(--warn); font-weight:700 }
 #tables .scroll button { text-align:left; color:var(--mint); background:none; border:0; padding:4px 0; min-height:30px }
 #tables .scroll button:hover { text-decoration:underline }
 

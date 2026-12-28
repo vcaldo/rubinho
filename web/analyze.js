@@ -320,7 +320,7 @@ function compareSignals(matches,x) {
   }
 }
 
-function card(lap,i) {
+function card(lap,i,status) {
   const box=element("article","card");
   box.style.setProperty("--lap",colors[i]);
   const link=element("a","lapLink");
@@ -338,6 +338,14 @@ function card(lap,i) {
   speeds.append("km/h");
   box.append(link,stats,element("p","",lap.distance_m.toFixed(1)+" m · "+
     (lap.reason || limits[lap.validity]) + (lap.start ? " · " + lap.start : "")),speeds);
+  if (status) {
+    const badge=element("a","setupStatus "+status,{
+      reference:"Reference setup",same:"Same car and setup",
+      changed:"Different car or setup",unknown:"Insufficient setup data"
+    }[status]);
+    badge.href="#setups";
+    box.append(badge);
+  }
   if (lap.photo==="external" || lap.photo==="current") {
     const shot=element("a","lapShot");
     shot.href="/api/laps/"+lap.id+"/photo";
@@ -504,11 +512,14 @@ function table(name,labels,note="",open=false) {
     head.append(th);
   }
   grid.append(head); box.append(grid); panel.append(box); $("tables").append(panel);
-  return (cells,different=false)=>{
-    const row=element("tr",different?"different":"");
-    for (const cell of cells) {
+  return (cells,changed=[])=>{
+    const row=element("tr");
+    for (const [i,cell] of cells.entries()) {
       const td=element("td");
-      if (cell instanceof Node) td.append(cell);
+      if (changed[i]) {
+        td.className="different";
+        td.textContent="≠ "+cell;
+      } else if (cell instanceof Node) td.append(cell);
       else td.textContent=cell??"—";
       row.append(td);
     }
@@ -537,7 +548,49 @@ function difference(i,v,base) {
   const delta=v-base;
   return element(Math.abs(delta)>=.1?"strong":"span",delta<0?"gain":delta>0?"loss":"",signed(delta));
 }
-function tables() {
+function setupComparison(setups) {
+  const comparing=setups.length>1;
+  const groups=[];
+  const partsLists=setups.map(s=>s.parts && Object.keys(s.parts).length ? s.parts : null);
+  const cosmetic=/(^|[\/_$-])(paint|skin|livery|colou?rs?)\d*($|[\/_-])/i;
+  function group(title,sets,parts=false) {
+    const keys=new Set(sets.flatMap(set=>Object.keys(set||{})));
+    const rows=[];
+    for (const key of keys) {
+      if (comparing && cosmetic.test(key)) continue;
+      const values=sets.map(set=>{
+        if (!set) return null;
+        // An omitted slot in a recorded parts list is empty. Tuning has no such default.
+        if (!Object.hasOwn(set,key)) return parts ? "" : null;
+        return set[key] ?? null;
+      });
+      if (!comparing && values[0]==null) continue;
+      const changed=values.map(value=>value!=null && values[0]!=null && value!==values[0]);
+      rows.push({key,values,changed,diff:changed.some(Boolean)});
+    }
+    rows.sort((a,b)=>b.diff-a.diff||a.key.localeCompare(b.key));
+    if (rows.length) groups.push({title,rows});
+  }
+  group("Vehicles",setups.map(s=>comparing ? {Vehicle:s.vehicle||null} : {
+    Vehicle:s.vehicle,Configuration:s.path||s.configuration,Name:s.name,Game:s.game,"Setup SHA-256":s.sha256
+  }));
+  group("Selected parts",partsLists,true);
+  group("Effective tuning",setups.map(s=>s.tuning));
+  if (!comparing) group("Saved overrides",setups.map(s=>s.overrides));
+  const rows=groups.flatMap(group=>group.rows);
+  const complete=setups.map((s,i)=>Boolean(s.vehicle && partsLists[i] && s.tuning));
+  const status=complete.map((available,i)=>{
+    if (!i) return "reference";
+    if (rows.some(row=>row.changed[i])) return "changed";
+    if (!complete[0] || !available) return "unknown";
+    // Only one-sided gaps matter. A tuning key exclusive to C cannot affect A vs B.
+    if (rows.some(({values})=>values[0]!==values[i])) return "unknown";
+    return "same";
+  });
+  return {groups,status};
+}
+
+function tables(groups) {
   function lapLabel(i,label) {
     const name=element("span","",label);
     name.style.color=colors[i];
@@ -562,18 +615,17 @@ function tables() {
         return cell;
       })]);
   });
-  for (const [title,field] of [["Vehicles","vehicle"],["Selected parts","parts"],["Effective tuning","tuning"],["Saved overrides","overrides"]]) {
-    const sets=laps.map(l=>field==="vehicle" ? {Vehicle:l.setup.vehicle,Configuration:l.setup.path||l.setup.configuration,
-      Name:l.setup.name,Game:l.setup.game,"Setup SHA-256":l.setup.sha256} : l.setup[field]||{});
-    const keys=new Set(sets.flatMap(s=>Object.keys(s)));
-    if (![...keys].some(key=>sets.some(set=>Object.hasOwn(set,key) && set[key]!=null))) continue;
-    const add=table(title,["Field",...headers()],laps.length>1 ? "Differences appear first." : "",field==="vehicle");
-    const rows=[...keys].map(key=>{
-      const values=sets.map(s=>Object.hasOwn(s,key)?s[key]:null);
-      return {key,values,diff:new Set(values).size>1};
-    });
-    for (const {key,values,diff} of rows.sort((a,b)=>b.diff-a.diff||a.key.localeCompare(b.key))) {
-      if (values.some(v=>v!=null)) add([key,...values.map(v=>v===""?"Empty slot":v)],diff);
+  if (laps.length>1) {
+    const heading=element("h2","","Car and setup");
+    heading.id="setups";
+    $("tables").append(heading,element("p","","≠ marks differences from A. Changed rows appear first. Livery and colors are excluded. Unknown means the recording lacks that value."));
+  }
+  for (const {title,rows} of groups) {
+    const count=rows.filter(row=>row.diff).length;
+    const label=count ? title+" · "+count+" changed" : title;
+    const add=table(label,["Field",...headers()],"",title==="Vehicles" || count>0);
+    for (const {key,values,changed} of rows) {
+      add([key,...values.map(v=>v==="" ? "Empty slot" : v??"Unknown")],[false,...changed]);
     }
   }
 }
@@ -630,7 +682,8 @@ async function start() {
     $("lab").style.setProperty("--cursor-height",$("cursor").offsetHeight+"px");
   }).observe($("cursor"));
   document.title=recordings.map(l=>l.author).join(" vs ")+" · Rubinho";
-  recordings.forEach(card);
+  const setups=setupComparison(recordings.map(l=>l.setup||{}));
+  recordings.forEach((lap,i)=>card(lap,i,comparison && setups.status[i]));
   viewer.readout=setupReadout(recordings);
   for (const option of [...$("paint").options].slice(2)) {
     if (!recordings.some(l=>l.points.some(p=>Number.isFinite(p[option.value])))) option.remove();
@@ -686,7 +739,7 @@ async function start() {
     jump(focus,index);
     $("plot").scrollIntoView({block:"center"});
   });
-  tables();
+  tables(setups.groups);
   paint();
   message();
 }

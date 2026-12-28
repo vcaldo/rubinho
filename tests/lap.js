@@ -59,17 +59,71 @@ async function render(lap, updates = []) {
   if (updates.length) assert.equal(timers.length, 0);
 }
 
+function analysisSetups(context, find) {
+  const base = {vehicle:"sunburst2", parts:{engine:"i4", turbo:"sport", paint_design:"red"},
+    tuning:{$toe:0, $fuel:50}, overrides:{}, path:"a.pc", name:"A", sha256:"a".repeat(64)};
+  const same = {...base, path:"b.pc", configuration:"custom", name:"B", sha256:"b".repeat(64),
+    overrides:{$toe:0}, tuning:{$fuel:50, $toe:0}};
+  const paint = {...base, parts:{...base.parts, paint_design:"blue", skin_interior:"red", color:"blue"}};
+  const swap = {...base, parts:{engine:"i4", turbo:"race", wing:"sport"}};
+  const tune = {...base, tuning:{$toe:0.01, $fuel:50}};
+  const legacy = {vehicle:base.vehicle};
+  const compare = (...setups)=>context.setupComparison(setups);
+  const check = (a,b,expected)=>assert.equal(compare(a,b).status[1],expected);
+  check(base,same,"same");
+  check(base,paint,"same");
+  check(base,swap,"changed");
+  check(base,tune,"changed");
+  check(base,{...base,vehicle:"etk800"},"changed");
+  check(base,{...base,parts:{engine:"i4"}},"changed");
+  check(base,legacy,"unknown");
+  check(legacy,legacy,"unknown");
+  check(legacy,{vehicle:"etk800"},"changed");
+  check(base,{...base,tuning:null},"unknown");
+  check(base,{...base,parts:null},"unknown");
+  check(base,{...base,vehicle:null},"unknown");
+  check(base,{...base,tuning:{$fuel:50}},"unknown");
+  check({...base,tuning:{$fuel:50}},base,"unknown");
+  check(base,{...swap,tuning:null},"changed");
+  check(base,{...tune,parts:null},"changed");
+  check(base,{...base,parts:{...base.parts,wing:""}},"same");
+  check(swap,base,"changed");
+  assert.deepEqual(Array.from(compare(base,same,{...tune,tuning:{$toe:1,$extra:2}},legacy).status),
+    ["reference","same","changed","unknown"]);
+
+  const {groups,status}=compare(base,same,{...swap,tuning:tune.tuning},legacy);
+  const labels=["Reference setup","Same car and setup","Different car or setup","Insufficient setup data"];
+  context.laps=labels.map((label,i)=>{
+    const lap={id:i+1,distance_m:4250,corners:[],splits:[]};
+    context.card(lap,i,status[i]);
+    const badge=find("summary").children.at(-1).children.at(-1);
+    assert.equal(badge.textContent,label);
+    assert.equal(badge.href,"#setups");
+    return lap;
+  });
+  context.tables(groups);
+  const rows=find("tables").children.filter(el=>el.tag==="details")
+    .flatMap(panel=>panel.children.at(-1).children[0].children.slice(1))
+    .map(row=>row.children);
+  assert.deepEqual(rows.map(row=>row[0].textContent),["Vehicle","turbo","wing","engine","$toe","$fuel"]);
+  for (const [index,a,c] of [[1,"sport","race"],[2,"Empty slot","sport"],[4,0,0.01]]) {
+    const cells=rows[index].slice(1);
+    assert.deepEqual(cells.map(cell=>cell.textContent),[a,a,"≠ "+c,"Unknown"]);
+    assert.deepEqual(cells.map(cell=>cell.className==="different"),[false,false,true,false]);
+  }
+}
+
 async function analysisPhotos() {
   const nodes = {}, calls = [];
-  function node(tag, className) {
-    return {tag, className, children: [], style: {setProperty() {}}, classList: {add() {}},
+  function node(tag, className, textContent="") {
+    return {tag, className, textContent, children: [], style: {setProperty() {}}, classList: {add() {}},
       append(...items) { this.children.push(...items); }, add() {}, setAttribute() {},
       remove() { this.removed = true; }};
   }
   const find = id => nodes[id] ??= node();
   const states = ["external", "pending", "current", null, "failed"];
   const context = {
-    $: find, viewer: {}, element: node, message() {}, clock: String, Option: class {},
+    $: find, viewer: {}, element: node, message() {}, clock: String, Option: class {}, Node: class {},
     window: {addEventListener() {}}, document: {addEventListener() {}, createElementNS: node},
     URLSearchParams, location: {search: ""}, colors: [], letters: ["A", "B", "C", "D"],
     chartDashes: [[], [6,4], [2,5], [12,4,2,4]],
@@ -118,6 +172,7 @@ async function analysisPhotos() {
     assert.equal(shot.removed, true);
     assert.equal(card.children[0].href, "/laps/"+id);
   }
+  analysisSetups(context,find);
 }
 
 async function test() {
@@ -136,7 +191,7 @@ async function test() {
     await render({...fields, id: id + 1, photo, has_setup: id > 2});
   }
   for (const file of process.argv.slice(2)) await render(JSON.parse(fs.readFileSync(file, "utf8")));
-  console.log("Lap photos and configuration links passed.");
+  console.log("Lap photos, configuration links and setup comparisons passed.");
 }
 
 test().catch(error => {
